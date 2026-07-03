@@ -736,7 +736,7 @@ test 'enum case match with destructure', fn:
   equals
     [
       describe Some {val: 7}
-      describe None {}
+      describe None _  # TODO: should it be just None?
     ]
     [7; 0]
 

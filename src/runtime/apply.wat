@@ -428,6 +428,48 @@
         (local.get $orig_cont) (local.get $generic))))
 
 
+  ;; -- generic-apply closure ------------------------------------------
+  ;;
+  ;; A generic type's `$new` is one of these, capturing [builder, generic].
+  ;; Applying the generic (`Foo u8`) apply_3's this: it runs `builder` with the
+  ;; type-args, but first swaps the head cont for a stamp-cont so the built
+  ;; concrete type's `$type` back-link is stamped to `generic` before the result
+  ;; reaches the caller's cont. Uniform with value ctors -- type_apply just
+  ;; apply_3's `$new`, no generic/concrete branch. Captures: [builder, generic].
+  (elem declare func $_generic_apply_fn)
+
+  (func $_generic_apply_fn (type $Fn3)
+      (param $caps (ref null any))
+      (param $ctx (ref null any))
+      (param $args (ref null any))
+    (local $captures (ref $Captures))
+    (local $builder (ref null any))
+    (local $generic (ref null any))
+    (local.set $captures (ref.cast (ref $Captures) (local.get $caps)))
+    (local.set $builder (array.get $Captures (local.get $captures) (i32.const 0)))
+    (local.set $generic (array.get $Captures (local.get $captures) (i32.const 1)))
+    (return_call $apply_3
+      ;; Replace the head cont with the stamping cont; keep the type-args.
+      (call $args_prepend
+        (call $make_type_stamp_cont
+          (local.get $ctx)
+          (call $args_head (local.get $args))
+          (local.get $generic))
+        (ref.cast (ref any) (call $args_tail (local.get $args))))
+      (local.get $ctx)
+      (local.get $builder)))
+
+  ;; make_generic_ctor(builder, generic) -> the `$new` closure for a generic
+  ;; type (see $_generic_apply_fn). types.wat's type_set_new installs this.
+  (func $make_generic_ctor (@pub)
+      (param $builder (ref null any)) (param $generic (ref null any))
+      (result (ref $Closure))
+    (struct.new $Closure
+      (ref.func $_generic_apply_fn)
+      (array.new_fixed $Captures 2
+        (local.get $builder) (local.get $generic))))
+
+
   ;; -- set_ctx --------------------------------------------------------
   ;;
   ;; Fink-level: `set_ctx new_ctx -> old_ctx`.
