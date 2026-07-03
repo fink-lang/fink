@@ -76,7 +76,7 @@
             (local.get $key))))
       (return (call $clos_hash_i31)))
 
-    ;; Try $Opaque -- delegate to opaque.wat (identity hash, constant 0).
+    ;; Try $Opaque -- delegate to opaque.wat (owns the opaque hash policy).
     (block $not_opaque
       (block $is_opaque (result (ref $Opaque))
         (br $not_opaque
@@ -107,9 +107,8 @@
       (drop)
       (return (i32.const 0)))
 
-    ;; Try $Type (and subtypes) -- delegate to types.wat (identity hash,
-    ;; constant 0 for now; ref.eq disambiguates within the bucket). Needed so
-    ;; type-values can be $Set members (union members).
+    ;; Try $Type (and subtypes) -- delegate to types.wat (owns the type hash
+    ;; policy). Needed so type-values can be $Set members (union members).
     (block $not_type
       (block $is_type (result (ref $Type))
         (br $not_type
