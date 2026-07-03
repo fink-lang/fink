@@ -2,7 +2,7 @@
 #
 # Prerequisites: cargo, cargo-outdated (cargo install cargo-outdated)
 
-.PHONY: deps-check deps-update deps-install clean build test test-full bless coverage release \
+.PHONY: deps-check deps-update deps-install clean build test test-native test-full bless coverage release \
 	stamp-version build-target package-release release-all
 
 deps-check:
@@ -30,6 +30,14 @@ build:
 test:
 	cargo test
 
+# Native ƒink test suite: every `*.test.fnk` under the tree, run by the
+# `fink test` runner. `cargo run` builds first, then the runner's own per-test
+# output (SUCCESS/FAIL + Total) goes straight to the log -- visible in CI,
+# unlike wrapping it in a cargo test that captures its output on success.
+# Release profile: debug-compiled fink runs the wasm ~24x slower.
+test-native:
+	cargo run --release --bin fink -- test
+
 # BLESS must run single-threaded (-j1) — the proc macro rewrites the .fnk
 # test file in place, so concurrent test threads race on the same file.
 # Also touches the test-macros crate so cargo re-expands the proc macro and
@@ -38,7 +46,7 @@ bless:
 	@touch crates/test-macros/src/lib.rs
 	BLESS=1 cargo test -j1
 
-test-full: test
+test-full: test test-native
 	cargo clippy -- -D warnings
 
 coverage:
