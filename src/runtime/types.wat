@@ -28,11 +28,22 @@
     (func $args_tail (param (ref null any)) (result (ref null any))))
   (import "rt/apply.wat" "args_prepend"
     (func $args_prepend (param (ref null any)) (param (ref any)) (result (ref any))))
-  ;; Build the cont that stamps a generic-built type's `$type` back-link.
-  (import "rt/apply.wat" "make_type_stamp_cont"
-    (func $make_type_stamp_cont
-      (param (ref null any)) (param (ref null any)) (param (ref null any))
+  ;; Build the `$new` closure for a generic type: wraps the builder so applying
+  ;; the generic runs it and stamps the built type's `$type` back-link.
+  (import "rt/apply.wat" "make_generic_ctor"
+    (func $make_generic_ctor
+      (param (ref null any)) (param (ref null any))
       (result (ref null any))))
+  ;; Closure machinery: every type's value-constructor `$new` is a $Closure whose
+  ;; func is a shared flavour ctor ($_rec_ctor/...) and whose single capture is the
+  ;; type itself (K). type_apply just apply_3's `$new`, so the ctor reads K from
+  ;; captures[0]. apply.wat owns these types; types.wat mints the closures.
+  (import "rt/apply.wat" "Closure" (type $Closure (sub (struct
+    (field $func funcref)
+    (field $captures (ref null $Captures))))))
+  (import "rt/apply.wat" "Captures" (type $Captures (array (mut (ref null any)))))
+  (import "rt/apply.wat" "Fn3" (type $Fn3 (func
+    (param (ref null any)) (param (ref null any)) (param (ref null any)))))
   ;; The `str` intrinsic: its native WASM type + its reified $Type singleton.
   ;; is_instance bridges a $Str VALUE to the `str` guard via `ref.eq $StrType ->
   ;; ref.test (ref $Str)`. (str.wat imports types.wat too; the linker resolves
@@ -175,18 +186,21 @@
 
   ;; -- type_set_new ----------------------------------------------------
   ;;
-  ;; Record a type-constructor (`builder`, a closure over the type-params) on a
-  ;; type, marking it GENERIC. Applying a type with `$new` set runs the builder
-  ;; (type_apply's generic branch) to PRODUCE A TYPE, rather than constructing an
-  ;; instance. Cont-taking; tail-applies cont with the (now generic) type.
-  ;; (ctx, type, builder, cont).
+  ;; Make a type GENERIC: its `$new` becomes a generic-ctor closure wrapping
+  ;; `builder` (a closure over the type-params) with the type itself. Applying the
+  ;; type (`Foo u8`) then runs the builder to PRODUCE A CONCRETE TYPE, stamping
+  ;; that type's `$type` back-link to this generic (make_generic_ctor). Overwrites
+  ;; the value-ctor `$new` a flavour mint would have set -- a generic's apply
+  ;; builds a type, not a value. Cont-taking; tail-applies cont with the (now
+  ;; generic) type. (ctx, type, builder, cont).
   (func $type_set_new (@pub) (@impl "rt/types.wat:type_set_new")
     (param $ctx (ref null any))
     (param $type (ref null any)) (param $builder (ref null any))
     (param $cont (ref null any))
     (local $t (ref $Type))
     (local.set $t (ref.cast (ref $Type) (local.get $type)))
-    (struct.set $Type $new (local.get $t) (local.get $builder))
+    (struct.set $Type $new (local.get $t)
+      (call $make_generic_ctor (local.get $builder) (local.get $t)))
     (return_call $apply_1 (local.get $ctx) (local.get $t) (local.get $cont)))
 
 
@@ -254,13 +268,86 @@
   ;; direct-style core, callable outside a continuation. Owns the `struct.new
   ;; $Type` (the struct is private to this module), so intrinsic modules mint
   ;; through here rather than reaching into the layout.
+  ;; A unit $Type is still constructible: a payload-less enum case (`None`) or a
+  ;; bare `type _` applied as `None {}` builds a $Tuple whose payload is the (here
+  ;; empty) real-args list -- the same instance the old flavour default produced.
+  ;; So unit mints carry the tuple value-ctor. (Intrinsic singletons -- str/int/
+  ;; float -- are guards, never applied, so their `$new` is inert.) Mint-then-
+  ;; attach, like the flavour helpers, so the closure captures a registered K.
   (func $new_unit_type (@pub) (param $name (ref i31)) (result (ref $Type))
-    (call $register_type
-      (struct.new $Type
-        (local.get $name)
-        (i32.const 0)                    ;; $id (stamped by register_type)
-        (ref.null none) (ref.null none)  ;; $type, $new
-        (ref.null none))))               ;; $base
+    (local $t (ref $Type))
+    (local.set $t
+      (call $register_type
+        (struct.new $Type
+          (local.get $name)
+          (i32.const 0)                    ;; $id (stamped by register_type)
+          (ref.null none) (ref.null none)  ;; $type, $new
+          (ref.null none))))               ;; $base
+    (struct.set $Type $new (local.get $t)
+      (call $make_ctor (ref.func $_tuple_ctor) (local.get $t)))
+    (local.get $t))
+
+  ;; -- flavour mint helpers --------------------------------------------
+  ;;
+  ;; Low-level minters for the three constructible flavours. Each owns the sole
+  ;; `struct.new` for its flavour + registration + attaching the value-ctor to
+  ;; `$new`, so the struct layout and its constructor are set in ONE place.
+  ;; Direct-style: callers (accretion ops) supply name, base, and the payload.
+
+  ;; new_rec_type(name, base, fields) -> a fresh registered $RecType, with its
+  ;; value-ctor closure attached to `$new`. Mint-then-attach: register first (to
+  ;; stamp `$id` and give the closure a stable K to capture), then set `$new` to
+  ;; `$_rec_ctor` closed over the type itself.
+  (func $new_rec_type
+    (param $name (ref i31)) (param $base (ref null $Type)) (param $fields (ref null $Dict))
+    (result (ref $Type))
+    (local $t (ref $Type))
+    (local.set $t
+      (call $register_type
+        (struct.new $RecType
+          (local.get $name)
+          (i32.const 0)                    ;; $id
+          (ref.null none) (ref.null none)  ;; $type, $new
+          (local.get $base)                ;; $base
+          (local.get $fields))))
+    (struct.set $Type $new (local.get $t)
+      (call $make_ctor (ref.func $_rec_ctor) (local.get $t)))
+    (local.get $t))
+
+  ;; new_tuple_type(name, base, positionals) -> a fresh registered $TupleType,
+  ;; with its value-ctor closure ($_tuple_ctor over K) attached to `$new`.
+  (func $new_tuple_type
+    (param $name (ref i31)) (param $base (ref null $Type)) (param $positionals (ref null $List))
+    (result (ref $Type))
+    (local $t (ref $Type))
+    (local.set $t
+      (call $register_type
+        (struct.new $TupleType
+          (local.get $name)
+          (i32.const 0)                    ;; $id
+          (ref.null none) (ref.null none)  ;; $type, $new
+          (local.get $base)                ;; $base
+          (local.get $positionals))))
+    (struct.set $Type $new (local.get $t)
+      (call $make_ctor (ref.func $_tuple_ctor) (local.get $t)))
+    (local.get $t))
+
+  ;; new_fn_type_raw(name) -> a fresh registered $FnType (null base/params/result),
+  ;; with its value-ctor closure ($_fn_ctor over K) attached to `$new`.
+  (func $new_fn_type_raw
+    (param $name (ref i31)) (result (ref $Type))
+    (local $t (ref $Type))
+    (local.set $t
+      (call $register_type
+        (struct.new $FnType
+          (local.get $name)
+          (i32.const 0)                    ;; $id
+          (ref.null none) (ref.null none)  ;; $type, $new
+          (ref.null none)                  ;; $base
+          (ref.null none) (ref.null none)))) ;; $params, $result
+    (struct.set $Type $new (local.get $t)
+      (call $make_ctor (ref.func $_fn_ctor) (local.get $t)))
+    (local.get $t))
 
   ;; type_table_get(id) -> the $Type at `id`, or null if out of range.
   (func $type_table_get (@pub)
@@ -284,12 +371,7 @@
     (param $cont (ref null any))
     (return_call $apply_1
       (local.get $ctx)
-      (call $register_type
-        (struct.new $Type
-          (ref.cast (ref i31) (local.get $name))
-          (i32.const 0)                    ;; $id (stamped by register_type)
-          (ref.null none) (ref.null none)  ;; $type, $new
-          (ref.null none)))                ;; $base
+      (call $new_unit_type (ref.cast (ref i31) (local.get $name)))
       (local.get $cont)))
 
 
@@ -324,14 +406,11 @@
     ;; it is a $RecType (it is not, here), else empty.
     (return_call $apply_1
       (local.get $ctx)
-      (call $register_type
-        (struct.new $RecType
-          (struct.get $Type $name (local.get $t))
-          (i32.const 0)                    ;; $id
-          (ref.null none) (ref.null none)  ;; $type, $new
-          (local.get $t)                   ;; $base
-          (ref.cast (ref $Dict)
-            (call $dict_set_field (call $dict_new) (local.get $key) (local.get $val)))))
+      (call $new_rec_type
+        (struct.get $Type $name (local.get $t))
+        (local.get $t)                   ;; $base
+        (ref.cast (ref $Dict)
+          (call $dict_set_field (call $dict_new) (local.get $key) (local.get $val))))
       (local.get $cont)))
 
 
@@ -361,13 +440,10 @@
         (return_call $apply_1 (local.get $ctx) (local.get $tt) (local.get $cont))))
     (return_call $apply_1
       (local.get $ctx)
-      (call $register_type
-        (struct.new $TupleType
-          (struct.get $Type $name (local.get $t))
-          (i32.const 0)                    ;; $id
-          (ref.null none) (ref.null none)  ;; $type, $new
-          (local.get $t)                   ;; $base
-          (call $list_prepend (ref.cast (ref any) (local.get $val)) (call $list_empty))))
+      (call $new_tuple_type
+        (struct.get $Type $name (local.get $t))
+        (local.get $t)                   ;; $base
+        (call $list_prepend (ref.cast (ref any) (local.get $val)) (call $list_empty)))
       (local.get $cont)))
 
 
@@ -385,13 +461,7 @@
     (param $cont (ref null any))
     (return_call $apply_1
       (local.get $ctx)
-      (call $register_type
-        (struct.new $FnType
-          (ref.cast (ref i31) (local.get $name))
-          (i32.const 0)                    ;; $id
-          (ref.null none) (ref.null none)  ;; $type, $new
-          (ref.null none)                  ;; $base
-          (ref.null none) (ref.null none))) ;; $params, $result
+      (call $new_fn_type_raw (ref.cast (ref i31) (local.get $name)))
       (local.get $cont)))
 
   ;; fn_type_param(ctx, fntype, param_type, cont) -- cons-prepend an arg type.
@@ -470,6 +540,7 @@
     (local $b (ref $Type))
     (local $bt (ref $TupleType))
     (local $br (ref $RecType))
+    (local $u (ref $Type))
     (local $name (ref i31))
     (local.set $b (ref.cast (ref $Type) (local.get $base)))
     (local.set $name
@@ -480,13 +551,10 @@
         (local.set $bt (ref.cast (ref $TupleType) (local.get $b)))
         (return_call $apply_1
           (local.get $ctx)
-          (call $register_type
-            (struct.new $TupleType
-              (local.get $name)
-              (i32.const 0)                    ;; $id
-              (ref.null none) (ref.null none)  ;; $type, $new
-              (local.get $b)                   ;; $base
-              (struct.get $TupleType $positionals (local.get $bt))))
+          (call $new_tuple_type
+            (local.get $name)
+            (local.get $b)                   ;; $base
+            (struct.get $TupleType $positionals (local.get $bt)))
           (local.get $cont))))
     ;; Rec base.
     (if (ref.test (ref $RecType) (local.get $b))
@@ -494,23 +562,18 @@
         (local.set $br (ref.cast (ref $RecType) (local.get $b)))
         (return_call $apply_1
           (local.get $ctx)
-          (call $register_type
-            (struct.new $RecType
-              (local.get $name)
-              (i32.const 0)                    ;; $id
-              (ref.null none) (ref.null none)  ;; $type, $new
-              (local.get $b)                   ;; $base
-              (struct.get $RecType $fields (local.get $br))))
+          (call $new_rec_type
+            (local.get $name)
+            (local.get $b)                   ;; $base
+            (struct.get $RecType $fields (local.get $br)))
           (local.get $cont))))
-    ;; Unit base: new unit node based on it.
+    ;; Unit base: new unit node based on it. Carries the tuple value-ctor (as
+    ;; every unit type does) via new_unit_type, then re-parents to `$b`.
+    (local.set $u (call $new_unit_type (local.get $name)))
+    (struct.set $Type $base (local.get $u) (local.get $b))
     (return_call $apply_1
       (local.get $ctx)
-      (call $register_type
-        (struct.new $Type
-          (local.get $name)
-          (i32.const 0)                    ;; $id
-          (ref.null none) (ref.null none)  ;; $type, $new
-          (local.get $b)))                 ;; $base
+      (local.get $u)
       (local.get $cont)))
 
 
@@ -695,73 +758,79 @@
     (struct.get $Enum $cases (ref.cast (ref $Enum) (local.get $enum))))
 
 
+  ;; -- value constructors ----------------------------------------------
+  ;;
+  ;; A type's `$new` is a $Closure whose func is one of these shared $Fn3 ctors
+  ;; and whose single capture is the type K itself. type_apply just apply_3's
+  ;; `$new`, so each ctor reads K from captures[0], the cont from args-head, and
+  ;; the real args from args-tail (the Fn3 convention). One ctor per flavour;
+  ;; new_rec_type/new_tuple_type/new_fn_type_raw attach the matching closure.
+
+  ;; captures[0] of a value-ctor closure is the type K it constructs instances of.
+  (func $ctor_type (param $caps (ref null any)) (result (ref $Type))
+    (ref.cast (ref $Type)
+      (array.get $Captures (ref.cast (ref $Captures) (local.get $caps)) (i32.const 0))))
+
+  ;; $_rec_ctor(caps=[K], ctx, args) -> $Rec. The single real-arg is the $Dict.
+  (elem declare func $_rec_ctor)
+  (func $_rec_ctor (type $Fn3)
+    (param $caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (return_call $apply_1
+      (local.get $ctx)
+      (struct.new $Rec
+        (struct.get $Type $id (call $ctor_type (local.get $caps)))
+        (ref.cast (ref $Dict) (call $args_head (call $args_tail (local.get $args)))))
+      (call $args_head (local.get $args))))
+
+  ;; $_tuple_ctor(caps=[K], ctx, args) -> $Tuple. The real-args list is the payload.
+  (elem declare func $_tuple_ctor)
+  (func $_tuple_ctor (type $Fn3)
+    (param $caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (return_call $apply_1
+      (local.get $ctx)
+      (struct.new $Tuple
+        (struct.get $Type $id (call $ctor_type (local.get $caps)))
+        (ref.cast (ref $List) (call $args_tail (local.get $args))))
+      (call $args_head (local.get $args))))
+
+  ;; $_fn_ctor(caps=[K], ctx, args) -> $FnInst. The single real-arg is the closure
+  ;; being tagged (a user fn `Foo fn a: ...`); apply_3 has the $FnInst arm.
+  (elem declare func $_fn_ctor)
+  (func $_fn_ctor (type $Fn3)
+    (param $caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (return_call $apply_1
+      (local.get $ctx)
+      (struct.new $FnInst
+        (struct.get $Type $id (call $ctor_type (local.get $caps)))
+        (ref.as_non_null (call $args_head (call $args_tail (local.get $args)))))
+      (call $args_head (local.get $args))))
+
+  ;; make_ctor(func, K) -> a $Closure wrapping `func` with K as its sole capture.
+  (func $make_ctor (param $func funcref) (param $k (ref $Type)) (result (ref null any))
+    (struct.new $Closure
+      (local.get $func)
+      (array.new_fixed $Captures 1 (local.get $k))))
+
+
   ;; -- type_apply ------------------------------------------------------
   ;;
-  ;; Construct an instance: applying a $Type builds an $Inst. apply.wat
-  ;; dispatches here when the callee is a $Type (it stays dumb -- delegates
-  ;; the whole flavour decision to us). Same Fn3 args convention as the closure
-  ;; path: cont is the HEAD of $args, the real args follow in the tail.
-  ;; Discriminate by the TYPE's FLAVOUR (br_on_cast the leaf node):
-  ;;   $RecType   -> $Rec (payload = the single $Dict real-arg)
-  ;;   $TupleType -> $Tuple (payload = the real-args list)
-  ;; Iteration 1: field values stored as-is (no per-field constructor).
+  ;; Construct a value: applying a $Type just apply_3's its `$new` closure. Every
+  ;; type -- concrete OR generic -- carries a `$new`: a concrete type's builds an
+  ;; instance ($Rec/$Tuple/$FnInst), a generic's builds a concrete type. apply.wat
+  ;; dispatches here when the callee is a $Type; we forward to `$new` unchanged
+  ;; (cont at args-head, real args in the tail -- the ctor peels them).
   ;; (args, ctx, type).
   (func $type_apply (@pub)
     (param $args (ref null any))
     (param $ctx (ref null any))
     (param $type (ref null any))
-    (local $t (ref $Type))
-    (local $cont (ref null any))
-    (local $real_args (ref null any))
-    (local.set $t (ref.cast (ref $Type) (local.get $type)))
-    ;; GENERIC type: `$new` is the type-constructor (a closure over the
-    ;; type-params). Applying it BUILDS A TYPE, not an instance. Run the builder
-    ;; with the type-args, but WRAP the cont so the built type's `$type`
-    ;; back-link is stamped to this generic before continuing (so a `Foo` guard
-    ;; recognizes `Foo u8`). `$new` null => fall through to instance construction
-    ;; below (the data constructor).
-    (if (i32.eqz (ref.is_null (struct.get $Type $new (local.get $t))))
-      (then
-        (return_call $apply_3
-          ;; Replace the head cont with the stamping cont; keep the type-args.
-          (call $args_prepend
-            (call $make_type_stamp_cont
-              (local.get $ctx)
-              (call $args_head (local.get $args))
-              (local.get $t))
-            (ref.cast (ref any) (call $args_tail (local.get $args))))
-          (local.get $ctx)
-          (struct.get $Type $new (local.get $t)))))
-    ;; Fn3 args: cont = head, real args = tail.
-    (local.set $cont (call $args_head (local.get $args)))
-    (local.set $real_args (call $args_tail (local.get $args)))
-    ;; Record instance: the single real-arg is the $Dict payload.
-    (if (ref.test (ref $RecType) (local.get $t))
-      (then
-        (return_call $apply_1
-          (local.get $ctx)
-          (struct.new $Rec
-            (struct.get $Type $id (local.get $t))
-            (ref.cast (ref $Dict) (call $args_head (local.get $real_args))))
-          (local.get $cont))))
-    ;; Fn instance: the single real-arg is the closure being tagged. A user fn
-    ;; `Foo fn a, b: ...` applies the fn-type `Foo` to the closure, producing a
-    ;; callable $FnInst (apply_3 has the matching arm). NOT a tuple.
-    (if (ref.test (ref $FnType) (local.get $t))
-      (then
-        (return_call $apply_1
-          (local.get $ctx)
-          (struct.new $FnInst
-            (struct.get $Type $id (local.get $t))
-            (ref.as_non_null (call $args_head (local.get $real_args))))
-          (local.get $cont))))
-    ;; Tuple instance: the real-args list is the positional payload.
-    (return_call $apply_1
+    ;; Every $Type carries a `$new` constructor closure: forward the args to it
+    ;; unchanged. A concrete type's `$new` builds an instance; a generic's builds
+    ;; a concrete type (and self-stamps its `$type` back-link). No flavour switch.
+    (return_call $apply_3
+      (local.get $args)
       (local.get $ctx)
-      (struct.new $Tuple
-        (struct.get $Type $id (local.get $t))
-        (ref.cast (ref $List) (local.get $real_args)))
-      (local.get $cont)))
+      (struct.get $Type $new (ref.cast (ref $Type) (local.get $type)))))
 
 
   ;; -- is_instance -----------------------------------------------------
