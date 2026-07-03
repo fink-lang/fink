@@ -1,5 +1,7 @@
 {test, equals} = import 'std/testing.fnk'
 
+{bool} = import 'std/bool.fnk'
+
 
 # Bool literals.
 
@@ -37,8 +39,45 @@ test 'bool true neq false', fn:
     true
 
 
-# --- Logical operators ---
+# --- bool as a type guard ---
+# `bool` is reified as a first-class $Type, so it guards: `match x: bool b`
+# matches a boolean (i31 0/1), and `bool v = val` destructures one. Mirrors
+# the str/int/float intrinsics.
 
+test 'bool type guard matches true', fn:
+  equals
+    match true:
+      bool b: b
+      _: 'no match'
+    true
+
+test 'bool type guard matches false', fn:
+  equals
+    match false:
+      bool b: b
+      _: 'no match'
+    false
+
+test 'bool type guard rejects an integer', fn:
+  equals
+    match 1:
+      bool b: b
+      _: 'no match'
+    'no match'
+
+test 'bool type guard rejects a string', fn:
+  equals
+    match 'true':
+      bool b: b
+      _: 'no match'
+    'no match'
+
+test 'bool guard binds via destructure', fn:
+  bool v = 3 > 2
+  equals v, true
+
+
+# --- Logical operators ---
 test 'not', fn:
   equals
     not true

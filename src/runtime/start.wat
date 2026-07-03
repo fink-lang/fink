@@ -14,12 +14,14 @@
   (import "rt/str.wat"   "register_StrType"   (func $register_StrType))
   (import "rt/int.wat"   "register_IntType"   (func $register_IntType))
   (import "rt/float.wat" "register_FloatType" (func $register_FloatType))
+  (import "rt/bool.wat"  "register_BoolType"  (func $register_BoolType))
   (import "rt/set.wat"   "register_SetType"   (func $register_SetType))
 
   (func $:bootstrap
     (call $register_StrType)
     (call $register_IntType)
     (call $register_FloatType)
+    (call $register_BoolType)
     (call $register_SetType))
 
   (start $:bootstrap)

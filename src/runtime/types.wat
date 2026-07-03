@@ -56,6 +56,10 @@
   (import "rt/int.wat" "IntType" (func $IntType (result (ref $Type))))
   (import "rt/float.wat" "F64" (type $F64 (sub any)))
   (import "rt/float.wat" "FloatType" (func $FloatType (result (ref $Type))))
+  ;; `bool` has no struct rep -- a boolean is a bare i31 (0/1). Its membership
+  ;; test is therefore a VALUE test (ref.test i31 + word in {0,1}), not a
+  ;; `ref.test` against a struct type; is_instance has the dedicated arm.
+  (import "rt/bool.wat" "BoolType" (func $BoolType (result (ref $Type))))
   ;; `set` is reified too, but is a CONSTRUCTOR-type: bridged the same way for
   ;; guards (`ref.eq (SetType) -> ref.test (ref $Set)`), while its `$new` builds sets.
   (import "rt/set.wat" "Set" (type $Set (sub any)))
@@ -898,6 +902,17 @@
       (then (return (ref.test (ref $F64) (local.get $val)))))
     (if (ref.eq (ref.cast (ref eq) (local.get $type)) (call $SetType))
       (then (return (ref.test (ref $Set) (local.get $val)))))
+    ;; `bool` has no struct rep -- membership is a VALUE test: the value is an
+    ;; i31 whose word is 0 (false) or 1 (true). A symbol is also an i31 but its
+    ;; tagged word is >= 2 (tag 0b010), so it is excluded; an int is a $I64/$U64
+    ;; struct, not an i31, so it is excluded too.
+    (if (ref.eq (ref.cast (ref eq) (local.get $type)) (call $BoolType))
+      (then
+        (if (i32.eqz (ref.test (ref i31) (local.get $val)))
+          (then (return (i32.const 0))))
+        (return (i32.le_u
+          (i31.get_u (ref.cast (ref i31) (local.get $val)))
+          (i32.const 1)))))
     ;; Not an $Inst and not a known intrinsic: never an instance.
     (i32.const 0))
 

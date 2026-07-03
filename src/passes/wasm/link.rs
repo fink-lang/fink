@@ -673,6 +673,7 @@ mod tests {
   #[test]
   fn intrinsic_reserved_words_match_runtime_literals() {
     assert_eq!(reserved_symbol_word("str"), Some(2));
+    assert_eq!(reserved_symbol_word("bool"), Some(10));
     assert_eq!(reserved_symbol_word("int"), Some(26));
     assert_eq!(reserved_symbol_word("float"), Some(34));
   }
