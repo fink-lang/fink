@@ -56,6 +56,10 @@
   (import "rt/int.wat" "IntType" (func $int_type (result (ref $Type))))
   (import "rt/float.wat" "F64" (type $F64 (sub any)))
   (import "rt/float.wat" "FloatType" (func $float_type (result (ref $Type))))
+  ;; `set` is reified too, but is a CONSTRUCTOR-type: bridged the same way for
+  ;; guards (`ref.eq $SetType -> ref.test (ref $Set)`), while its `$new` builds sets.
+  (import "rt/set.wat" "Set" (type $Set (sub any)))
+  (import "rt/set.wat" "SetType" (func $set_type (result (ref $Type))))
   (import "rt/dict.wat" "Dict" (type $Dict (sub any)))
   ;; Direct-style dict helpers: build an empty fields dict and add entries.
   (import "rt/dict.wat" "_rec_new"
@@ -202,6 +206,19 @@
     (struct.set $Type $new (local.get $t)
       (call $make_generic_ctor (local.get $builder) (local.get $t)))
     (return_call $apply_1 (local.get $ctx) (local.get $t) (local.get $cont)))
+
+
+  ;; -- type_set_ctor ---------------------------------------------------
+  ;;
+  ;; Overwrite a type's value-constructor `$new` with `ctor` (a $Closure). For an
+  ;; intrinsic type whose native rep has its own constructor: set.wat mints its
+  ;; $SetType via new_unit_type (which gives the default tuple ctor), then calls
+  ;; this to install the set ctor. Keeps the $Type layout private to types.wat --
+  ;; set.wat holds `$Type` opaquely. (t, ctor) -> t.
+  (func $type_set_ctor (@pub)
+      (param $t (ref null any)) (param $ctor (ref null any)) (result (ref null any))
+    (struct.set $Type $new (ref.cast (ref $Type) (local.get $t)) (local.get $ctor))
+    (local.get $t))
 
 
   ;; -- type_set_type_field ---------------------------------------------
@@ -852,6 +869,8 @@
       (then (return (ref.test (ref $Int) (local.get $val)))))
     (if (ref.eq (ref.cast (ref eq) (local.get $type)) (call $float_type))
       (then (return (ref.test (ref $F64) (local.get $val)))))
+    (if (ref.eq (ref.cast (ref eq) (local.get $type)) (call $set_type))
+      (then (return (ref.test (ref $Set) (local.get $val)))))
     ;; Non-instances are never an instance of any type.
     (if (i32.eqz (ref.test (ref $Inst) (local.get $val)))
       (then (return (i32.const 0))))

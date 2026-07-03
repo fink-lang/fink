@@ -1,4 +1,4 @@
-{test, skip, equals, not_equals} = import 'std/testing.fnk'
+{test, equals, not_equals} = import 'std/testing.fnk'
 
 {set} = import 'std/set.fnk'
 
@@ -10,8 +10,7 @@ test 'set construct returns without trap', fn:
     set 1, 2, 3, 2
     set 1, 2, 3
 
-# TODO bug with spread
-skip test 'set construct with spread args', fn:
+test 'set construct with spread args', fn:
   equals
     set ..[1, 2, 2]
     set 1, 2
@@ -216,3 +215,30 @@ test 'set distinguishes int from float', fn:
   not_equals
     set 1, 1.0, 1
     set 1, 1
+
+
+# --- set as a type-guard head ---
+# `set` is both the constructor (`set 1, 2`) and a first-class $Type, so it
+# guards: `match s: set ..` matches any set. Mirrors str/int/float intrinsics.
+
+test 'set guards a set value', fn:
+  s = set 1, 2
+  equals
+    match s:
+      set ..: 'a set'
+      _: 'other'
+    'a set'
+
+test 'set guard rejects a non-set', fn:
+  equals
+    match [1, 2]:
+      set ..: 'a set'
+      _: 'other'
+    'other'
+
+
+test 'set typed destructure', fn:
+  set 1, a, .. = set 1, 2, 3
+
+  equals a, 2
+

@@ -83,6 +83,21 @@
   (import "rt/str.wat"      "_str_len"
     (func $str_len (param $str (ref $Str)) (result i32)))
   (import "rt/str.wat"      "StrBytesImpl" (type $StrBytesImpl (sub $Str)))
+  ;; `set` is reified as a first-class $Type (like str/int/float), but unlike them
+  ;; it carries a value-constructor: its `$new` is `$_set_apply`, which folds the
+  ;; call args into a native $Set. So `set` both guards (`match s: set ..`) and
+  ;; constructs (`set 1, 2`) under one name. new_unit_type mints it (with the
+  ;; default tuple ctor); type_set_ctor overwrites `$new` with the set ctor.
+  ;; `$Type` stays opaque here -- its layout is private to types.wat.
+  (import "rt/types.wat" "Type" (type $Type (sub any)))
+  (import "rt/types.wat" "new_unit_type"
+    (func $new_unit_type (param (ref i31)) (result (ref $Type))))
+  (import "rt/types.wat" "type_set_ctor"
+    (func $type_set_ctor (param (ref null any)) (param (ref null any)) (result (ref null any))))
+  (import "rt/apply.wat" "Closure" (type $Closure (sub (struct
+    (field $func funcref)
+    (field $captures (ref null $Captures))))))
+  (import "rt/apply.wat" "Captures" (type $Captures (array (mut (ref null any)))))
 
 
   ;; -- $Set type ------------------------------------------------------------
@@ -1848,15 +1863,13 @@
   )
 
 
-  ;; -- std/set.fnk:set — user-importable constructor closure -----------------
+  ;; -- $SetType value-constructor -------------------------------------------
   ;;
-  ;; `{set} = import 'std/set.fnk'` resolves to the accessor below; the
-  ;; user's `set 1, 2, 3` then calls the closure via `_apply` with
-  ;; args = [cont, 1, 2, 3]. The Fn2 adapter peels cont off the head,
-  ;; folds remaining items into a $SetImpl, and tail-calls cont with
-  ;; the result.
-  ;;
-  ;; Same shape as interop/rust.wat:read for std/io.fnk:read.
+  ;; `$_set_apply` is $SetType's `$new`: applying `set` (a $Type) routes here via
+  ;; type_apply -> apply_3. args = [cont, 1, 2, 3]. Peel cont off the head, fold
+  ;; the remaining items into a $SetImpl, tail-call cont with the result. The
+  ;; captures ([SetType]) are unused -- a set is a native value, not a tagged
+  ;; $Inst, so it needs no type id.
 
   (elem declare func $_set_apply)
 
@@ -1896,13 +1909,39 @@
       (local.get $cont))
   )
 
-  (global $_set_closure (ref $Closure)
-    (struct.new $Closure
-      (ref.func $_set_apply)
-      (ref.null $Captures)))
+  ;; `$SetType` reifies `set` as its $Type singleton, with `$_set_apply` as its
+  ;; value-constructor `$new`. new_unit_type gives it the default tuple ctor; we
+  ;; overwrite that with a set-ctor closure. Registered once, before any user
+  ;; code, by $register_set_type from the module (start) (rt/start.wat).
+  ;;
+  ;; NAME: the `set` reserved symbol. Baked as a literal here (the runtime never
+  ;; runs resolve_symbols); MUST equal reserved_symbol_word("set") in
+  ;; src/passes/wasm/link.rs: id 18 -> (18 << 3) | 0b010 = 146.
+  (global $_set_type (mut (ref null $Type)) (ref.null none))
 
+  ;; register_set_type() -- mint + register $SetType, attaching the set ctor to
+  ;; its `$new`. Idempotent.
+  (func $register_set_type (@pub)
+    (local $t (ref $Type))
+    (if (ref.is_null (global.get $_set_type))
+      (then
+        (local.set $t (call $new_unit_type (ref.i31 (i32.const 146))))
+        (call $type_set_ctor (local.get $t)
+          (struct.new $Closure
+            (ref.func $_set_apply)
+            (ref.null $Captures)))
+        (drop)
+        (global.set $_set_type (local.get $t)))))
+
+  ;; set_new() -> the `set` intrinsic $Type singleton. Imported into std/set.fnk
+  ;; as `set`. Registered by (start) before user code can call it.
   (func $set_new (@impl "std/set.fnk:set") (result (ref any))
-    (global.get $_set_closure))
+    (ref.as_non_null (global.get $_set_type)))
+
+  ;; SetType() -> the `set` singleton as a $Type. Imported into rt/types.wat for
+  ;; the is_instance bridge (`ref.eq $SetType -> ref.test (ref $Set)`).
+  (func $SetType (@pub) (result (ref $Type))
+    (ref.as_non_null (global.get $_set_type)))
 
   ;; repr — same as fmt for sets (their fmt already calls repr on elements).
   (func $repr (@pub) (@impl "std/repr.fnk:repr" $Set)
