@@ -548,6 +548,10 @@ impl<'src> Parser<'src> {
     let mut has_block_tok = self.at(TokenKind::BlockStart);
     if has_block_tok {
       self.bump();
+      // The first line inside the block opens an arg slot, exactly like the
+      // line after a BlockCont: no preceding lhs, so a `not` head is
+      // unambiguously prefix-unary. Gate it with is_arg_start_after_sep.
+      after_sep = true;
     }
     loop {
       if self.at(TokenKind::EOF) || self.at(TokenKind::BlockEnd) { break; }

@@ -135,6 +135,20 @@ test 'not', fn:
       UnaryOp 'not',
         Ident 'a'
 
+
+test 'not as first block-cont arg', fn:
+  ast ƒink:
+    foo
+      not a
+      b
+  | equals ƒink:
+    Module
+      Apply
+        Ident 'foo'
+        UnaryOp 'not',
+          Ident 'a'
+        Ident 'b'
+
 test 'and', fn:
   ast ƒink:
     a and b
