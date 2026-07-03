@@ -1,0 +1,5 @@
+# The built-in `bool` type, reified as a first-class value: usable as a
+# match/guard arm (`match x: bool b: ...`). Matches a boolean (i31 0/1).
+{BoolType} = import 'rt/bool.wat'
+
+bool = BoolType

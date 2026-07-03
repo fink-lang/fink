@@ -198,6 +198,7 @@ fn linked_runtime(interop: Interop) -> &'static LinkedRuntime {
       ("rt/list.wat",      include_str!("../../runtime/list.wat")),
       ("rt/int.wat",       include_str!("../../runtime/int.wat")),
       ("rt/float.wat",     include_str!("../../runtime/float.wat")),
+      ("rt/bool.wat",      include_str!("../../runtime/bool.wat")),
       ("rt/decimal.wat",   include_str!("../../runtime/decimal.wat")),
       ("rt/libm.wat",      include_str!("../../runtime/libm.wat")),
       ("rt/math.wat",      include_str!("../../runtime/math.wat")),
