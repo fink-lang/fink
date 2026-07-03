@@ -1413,49 +1413,8 @@ mod cli_runner_tests {
     assert_eq!(err, "");
   }
 
-  /// Runs the whole native ƒink test suite during `cargo test`, the same
-  /// way `fink test` does: discover every `*.test.fnk` under the repo,
-  /// synthesize an aggregator, run it. `test_all` returns a non-zero exit
-  /// code when any ƒink test fails, gating the suite on `cargo test`. On
-  /// failure the captured stderr (each test's SUCCESS/FAIL + diff) is
-  /// surfaced in the panic.
-  #[test]
-  fn native_test_suite_runs() {
-    use super::IoReadStream;
-
-    // The whole suite runs in one wasmtime instance; ƒink's deep
-    // cons-list recursion needs a larger stack than the ~2MB cargo test
-    // threads default to. Run the body on a dedicated 64MB-stack thread.
-    std::thread::Builder::new()
-      .stack_size(64 * 1024 * 1024)
-      .spawn(|| {
-        let stdin: IoReadStream = Arc::new(Mutex::new(std::io::empty()));
-        let stdout_buf: Arc<Mutex<Vec<u8>>> = Arc::new(Mutex::new(Vec::new()));
-        let stderr_buf: Arc<Mutex<Vec<u8>>> = Arc::new(Mutex::new(Vec::new()));
-        let stdout: IoStream = stdout_buf.clone();
-        let stderr: IoStream = stderr_buf.clone();
-
-        let exit = super::run_tests(
-          RunOptions::default(),
-          None,
-          false,
-          vec![b"test".to_vec()],
-          stdin,
-          stdout,
-          stderr,
-        ).expect("run native test suite");
-
-        let out = String::from_utf8_lossy(&stdout_buf.lock().unwrap()).into_owned();
-        let err = String::from_utf8_lossy(&stderr_buf.lock().unwrap()).into_owned();
-        assert_eq!(
-          exit, 0,
-          "native test suite reported failures (exit {exit})\n\
-           --- stdout ---\n{out}\n--- stderr ---\n{err}",
-        );
-      })
-      .expect("spawn test thread")
-      .join()
-      .expect("native test suite thread panicked");
-  }
+  // The native ƒink test suite (every `*.test.fnk`) runs via `make test-native`
+  // (`fink test`), not through a cargo test wrapper -- so its per-test output is
+  // visible in CI logs. `make test-full` runs both.
 
 }
