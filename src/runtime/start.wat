@@ -11,16 +11,16 @@
 
 (module
 
-  (import "rt/str.wat"   "register_str_type"   (func $register_str_type))
-  (import "rt/int.wat"   "register_int_type"   (func $register_int_type))
-  (import "rt/float.wat" "register_float_type" (func $register_float_type))
-  (import "rt/set.wat"   "register_set_type"   (func $register_set_type))
+  (import "rt/str.wat"   "register_StrType"   (func $register_StrType))
+  (import "rt/int.wat"   "register_IntType"   (func $register_IntType))
+  (import "rt/float.wat" "register_FloatType" (func $register_FloatType))
+  (import "rt/set.wat"   "register_SetType"   (func $register_SetType))
 
   (func $:bootstrap
-    (call $register_str_type)
-    (call $register_int_type)
-    (call $register_float_type)
-    (call $register_set_type))
+    (call $register_StrType)
+    (call $register_IntType)
+    (call $register_FloatType)
+    (call $register_SetType))
 
   (start $:bootstrap)
 )

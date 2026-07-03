@@ -30,16 +30,19 @@
   ;;
   ;; NAME: the reserved `float` symbol -- id 4 -> word (4 << 3) | 0b010 = 34. MUST
   ;; equal reserved_symbol_word("float") in src/passes/wasm/link.rs.
-  (global $_float_type (mut (ref null $Type)) (ref.null none))
+  (global $type_FloatType (mut (ref null $Type)) (ref.null none))
 
-  (func $register_float_type (@pub)
-    (if (ref.is_null (global.get $_float_type))
+  (func $register_FloatType (@pub)
+    (if (ref.is_null (global.get $type_FloatType))
       (then
-        (global.set $_float_type
+        (global.set $type_FloatType
           (call $new_unit_type (ref.i31 (i32.const 34)))))))
 
+  ;; FloatType() -> the `float` type-singleton as a $Type. The crossing symbol:
+  ;; imported into std/float.fnk as `float` (userland imports the TYPE), and into
+  ;; rt/types.wat for the is_instance bridge (`ref.eq (FloatType) -> ref.test $F64`).
   (func $FloatType (@pub) (result (ref $Type))
-    (ref.as_non_null (global.get $_float_type)))
+    (ref.as_non_null (global.get $type_FloatType)))
 
   ;; -- Arithmetic ------------------------------------------------------
 

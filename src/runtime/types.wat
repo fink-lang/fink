@@ -49,17 +49,17 @@
   ;; ref.test (ref $Str)`. (str.wat imports types.wat too; the linker resolves
   ;; the cycle -- runtime wat "imports" are link-time cross-refs.)
   (import "rt/str.wat" "Str" (type $Str (sub any)))
-  (import "rt/str.wat" "StrType" (func $str_type (result (ref $Type))))
+  (import "rt/str.wat" "StrType" (func $StrType (result (ref $Type))))
   ;; The numeric intrinsics, bridged the same way: `int` -> ref.test (ref $Int)
   ;; (matches $I64/$U64 via subtyping), `float` -> ref.test (ref $F64).
   (import "rt/int.wat" "Int" (type $Int (sub any)))
-  (import "rt/int.wat" "IntType" (func $int_type (result (ref $Type))))
+  (import "rt/int.wat" "IntType" (func $IntType (result (ref $Type))))
   (import "rt/float.wat" "F64" (type $F64 (sub any)))
-  (import "rt/float.wat" "FloatType" (func $float_type (result (ref $Type))))
+  (import "rt/float.wat" "FloatType" (func $FloatType (result (ref $Type))))
   ;; `set` is reified too, but is a CONSTRUCTOR-type: bridged the same way for
-  ;; guards (`ref.eq $SetType -> ref.test (ref $Set)`), while its `$new` builds sets.
+  ;; guards (`ref.eq (SetType) -> ref.test (ref $Set)`), while its `$new` builds sets.
   (import "rt/set.wat" "Set" (type $Set (sub any)))
-  (import "rt/set.wat" "SetType" (func $set_type (result (ref $Type))))
+  (import "rt/set.wat" "SetType" (func $SetType (result (ref $Type))))
   (import "rt/dict.wat" "Dict" (type $Dict (sub any)))
   ;; Direct-style dict helpers: build an empty fields dict and add entries.
   (import "rt/dict.wat" "_rec_new"
@@ -104,18 +104,20 @@
   ;;                 subtype: a fn type is not a tuple. `$params` is the arg-type
   ;;                 $List (reverse-stored, readers reverse); `$result` the result
   ;;                 type. Describes a shape; never applied to construct a value.
-  ;; A bare `type _` / chain root is a plain `$Type` (unit); it is a marker/base,
-  ;; never applied to construct an instance (no current caller).
+  ;; A bare `type _` / chain root is a plain `$Type` (unit); it carries the tuple
+  ;; value-ctor, so a payload-less case (`None`) applied as `None {}` builds an
+  ;; empty tuple instance.
   ;; `$type`  -- the DESCRIPTOR: for a type produced by applying a generic, the
   ;;             generic it was made from (its classifier). Null for directly-
   ;;             declared types (root/self for now). Drives generic guards.
-  ;; `$new`   -- the type-CONSTRUCTOR: present (non-null) iff this is a GENERIC
-  ;;             type. Applying a $Type with `$new` set calls `$new` with the
-  ;;             type-args to BUILD a type; with `$new` null it builds an
-  ;;             instance (the data constructor). So `$new != null` IS the
-  ;;             genericity tag. A field (not a subtype): a generic `type T:`
-  ;;             body is still a record/tuple, so genericity lives ON the
-  ;;             structure subtype, not as a sibling of it.
+  ;; `$new`   -- the CONSTRUCTOR: a $Closure every $Type carries. Applying a $Type
+  ;;             apply_3's `$new` (type_apply). For a CONCRETE type it builds a
+  ;;             value ($Rec/$Tuple/$FnInst, or a native $Set for `set`); for a
+  ;;             GENERIC type it builds a concrete type (and self-stamps its
+  ;;             `$type` back-link). One field, one uniform apply -- no flavour
+  ;;             switch, no genericity null-check. A field (not a subtype): a
+  ;;             generic `type T:` body is still a record/tuple, so the constructor
+  ;;             lives ON the structure subtype, not as a sibling of it.
   ;; `$id` -- the type's dense arena id (stamped by register_type). Bridges
   ;; values to types: a value's type tag is this i32 (a scalar, not a traced
   ;; ref), resolved to the $Type via the id-indexed arena table.
@@ -859,39 +861,44 @@
   (func $is_instance (@pub)
     (param $val (ref null any)) (param $type (ref null any)) (result i32)
     (local $t (ref null $Type))
-    ;; Intrinsic bridge: an intrinsic type keeps its native WASM rep (no $Inst
-    ;; wrapper), so membership is a `ref.test` against that rep, selected by the
-    ;; intrinsic singleton's identity. One `ref.eq` arm per intrinsic. `int`
-    ;; tests $Int (matches $I64/$U64 via subtyping); `float` tests $F64.
-    (if (ref.eq (ref.cast (ref eq) (local.get $type)) (call $str_type))
+    ;; A user-declared-type value is an $Inst: walk its type + $base chain,
+    ;; comparing ids against `type`. At each node ALSO check its `$type`
+    ;; descriptor: a concrete type built by applying a GENERIC carries `$type ->
+    ;; the generic`, so `Foo u8` matches a `Foo` guard (the generic is the
+    ;; classifier, not in the $base chain). An $Inst can NEVER be an intrinsic
+    ;; (str/int/float/set keep a native rep, no $Inst wrapper), so this short-
+    ;; circuits the intrinsic cascade below for the common case.
+    (if (ref.test (ref $Inst) (local.get $val))
+      (then
+        (local.set $t (call $get_type (local.get $val)))
+        (block $done
+          (loop $walk
+            (br_if $done (ref.is_null (local.get $t)))
+            (if (call $type_id_eq (local.get $t) (local.get $type))
+              (then (return (i32.const 1))))
+            (if (i32.eqz (ref.is_null (struct.get $Type $type (local.get $t))))
+              (then
+                (if (call $type_id_eq
+                      (struct.get $Type $type (local.get $t))
+                      (local.get $type))
+                  (then (return (i32.const 1))))))
+            (local.set $t (struct.get $Type $base (local.get $t)))
+            (br $walk)))
+        (return (i32.const 0))))
+    ;; Not an $Inst: either an intrinsic native-rep value, or a non-instance.
+    ;; Intrinsic bridge: an intrinsic type keeps its native WASM rep, so
+    ;; membership is a `ref.test` against that rep, selected by the intrinsic
+    ;; singleton's identity. One `ref.eq` arm per intrinsic. `int` tests $Int
+    ;; (matches $I64/$U64 via subtyping); `float` tests $F64.
+    (if (ref.eq (ref.cast (ref eq) (local.get $type)) (call $StrType))
       (then (return (ref.test (ref $Str) (local.get $val)))))
-    (if (ref.eq (ref.cast (ref eq) (local.get $type)) (call $int_type))
+    (if (ref.eq (ref.cast (ref eq) (local.get $type)) (call $IntType))
       (then (return (ref.test (ref $Int) (local.get $val)))))
-    (if (ref.eq (ref.cast (ref eq) (local.get $type)) (call $float_type))
+    (if (ref.eq (ref.cast (ref eq) (local.get $type)) (call $FloatType))
       (then (return (ref.test (ref $F64) (local.get $val)))))
-    (if (ref.eq (ref.cast (ref eq) (local.get $type)) (call $set_type))
+    (if (ref.eq (ref.cast (ref eq) (local.get $type)) (call $SetType))
       (then (return (ref.test (ref $Set) (local.get $val)))))
-    ;; Non-instances are never an instance of any type.
-    (if (i32.eqz (ref.test (ref $Inst) (local.get $val)))
-      (then (return (i32.const 0))))
-    ;; Walk the instance's type and its $base chain; compare ids against `type`.
-    ;; At each node ALSO check its `$type` descriptor: a concrete type built by
-    ;; applying a GENERIC carries `$type -> the generic`, so `Foo u8` matches a
-    ;; `Foo` guard (the generic is the classifier, not in the $base chain).
-    (local.set $t (call $get_type (local.get $val)))
-    (block $done
-      (loop $walk
-        (br_if $done (ref.is_null (local.get $t)))
-        (if (call $type_id_eq (local.get $t) (local.get $type))
-          (then (return (i32.const 1))))
-        (if (i32.eqz (ref.is_null (struct.get $Type $type (local.get $t))))
-          (then
-            (if (call $type_id_eq
-                  (struct.get $Type $type (local.get $t))
-                  (local.get $type))
-              (then (return (i32.const 1))))))
-        (local.set $t (struct.get $Type $base (local.get $t)))
-        (br $walk)))
+    ;; Not an $Inst and not a known intrinsic: never an instance.
     (i32.const 0))
 
 

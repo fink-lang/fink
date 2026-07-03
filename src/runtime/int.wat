@@ -42,16 +42,19 @@
   ;;
   ;; NAME: the reserved `int` symbol -- id 3 -> word (3 << 3) | 0b010 = 26. MUST
   ;; equal reserved_symbol_word("int") in src/passes/wasm/link.rs.
-  (global $_int_type (mut (ref null $Type)) (ref.null none))
+  (global $type_IntType (mut (ref null $Type)) (ref.null none))
 
-  (func $register_int_type (@pub)
-    (if (ref.is_null (global.get $_int_type))
+  (func $register_IntType (@pub)
+    (if (ref.is_null (global.get $type_IntType))
       (then
-        (global.set $_int_type
+        (global.set $type_IntType
           (call $new_unit_type (ref.i31 (i32.const 26)))))))
 
+  ;; IntType() -> the `int` type-singleton as a $Type. The crossing symbol:
+  ;; imported into std/int.fnk as `int` (userland imports the TYPE), and into
+  ;; rt/types.wat for the is_instance bridge (`ref.eq (IntType) -> ref.test $Int`).
   (func $IntType (@pub) (result (ref $Type))
-    (ref.as_non_null (global.get $_int_type)))
+    (ref.as_non_null (global.get $type_IntType)))
 
   ;; =========================================================================
   ;; Arithmetic on $Int — result widens to $I64 when sign info is lost.

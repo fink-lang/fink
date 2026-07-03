@@ -1863,13 +1863,13 @@
   )
 
 
-  ;; -- $SetType value-constructor -------------------------------------------
+  ;; -- set value-constructor ------------------------------------------------
   ;;
-  ;; `$_set_apply` is $SetType's `$new`: applying `set` (a $Type) routes here via
-  ;; type_apply -> apply_3. args = [cont, 1, 2, 3]. Peel cont off the head, fold
-  ;; the remaining items into a $SetImpl, tail-call cont with the result. The
-  ;; captures ([SetType]) are unused -- a set is a native value, not a tagged
-  ;; $Inst, so it needs no type id.
+  ;; `$_set_apply` is the set type-singleton's `$new`: applying `set` (a $Type)
+  ;; routes here via type_apply -> apply_3. args = [cont, 1, 2, 3]. Peel cont off
+  ;; the head, fold the remaining items into a $SetImpl, tail-call cont with the
+  ;; result. The captures ([the set type]) are unused -- a set is a native value,
+  ;; not a tagged $Inst, so it needs no type id.
 
   (elem declare func $_set_apply)
 
@@ -1909,21 +1909,21 @@
       (local.get $cont))
   )
 
-  ;; `$SetType` reifies `set` as its $Type singleton, with `$_set_apply` as its
+  ;; `$type_SetType` holds the `set` type-singleton, with `$_set_apply` as its
   ;; value-constructor `$new`. new_unit_type gives it the default tuple ctor; we
   ;; overwrite that with a set-ctor closure. Registered once, before any user
-  ;; code, by $register_set_type from the module (start) (rt/start.wat).
+  ;; code, by $register_SetType from the module (start) (rt/start.wat).
   ;;
   ;; NAME: the `set` reserved symbol. Baked as a literal here (the runtime never
   ;; runs resolve_symbols); MUST equal reserved_symbol_word("set") in
   ;; src/passes/wasm/link.rs: id 18 -> (18 << 3) | 0b010 = 146.
-  (global $_set_type (mut (ref null $Type)) (ref.null none))
+  (global $type_SetType (mut (ref null $Type)) (ref.null none))
 
-  ;; register_set_type() -- mint + register $SetType, attaching the set ctor to
-  ;; its `$new`. Idempotent.
-  (func $register_set_type (@pub)
+  ;; register_SetType() -- mint + register the set type-singleton, attaching the
+  ;; set ctor to its `$new`. Idempotent.
+  (func $register_SetType (@pub)
     (local $t (ref $Type))
-    (if (ref.is_null (global.get $_set_type))
+    (if (ref.is_null (global.get $type_SetType))
       (then
         (local.set $t (call $new_unit_type (ref.i31 (i32.const 146))))
         (call $type_set_ctor (local.get $t)
@@ -1931,17 +1931,14 @@
             (ref.func $_set_apply)
             (ref.null $Captures)))
         (drop)
-        (global.set $_set_type (local.get $t)))))
+        (global.set $type_SetType (local.get $t)))))
 
-  ;; set_new() -> the `set` intrinsic $Type singleton. Imported into std/set.fnk
-  ;; as `set`. Registered by (start) before user code can call it.
-  (func $set_new (@impl "std/set.fnk:set") (result (ref any))
-    (ref.as_non_null (global.get $_set_type)))
-
-  ;; SetType() -> the `set` singleton as a $Type. Imported into rt/types.wat for
-  ;; the is_instance bridge (`ref.eq $SetType -> ref.test (ref $Set)`).
+  ;; SetType() -> the `set` type-singleton as a $Type. The single crossing
+  ;; symbol: imported into std/set.fnk as `set` (userland imports the TYPE, not a
+  ;; "new" ctor), and into rt/types.wat for the is_instance bridge
+  ;; (`ref.eq (SetType) -> ref.test (ref $Set)`). Registered by (start) first.
   (func $SetType (@pub) (result (ref $Type))
-    (ref.as_non_null (global.get $_set_type)))
+    (ref.as_non_null (global.get $type_SetType)))
 
   ;; repr — same as fmt for sets (their fmt already calls repr on elements).
   (func $repr (@pub) (@impl "std/repr.fnk:repr" $Set)

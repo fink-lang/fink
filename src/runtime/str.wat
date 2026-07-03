@@ -132,15 +132,16 @@
 
   ;; ---- Intrinsic type singleton ----
   ;;
-  ;; `$StrType` reifies the built-in `str` as a first-class `$Type`, so it can be
-  ;; used as a guard / match arm (`match x: str s: ...`), a union member, etc. --
-  ;; the same surface a user `type:` declaration gets. `str` keeps its native
-  ;; WASM representation ($Str); the singleton is a plain unit $Type, not an
-  ;; $Inst wrapper. The value->type bridge is is_instance's `ref.eq $StrType ->
-  ;; ref.test (ref $Str)` branch (rt/types.wat), keyed on this singleton's
-  ;; identity -- so the ARENA id (register_type) is order-independent.
+  ;; `$type_StrType` holds the `str` type-singleton, reifying the built-in `str`
+  ;; as a first-class `$Type`, so it can be used as a guard / match arm
+  ;; (`match x: str s: ...`), a union member, etc. -- the same surface a user
+  ;; `type:` declaration gets. `str` keeps its native WASM representation ($Str);
+  ;; the singleton is a plain unit $Type, not an $Inst wrapper. The value->type
+  ;; bridge is is_instance's `ref.eq (StrType) -> ref.test (ref $Str)` branch
+  ;; (rt/types.wat), keyed on this singleton's identity -- so the ARENA id
+  ;; (register_type) is order-independent.
   ;;
-  ;; Registered once, before any user code, by $register_str_type from the module
+  ;; Registered once, before any user code, by $register_StrType from the module
   ;; (start) (rt/start.wat).
   ;;
   ;; NAME: the singleton's `$name` is the reserved `str` symbol. The runtime is
@@ -150,22 +151,24 @@
   ;; resolve_symbols so `str` folds to this same word: id 0 -> (0 << 3) |
   ;; TAG_SYMBOL(0b010) = 2. (The name is not yet reprs-visible -- bare-$Type repr
   ;; is unbuilt -- but it is now CORRECT, not a first-seen accident.)
-  (global $_str_type (mut (ref null $Type)) (ref.null none))
+  (global $type_StrType (mut (ref null $Type)) (ref.null none))
 
-  ;; register_str_type() -- mint + register $StrType into the global. Idempotent:
+  ;; register_StrType() -- mint + register the str type-singleton. Idempotent:
   ;; a second call is a no-op (the (start) runs once, but guard against re-entry).
-  (func $register_str_type (@pub)
-    (if (ref.is_null (global.get $_str_type))
+  (func $register_StrType (@pub)
+    (if (ref.is_null (global.get $type_StrType))
       (then
-        (global.set $_str_type
+        (global.set $type_StrType
           ;; `str` reserved symbol: id 0 -> word (0 << 3) | 0b010 = 2.
           ;; MUST equal reserved_symbol_word("str") in src/passes/wasm/link.rs.
           (call $new_unit_type (ref.i31 (i32.const 2)))))))
 
-  ;; StrType() -> the `str` intrinsic $Type singleton. Imported into std/str.fnk
-  ;; as `str`. Registered by (start) before this can be called from user code.
+  ;; StrType() -> the `str` type-singleton as a $Type. The crossing symbol:
+  ;; imported into std/str.fnk as `str` (userland imports the TYPE), and into
+  ;; rt/types.wat for the is_instance bridge (`ref.eq (StrType) -> ref.test $Str`).
+  ;; Registered by (start) before this can be called from user code.
   (func $StrType (@pub) (result (ref $Type))
-    (ref.as_non_null (global.get $_str_type)))
+    (ref.as_non_null (global.get $type_StrType)))
 
   ;; ---- Construction (compiler-emitted) ----
 
