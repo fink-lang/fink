@@ -78,7 +78,6 @@ test 'bool guard binds via destructure', fn:
 
 
 # --- Logical operators ---
-
 test 'not', fn:
   equals
     not true
