@@ -48,6 +48,16 @@
   (import "rt/types.wat"     "Union"        (type $Union        (sub $Type)))
   (import "rt/types.wat"     "Enum"         (type $Enum         (sub $Type)))
   (import "rt/types.wat"     "FnType"       (type $FnType       (sub $Type)))
+  (import "rt/types.wat"     "RecType"      (type $RecType      (sub $Type)))
+  (import "rt/types.wat"     "TupleType"    (type $TupleType    (sub $Type)))
+  ;; True iff a $Type is a GENERIC (applying it binds type-params -> a concrete
+  ;; type). A generic rec-type may be destructured positionally; a concrete one
+  ;; may not (see the $Type arm of guard_apply).
+  (import "rt/types.wat"     "is_generic_type"
+    (func $is_generic_type (param (ref null any)) (result i32)))
+  ;; Host panic with a PanicReason wire code (ir.rs). Tagged/positional
+  ;; destructure flavour mismatches trap with a user-facing message.
+  (import "rt/interop.wat"   "panic"        (func $panic (param i32)))
   (import "rt/types.wat"     "enum_cases"
     (func $enum_cases (param (ref null any)) (result (ref null any))))
   (import "rt/types.wat"     "union_eq"
@@ -1273,26 +1283,9 @@
     ;; the guard type (project to its fields) and succ with the projection;
     ;; else fail().
     (if (ref.test (ref $Type) (local.get $guard))
-      (then
-        (if (call $is_instance (local.get $val) (local.get $guard))
-          (then
-            ;; A field-bearing / seq-like value is passed as-is: an $Inst (rec/tuple)
-            ;; is projected (tuple is seq-like -> positional peels; rec feeds its
-            ;; `{...}` matcher); a $Set is already seq-like. An INTRINSIC scalar
-            ;; (int/str/float: native, no fields) is wrapped `[val]` so a single-ident
-            ;; whole-bind seq-pops it.
-            (if (i32.or
-                  (ref.test (ref $Inst) (local.get $val))
-                  (ref.test (ref $Set) (local.get $val)))
-              (then (return_call $apply_1
-                (local.get $ctx)
-                (call $project_inst (local.get $val) (local.get $guard))
-                (local.get $succ)))
-              (else (return_call $apply_1
-                (local.get $ctx)
-                (call $list_prepend (ref.as_non_null (local.get $val)) (call $list_empty))
-                (local.get $succ))))))
-        (return_call $apply_0 (local.get $ctx) (local.get $fail))))
+      (then (return_call $_type_guard_project
+        (local.get $ctx) (local.get $guard) (local.get $val)
+        (local.get $succ) (local.get $fail))))
     ;; Predicate guard: apply guard(val) with a branch cont (conts-first).
     (return_call $apply_2_vals
       (local.get $ctx)
@@ -1302,6 +1295,99 @@
         (local.get $val))
       (local.get $val)
       (local.get $guard)))
+
+  ;; -- typed-destructure guard variants --------------------------------
+  ;;
+  ;; A typed pattern's guard is chosen at lowering by the pattern's FORM, exactly
+  ;; mirroring construction (apply_tagged_rec / apply_tagged_tpl / type_apply):
+  ;;
+  ;;   guard_apply     `Foo _` / `Foo foo`  -- guard-only / whole-bind (any type)
+  ;;   guard_apply_rec `Foo{bar}` (adjacent) -- rec destructure (rec type only)
+  ;;   guard_apply_tpl `Foo[bar]` (adjacent) -- tuple destructure (tuple only)
+  ;;   guard_apply_pos `Foo a, b`            -- positional peel (tuple/generic;
+  ;;                                            a concrete rec type is an error)
+  ;;
+  ;; A form/flavour mismatch traps ($panic + PanicReason wire code). On a match
+  ;; all four share `$_type_guard_project` -- is_instance + project the instance
+  ;; to its fields (rec feeds its `{..}` matcher; tuple positionally peels).
+
+  ;; $_type_guard_project(ctx, guard, val, succ, fail) -- the shared nominal
+  ;; project: is_instance($base-walk) then downcast/project to fields on match.
+  (func $_type_guard_project (@pub)
+    (param $ctx (ref null any))
+    (param $guard (ref null any)) (param $val (ref null any))
+    (param $succ (ref null any)) (param $fail (ref null any))
+    (if (call $is_instance (local.get $val) (local.get $guard))
+      (then
+        ;; A field-bearing / seq-like value is passed as-is: an $Inst (rec/tuple)
+        ;; is projected (tuple is seq-like -> positional peels; rec feeds its
+        ;; `{...}` matcher); a $Set is already seq-like. An INTRINSIC scalar
+        ;; (int/str/float: native, no fields) is wrapped `[val]` so a single-ident
+        ;; whole-bind seq-pops it.
+        (if (i32.or
+              (ref.test (ref $Inst) (local.get $val))
+              (ref.test (ref $Set) (local.get $val)))
+          (then (return_call $apply_1
+            (local.get $ctx)
+            (call $project_inst (local.get $val) (local.get $guard))
+            (local.get $succ)))
+          (else (return_call $apply_1
+            (local.get $ctx)
+            (call $list_prepend (ref.as_non_null (local.get $val)) (call $list_empty))
+            (local.get $succ))))))
+    (return_call $apply_0 (local.get $ctx) (local.get $fail)))
+
+  ;; `Foo{bar}` -- tagged rec destructure. The head must be a rec type, OR a
+  ;; GENERIC (whose flavour is only known once applied -- allow it through; a
+  ;; concrete instance guarded against a generic rec still projects by fields).
+  ;; (Same (ctx, guard, val, succ, fail) shape as guard_apply.)
+  (func $guard_apply_rec (@pub)
+    (param $ctx (ref null any))
+    (param $guard (ref null any)) (param $val (ref null any))
+    (param $succ (ref null any)) (param $fail (ref null any))
+    (if (i32.eqz (ref.test (ref $Type) (local.get $guard)))
+      (then (call $panic (i32.const 5))))         ;; TaggedOnNonType
+    (if (i32.and
+          (i32.eqz (ref.test (ref $RecType) (local.get $guard)))
+          (i32.eqz (call $is_generic_type (local.get $guard))))
+      (then (call $panic (i32.const 3))))         ;; NotARecType
+    (return_call $_type_guard_project
+      (local.get $ctx) (local.get $guard) (local.get $val)
+      (local.get $succ) (local.get $fail)))
+
+  ;; `Foo[bar]` -- tagged tuple destructure. The head must be a tuple type, OR a
+  ;; GENERIC (flavour known only once applied).
+  (func $guard_apply_tpl (@pub)
+    (param $ctx (ref null any))
+    (param $guard (ref null any)) (param $val (ref null any))
+    (param $succ (ref null any)) (param $fail (ref null any))
+    (if (i32.eqz (ref.test (ref $Type) (local.get $guard)))
+      (then (call $panic (i32.const 5))))         ;; TaggedOnNonType
+    (if (i32.and
+          (i32.eqz (ref.test (ref $TupleType) (local.get $guard)))
+          (i32.eqz (call $is_generic_type (local.get $guard))))
+      (then (call $panic (i32.const 4))))         ;; NotATupleType
+    (return_call $_type_guard_project
+      (local.get $ctx) (local.get $guard) (local.get $val)
+      (local.get $succ) (local.get $fail)))
+
+  ;; `Foo a, b` -- positional peel. The lowering positional path is SHARED by
+  ;; typed destructures AND predicate guards (`is_even y`), so this only adds the
+  ;; rec-positional check, then defers to the full guard_apply (which handles
+  ;; predicates, unions, enums, and the nominal project). A CONCRETE rec type has
+  ;; no positional form (it destructures only via tagged `Foo{..}`), so peeling
+  ;; one positionally is a user error; a generic rec type is fine (params).
+  (func $guard_apply_pos (@pub)
+    (param $ctx (ref null any))
+    (param $guard (ref null any)) (param $val (ref null any))
+    (param $succ (ref null any)) (param $fail (ref null any))
+    (if (ref.test (ref $RecType) (local.get $guard))
+      (then
+        (if (i32.eqz (call $is_generic_type (local.get $guard)))
+          (then (call $panic (i32.const 2))))))   ;; RecTypePositional
+    (return_call $guard_apply
+      (local.get $ctx) (local.get $guard) (local.get $val)
+      (local.get $succ) (local.get $fail)))
 
   ;; =========================================================================
   ;; Collection predicates (polymorphic — dispatch on type tag)

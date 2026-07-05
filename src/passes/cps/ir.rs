@@ -313,8 +313,15 @@ pub enum BuiltIn {
   // The head is a runtime value (a type, a registered protocol, or a predicate
   // closure); the runtime fn decides success/failure and branches to succ/fail.
   // Replaces inline `head(value) + If` for Apply-pattern guards so the head can
-  // be a type (`Foo {bar}`) as well as a predicate fn (`is_even y`).
+  // be a type (`Foo _` / `Foo foo`) as well as a predicate fn (`is_even y`).
   GuardApply,
+  // Flavour-checked typed-destructure guards, chosen by the pattern's FORM
+  // (mirrors construction's apply_tagged_rec / apply_tagged_tpl / type_apply):
+  //   GuardApplyRec  `Foo{bar}` (adjacent) -- rec type required
+  //   GuardApplyTpl  `Foo[bar]` (adjacent) -- tuple type required
+  //   GuardApplyPos  `Foo a, b`            -- positional (a concrete rec errors)
+  // Same runtime shape as GuardApply; only the flavour guard differs.
+  GuardApplyRec, GuardApplyTpl, GuardApplyPos,
   // The two built-in structural protocols, used as `GuardApply` heads for bare
   // `{...}` / `[...]` patterns: RecProtocol = "supports rec syntax" (rec/dict),
   // TupleProtocol = "supports tuple syntax" (tuple/list). They are guard-head

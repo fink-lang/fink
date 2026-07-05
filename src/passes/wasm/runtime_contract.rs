@@ -151,6 +151,9 @@ pub enum Sym {
   // Structural protocol heads (rec/tuple) are lowered to is_rec_like/is_seq_like
   // instead, so this fn only sees predicate/type heads.
   GuardApply,
+  // Flavour-checked typed-destructure guards (rt/protocols.wat). Same shape as
+  // GuardApply; each traps on a form/flavour mismatch, else projects.
+  GuardApplyRec, GuardApplyTpl, GuardApplyPos,
   SeqPop, SeqPopBack,
   // String construction. `StrFromData` wraps a data-section pointer:
   //   `from_data(offset, len) -> $Str`. `StrEmpty` is a singleton constant.
@@ -349,6 +352,9 @@ fn syms_for_builtin(b: BuiltIn) -> &'static [Sym] {
     // guard_apply needs is_rec_like/is_seq_like too: it routes the rec/tuple
     // protocol-sentinel guards to them.
     BuiltIn::GuardApply => &[Sym::GuardApply, Sym::IsRecLike, Sym::IsSeqLike],
+    BuiltIn::GuardApplyRec => &[Sym::GuardApplyRec],
+    BuiltIn::GuardApplyTpl => &[Sym::GuardApplyTpl],
+    BuiltIn::GuardApplyPos => &[Sym::GuardApplyPos],
     // RecProtocol/TupleProtocol head values lower to inline i31 sentinels (no
     // runtime symbol).
     BuiltIn::RecProtocol | BuiltIn::TupleProtocol => &[],
@@ -447,6 +453,9 @@ pub struct Runtime {
   rec_empty:    Option<FuncSym>,
   rec_set_field: Option<FuncSym>,
   guard_apply:  Option<FuncSym>,
+  guard_apply_rec: Option<FuncSym>,
+  guard_apply_tpl: Option<FuncSym>,
+  guard_apply_pos: Option<FuncSym>,
   new_type:     Option<FuncSym>,
   type_set_field: Option<FuncSym>,
   type_set_new: Option<FuncSym>,
@@ -508,6 +517,9 @@ impl Runtime {
   pub fn rec_empty(&self)    -> FuncSym { self.rec_empty.expect("rt: rec_empty not declared") }
   pub fn rec_set_field(&self) -> FuncSym { self.rec_set_field.expect("rt: rec_set_field not declared") }
   pub fn guard_apply(&self)  -> FuncSym { self.guard_apply.expect("rt: guard_apply not declared") }
+  pub fn guard_apply_rec(&self) -> FuncSym { self.guard_apply_rec.expect("rt: guard_apply_rec not declared") }
+  pub fn guard_apply_tpl(&self) -> FuncSym { self.guard_apply_tpl.expect("rt: guard_apply_tpl not declared") }
+  pub fn guard_apply_pos(&self) -> FuncSym { self.guard_apply_pos.expect("rt: guard_apply_pos not declared") }
   pub fn new_type(&self)     -> FuncSym { self.new_type.expect("rt: new_type not declared") }
   pub fn type_set_field(&self) -> FuncSym { self.type_set_field.expect("rt: type_set_field not declared") }
   pub fn type_set_new(&self) -> FuncSym { self.type_set_new.expect("rt: type_set_new not declared") }
@@ -683,6 +695,9 @@ pub(super) fn import_key(sym: Sym) -> &'static str {
     Sym::RecSetField     => "rt/dict.wat:_set_field",
 
     Sym::GuardApply      => "rt/protocols.wat:guard_apply",
+    Sym::GuardApplyRec   => "rt/protocols.wat:guard_apply_rec",
+    Sym::GuardApplyTpl   => "rt/protocols.wat:guard_apply_tpl",
+    Sym::GuardApplyPos   => "rt/protocols.wat:guard_apply_pos",
     Sym::NewType         => "rt/types.wat:new_type",
     Sym::TypeSetField    => "rt/types.wat:type_set_field",
     Sym::TypeSetNew      => "rt/types.wat:type_set_new",
@@ -850,6 +865,9 @@ if needed.contains(&Sym::RecPut)  { rt.rec_put = Some(FuncSym::Runtime(Sym::RecP
 
   if needed.contains(&Sym::RecSetField) { rt.rec_set_field  = Some(FuncSym::Runtime(Sym::RecSetField)); }
   if needed.contains(&Sym::GuardApply)  { rt.guard_apply    = Some(FuncSym::Runtime(Sym::GuardApply)); }
+  if needed.contains(&Sym::GuardApplyRec) { rt.guard_apply_rec = Some(FuncSym::Runtime(Sym::GuardApplyRec)); }
+  if needed.contains(&Sym::GuardApplyTpl) { rt.guard_apply_tpl = Some(FuncSym::Runtime(Sym::GuardApplyTpl)); }
+  if needed.contains(&Sym::GuardApplyPos) { rt.guard_apply_pos = Some(FuncSym::Runtime(Sym::GuardApplyPos)); }
   if needed.contains(&Sym::NewType)     { rt.new_type       = Some(FuncSym::Runtime(Sym::NewType)); }
   if needed.contains(&Sym::TypeSetField) { rt.type_set_field = Some(FuncSym::Runtime(Sym::TypeSetField)); }
   if needed.contains(&Sym::TypeSetNew)  { rt.type_set_new   = Some(FuncSym::Runtime(Sym::TypeSetNew)); }

@@ -853,6 +853,13 @@
         (ref.as_non_null (call $args_head (call $args_tail (local.get $args)))))
       (call $args_head (local.get $args))))
 
+  ;; is_generic_type(t) -> i32 -- read the `$generic` flag. 1 once type_set_new
+  ;; has made the type generic (applying it binds params -> a concrete type),
+  ;; else 0. Lets other modules (protocols.wat) allow a generic rec-type to be
+  ;; destructured/applied positionally while a concrete one is an error.
+  (func $is_generic_type (@pub) (param $t (ref null any)) (result i32)
+    (struct.get $Type $generic (ref.cast (ref $Type) (local.get $t))))
+
   ;; make_ctor(func, K) -> a $Closure wrapping `func` with K as its sole capture.
   (func $make_ctor (param $func funcref) (param $k (ref $Type)) (result (ref null any))
     (struct.new $Closure
@@ -901,24 +908,39 @@
     (param $callee (ref null any))
     (if (i32.eqz (ref.test (ref $Type) (local.get $callee)))
       (then (call $panic (i32.const 5))))         ;; TaggedOnNonType
-    (if (i32.eqz (ref.test (ref $RecType) (local.get $callee)))
+    (if (i32.and
+          (i32.eqz (ref.test (ref $RecType) (local.get $callee)))
+          (i32.eqz (call $is_generic_type (local.get $callee))))
       (then (call $panic (i32.const 3))))         ;; NotARecType
     (return_call $apply_3
       (local.get $args)
       (local.get $ctx)
       (struct.get $Type $new (ref.cast (ref $Type) (local.get $callee)))))
 
-  ;; `Foo[..]` -- tuple construction. (args, ctx, callee).
+  ;; `Foo[..]` -- tuple construction. The literal's elements are SPREAD as the
+  ;; constructor's positional args, so `Foo[1, 2]` builds a 2-tuple identical to
+  ;; the spaced `Foo 1, 2` (NOT a 1-tuple wrapping the list). args = [cont, seq];
+  ;; the tuple ctor reads its payload from the real args after the cont, so we
+  ;; prepend the cont onto the seq (already a $List of the elements).
+  ;; (args, ctx, callee).
   (func $apply_tagged_tpl (@pub)
     (param $args (ref null any))
     (param $ctx (ref null any))
     (param $callee (ref null any))
+    (local $cont (ref null any))
+    (local $seq (ref null any))
     (if (i32.eqz (ref.test (ref $Type) (local.get $callee)))
       (then (call $panic (i32.const 5))))         ;; TaggedOnNonType
-    (if (i32.eqz (ref.test (ref $TupleType) (local.get $callee)))
+    (if (i32.and
+          (i32.eqz (ref.test (ref $TupleType) (local.get $callee)))
+          (i32.eqz (call $is_generic_type (local.get $callee))))
       (then (call $panic (i32.const 4))))         ;; NotATupleType
+    (local.set $cont (call $args_head (local.get $args)))
+    (local.set $seq  (call $args_head (call $args_tail (local.get $args))))
     (return_call $apply_3
-      (local.get $args)
+      (call $args_prepend
+        (local.get $cont)
+        (ref.cast (ref $List) (local.get $seq)))
       (local.get $ctx)
       (struct.get $Type $new (ref.cast (ref $Type) (local.get $callee)))))
 

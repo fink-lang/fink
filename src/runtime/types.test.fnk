@@ -443,6 +443,47 @@ test 'typed tuple equality', fn:
     [1, 2]
 
 
+--- tagged vs spaced construction/destructure round-trips. The space is
+    load-bearing: `Foo[1, 2]` (tagged) spreads the literal's elements as
+    positionals -- identical to the spaced `Foo 1, 2` -- whereas `Foo [1, 2]`
+    (spaced, ONE list arg) wraps the list as a single positional. Rec tags read
+    named fields. ---
+
+test 'tagged tuple spreads elements, equals spaced positional', fn:
+  Foo = type: _, _
+
+  equals
+    Foo[1, 2]
+    Foo 1, 2
+
+
+test 'spaced single-list arg wraps, differs from tagged spread', fn:
+  Foo = type: _
+
+  Foo v = Foo [1, 2]
+
+  equals v, [1, 2]
+
+
+test 'tagged tuple destructure binds spread elements', fn:
+  Foo = type: _, _
+
+  Foo[a, b] = Foo[1, 2]
+
+  equals
+    [a, b]
+    [1, 2]
+
+
+test 'tagged rec round-trips through fields', fn:
+  Foo = type:
+    bar: _
+
+  Foo{bar} = Foo{bar: 42}
+
+  equals bar, 42
+
+
 test 'generic type applied is recognized by its generic', fn:
   Foo = type T:
     bar: T

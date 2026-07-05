@@ -1433,6 +1433,59 @@ mod tests {
     );
   }
 
+  // ---- tagged vs spaced DESTRUCTURE: same form/flavour rule as construction ----
+  //
+  //   Foo _      guard-only     -- any flavour
+  //   Foo{bar}   rec destructure -- rec type only
+  //   Foo[bar]   tuple destr.    -- tuple type only
+  //   Foo bar    positional      -- tuple/generic (a rec type errors)
+  //   Foo {bar}  positional, elem 0 = untyped rec sub-pattern -- tuple/generic
+
+  // Fine: tagged-rec destructure on a rec type binds the field.
+  #[test]
+  fn tagged_rec_destructures_rec_type() {
+    assert_eq!(
+      run("Foo = type:\n  bar: _\nFoo{bar} = Foo{bar: 7}\nbar"),
+      "7",
+    );
+  }
+
+  // Fine: tagged-tuple destructure on a tuple type binds the positional.
+  #[test]
+  fn tagged_tuple_destructures_tuple_type() {
+    assert_eq!(
+      run("Foo = type: _, _\nFoo[a, b] = Foo 1, 2\na"),
+      "1",
+    );
+  }
+
+  // Fine: `Foo _` guards without projecting -- works on any flavour (here a rec).
+  #[test]
+  fn guard_only_pattern_any_flavour() {
+    assert_eq!(
+      run("Foo = type:\n  bar: _\nr = match Foo{bar: 5}:\n  Foo _: 'yes'\n  _: 'no'\nr"),
+      "yes",
+    );
+  }
+
+  // Error: tagged-rec destructure on a non-rec (unit) type.
+  #[test]
+  fn error_tagged_rec_destructure_on_non_rec_type() {
+    assert_error(
+      "Bar = type:\n  _\nBar{bar} = Bar 1",
+      "Bar = type:\n^\nnot a record type\n./test.fnk:1:1",
+    );
+  }
+
+  // Error: spaced positional destructure on a concrete rec type.
+  #[test]
+  fn error_rec_type_destructured_positionally() {
+    assert_error(
+      "Foo = type:\n  bar: _\nFoo x = Foo{bar: 1}",
+      "Foo = type:\n^\nrecord type cannot be constructed positionally\n./test.fnk:1:1",
+    );
+  }
+
 }
 
 /// End-to-end tests for `run_source` — exercise `wasmtime_runner::run`

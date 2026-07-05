@@ -1918,6 +1918,13 @@ fn lower_block(
 // Wrap — builds the Expr chain from Pending bindings
 // ---------------------------------------------------------------------------
 
+/// Which runtime guard a `MatchGuard` lowers to -- selected by the typed
+/// pattern's FORM (mirrors construction's apply_tagged_rec / _tpl / type_apply).
+/// `General` is the default: predicate guards, `Foo _`, `Foo foo`, and bare
+/// structural protocol guards -- no flavour check.
+#[derive(Clone, Copy)]
+enum GuardKind { General, Rec, Tpl, Pos }
+
 // Extend Pending to handle App and Match, which need a body (the next expression).
 enum Pending {
   Val { name: BindNode, val: Val, origin: Option<AstId> },
@@ -1932,7 +1939,7 @@ enum Pending {
   /// unchanged). Downstream binds and sub-patterns reference this `result`, so
   /// they see the post-guard value. Bound as the succ cont's single param, so the
   /// guard's success path threads the refined value forward.
-  MatchGuard { func: Callable, args: Vec<Val>, result: BindNode, origin: Option<AstId> },
+  MatchGuard { func: Callable, args: Vec<Val>, result: BindNode, kind: GuardKind, origin: Option<AstId> },
   /// Pattern match — matcher function applied to subject.
   ///
   /// ```text
@@ -2069,7 +2076,7 @@ fn wrap_with_fail(
           origin,
         )
       },
-      Pending::MatchGuard { func, args, result, origin } => {
+      Pending::MatchGuard { func, args, result, kind, origin } => {
         // Guard check via the runtime `guard_apply` builtin: the head flows as a
         // VALUE argument (not the callee) so it can be a type (`Foo {bar}`), a
         // registered protocol, or a predicate fn (`is_even y`). The runtime fn
@@ -2108,13 +2115,21 @@ fn wrap_with_fail(
           }
         };
 
-        // Build: guard_apply(head, args..., succ, fail).
+        // Build: guard_apply*(head, args..., succ, fail). The builtin variant is
+        // chosen by the pattern's form (kind) -- flavour-checked for tagged /
+        // positional typed destructures, plain for predicates and `Foo _`.
         let mut call_args: Vec<Arg> = vec![Arg::Val(head_val)];
         call_args.extend(args.into_iter().map(Arg::Val));
         call_args.push(Arg::Cont(succ_cont));
         call_args.push(Arg::Cont(Cont::Expr { args: vec![], body: Box::new(fail_call) }));
+        let guard_builtin = match kind {
+          GuardKind::General => BuiltIn::GuardApply,
+          GuardKind::Rec     => BuiltIn::GuardApplyRec,
+          GuardKind::Tpl     => BuiltIn::GuardApplyTpl,
+          GuardKind::Pos     => BuiltIn::GuardApplyPos,
+        };
         g.expr(
-          ExprKind::App { func: Callable::BuiltIn(BuiltIn::GuardApply), args: call_args },
+          ExprKind::App { func: Callable::BuiltIn(guard_builtin), args: call_args },
           origin,
         )
       },
@@ -3952,6 +3967,25 @@ fn lower_pat_lhs(
     NodeKind::Apply { func, args } => {
       let arg_ids: Vec<AstId> = args.items.to_vec();
 
+      // Tagged destructure: a single `{..}`/`[..]` literal IMMEDIATELY ADJACENT to
+      // the type head (`Foo{bar}` / `Foo[bar]`, no gap) is a flavour-checked rec /
+      // tuple destructure. Spaced (`Foo {bar}`) is NOT tagged -- it is a positional
+      // peel whose element 0 is an untyped `{bar}` sub-pattern, so it flows through
+      // the positional path below. Adjacency is read from loc (same rule as
+      // construction's `finish_tag_literal`).
+      if let [only] = arg_ids.as_slice() {
+        let adjacent = g.node(func).loc.end.idx == g.node(*only).loc.start.idx;
+        if adjacent {
+          match g.node(*only).kind {
+            NodeKind::LitRec { .. } =>
+              return lower_tagged_destructure(g, func, *only, GuardKind::Rec, val, origin, pending),
+            NodeKind::LitSeq { .. } =>
+              return lower_tagged_destructure(g, func, *only, GuardKind::Tpl, val, origin, pending),
+            _ => {}
+          }
+        }
+      }
+
       // Typed positional destructure: `Foo <positionals>` guards the value as a
       // Foo (is_instance), then destructures the projected value with EXACTLY the
       // seq-pattern lowering `[<positionals>]` would use -- `[..]` and `Foo ..`
@@ -4024,7 +4058,7 @@ fn lower_pat_lhs(
       }
       let (func_val, func_pending) = lower(g, func);
       pending.extend(func_pending);
-      pending.push(Pending::MatchGuard { func: Callable::Val(func_val), args: arg_vals, result: v1, origin });
+      pending.push(Pending::MatchGuard { func: Callable::Val(func_val), args: arg_vals, result: v1, kind: GuardKind::General, origin });
       // The ident bind sees the refined value `v1`. Chained after the guard so
       // the fold nests it inside succ (binds only on success), and it is a
       // MatchBind so the arm body's mb_params collect it.
@@ -4112,6 +4146,37 @@ fn lower_pat_lhs(
 ///   - otherwise (`Foo a, b`, `Foo ..`)  -> lower the args as a seq pattern
 ///     against `v1`, reusing the tuple/seq_pop machinery. `Foo ..` is the bare
 ///     spread `[..]` -- a guard plus a match-any-tuple check, binding nothing.
+/// Tagged destructure: `Foo{bar}` / `Foo[bar]` (type head ADJACENT to a rec/seq
+/// literal). Flavour-guard the subject as a `Foo` (kind = Rec/Tpl -> the runtime
+/// guard traps if `Foo`'s flavour does not match), projecting to `v1`, then
+/// destructure `v1` with the literal sub-pattern -- exactly as bare `{bar}` /
+/// `[bar]` would, but against the projected instance.
+fn lower_tagged_destructure(
+  g: &mut Gen,
+  head: AstId,
+  literal: AstId,
+  kind: GuardKind,
+  val: Val,
+  origin: Option<AstId>,
+  pending: &mut Vec<Pending>,
+) -> (Bind, CpsId) {
+  let v1 = g.fresh_result(origin);
+  let v1_val = ref_val(g, v1.kind, v1.id, origin);
+  let (func_val, func_pending) = lower(g, head);
+  pending.extend(func_pending);
+  pending.push(Pending::MatchGuard {
+    func: Callable::Val(func_val),
+    args: vec![val],
+    result: v1,
+    kind,
+    origin,
+  });
+  // Destructure the projected instance with the `{bar}`/`[bar]` sub-pattern
+  // (same as bare `{bar}`/`[bar]` against v1). Mirrors the sub_pats path.
+  lower_pat_lhs(g, literal, v1_val, Some(literal), pending);
+  { let r = g.fresh_result(origin); (r.kind, r.id) }
+}
+
 fn lower_typed_destructure(
   g: &mut Gen,
   head: AstId,
@@ -4120,6 +4185,14 @@ fn lower_typed_destructure(
   origin: Option<AstId>,
   pending: &mut Vec<Pending>,
 ) -> (Bind, CpsId) {
+  // Lone `..whole` (`Foo ..foo`) binds the WHOLE projected value -- it is not a
+  // positional peel, so (like `Foo _` / `Foo foo`) it is allowed on any flavour,
+  // rec included. Only an actual positional element-peel (`Foo a, b`) forbids a
+  // concrete rec type. Pick the guard kind accordingly.
+  let whole_bind = matches!(args, [only]
+    if matches!(&g.node(*only).kind, NodeKind::Spread { inner: Some(_), .. }));
+  let kind = if whole_bind { GuardKind::General } else { GuardKind::Pos };
+
   // Guard the subject against the type head; `v1` is the projected instance.
   let v1 = g.fresh_result(origin);
   let v1_val = ref_val(g, v1.kind, v1.id, origin);
@@ -4129,6 +4202,7 @@ fn lower_typed_destructure(
     func: Callable::Val(func_val),
     args: vec![val],
     result: v1,
+    kind,
     origin,
   });
 

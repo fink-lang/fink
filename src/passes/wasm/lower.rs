@@ -1175,6 +1175,20 @@ fn lower_expr(
       let target = lcx.rt.guard_apply();
       emit_direct_op_call(lcx, ctx, target, args, expr.id);
     }
+    // Flavour-checked typed-destructure guards -- same shape as GuardApply, the
+    // runtime fn enforces the form/flavour rule before projecting.
+    ExprKind::App { func: Callable::BuiltIn(BuiltIn::GuardApplyRec), args } => {
+      let target = lcx.rt.guard_apply_rec();
+      emit_direct_op_call(lcx, ctx, target, args, expr.id);
+    }
+    ExprKind::App { func: Callable::BuiltIn(BuiltIn::GuardApplyTpl), args } => {
+      let target = lcx.rt.guard_apply_tpl();
+      emit_direct_op_call(lcx, ctx, target, args, expr.id);
+    }
+    ExprKind::App { func: Callable::BuiltIn(BuiltIn::GuardApplyPos), args } => {
+      let target = lcx.rt.guard_apply_pos();
+      emit_direct_op_call(lcx, ctx, target, args, expr.id);
+    }
     // SeqPop: `(seq, fail, succ)` — destructure. Both fail and succ
     // are continuations.
     ExprKind::App { func: Callable::BuiltIn(BuiltIn::SeqPop), args } => {
