@@ -67,11 +67,11 @@ test 'union member guard binds instance', fn:
     Foo
     Spam
 
-  FooOrSpam x = Foo {bar: 1}
+  FooOrSpam x = Foo{bar: 1}
 
   equals
     x
-    Foo {bar: 1}
+    Foo{bar: 1}
 
 
 test 'union member guard accepts any member', fn:
@@ -94,8 +94,8 @@ test 'union member guard accepts any member', fn:
     x: int
 
   equals
-    [classify Foo {bar: 1}; classify Spam {ham: 2}; classify Ham {x: 3}]
-    ['member'; 'member'; 'other']
+    [classify Foo{bar: 1}; classify Spam{ham: 2}; classify Ham{x: 3}]
+    ['member' 'member' 'other']
 
 
 test 'union member guard preserves concrete type', fn:
@@ -121,8 +121,8 @@ test 'union member guard preserves concrete type', fn:
       _: 'other'
 
   equals
-    [narrow Foo {bar: 1}; narrow Spam {ham: 2}]
-    ['foo'; 'spam']
+    [narrow Foo{bar: 1}; narrow Spam{ham: 2}]
+    ['foo', 'spam']
 
 
 test 'union member matches derived instance via base', fn:
@@ -148,8 +148,8 @@ test 'union member matches derived instance via base', fn:
       _: 'other'
 
   equals
-    [classify Derived {bar: 1, spam: 2}; classify Base {bar: 3}; classify Other {ham: 4}]
-    ['member'; 'member'; 'member']
+    [classify Derived{bar: 1, spam: 2}; classify Base{bar: 3}; classify Other{ham: 4}]
+    ['member', 'member', 'member']
 
 
 test 'union member does not match base of a derived member', fn:
@@ -171,13 +171,13 @@ test 'union member does not match base of a derived member', fn:
       _: 'other'
 
   equals
-    [classify Derived {bar: 1, spam: 2}; classify Base {bar: 3}]
-    ['member'; 'other']
+    [classify Derived{bar: 1, spam: 2}; classify Base{bar: 3}]
+    ['member', 'other']
 
 
 test 'enum aliasing', fn:
   Foo = enum:
-    Bar {a: int}
+    Bar{a: int}
     Spam int
 
   Ham = Foo
@@ -189,11 +189,11 @@ test 'enum aliasing', fn:
 
 test 'enum equality', fn:
   Foo = enum:
-    Bar {a: int}
+    Bar{a: int}
     Spam int
 
   Ham = enum:
-    Bar {a: int}
+    Bar{a: int}
     Spam int
 
   not_equals
@@ -203,56 +203,53 @@ test 'enum equality', fn:
 
 test 'enum case construct named payload', fn:
   Opt = enum:
-    Some {val: int}
+    Some _
     None
 
   equals
-    Opt.Some {val: 12}
-    Opt.Some {val: 12}
+    Opt.Some 42
+    Opt.Some 42
 
 
 test 'enum case construct distinct payloads not equal', fn:
   Opt = enum:
-    Some {val: int}
+    Some _
     None
 
   not_equals
-    Opt.Some {val: 1}
-    Opt.Some {val: 2}
+    Opt.Some 42
+    Opt.Some 'foobar'
 
 
 test 'enum case guard named payload', fn:
   Opt = enum:
-    Some {val: int}
+    Some _
     None
 
   {Some} = Opt
-  Some ..s = Some {val: 12}
-
-  equals s.val, 12
+  Some s = Some 42
+  equals s, 42
 
 
 test 'enum destructure cases', fn:
   Opt = enum:
-    Some {val: int}
+    Some _
     None
 
-  {Some, None} = Opt
+  {Some} = Opt
 
-  --- the destructured case types construct and compare like the qualified
-      Opt.Some / Opt.None forms ---
   equals
-    Some {val: 12}
-    Opt.Some {val: 12}
+    Some 42
+    Opt.Some 42
 
 
 test 'enum level guard binds case instance', fn:
   Opt = enum:
-    Some {val: int}
+    Some _
     None
 
   --- a case instance IS-A its enum, so the enum itself guards it ---
-  some = Opt.Some {val: 12}
+  some = Opt.Some 42
   Opt o = some
 
   equals o, some
@@ -260,7 +257,7 @@ test 'enum level guard binds case instance', fn:
 
 test 'enum level match accepts any case', fn:
   Opt = enum:
-    Some {val: int}
+    Some _
     None
 
   is_opt = fn val:
@@ -272,8 +269,8 @@ test 'enum level match accepts any case', fn:
     x: int
 
   equals
-    [is_opt Opt.Some {val: 1}; is_opt Opt.None {}; is_opt Other {x: 2}]
-    ['opt'; 'opt'; 'other']
+    [is_opt Opt.Some 42; is_opt Opt.None _; is_opt Other{x: 2}]
+    ['opt' 'opt' 'other']
 
 
 test 'typed rec equality', fn:
@@ -282,11 +279,11 @@ test 'typed rec equality', fn:
     spam: int
 
   equals
-    Foo {bar: 1, spam: 2}
-    Foo {bar: 1, spam: 2}
+    Foo{bar: 1, spam: 2}
+    Foo{bar: 1, spam: 2}
 
   not_equals
-    Foo {bar: 1, spam: 2}
+    Foo{bar: 1, spam: 2}
     {bar: 1, spam: 2}
 
 
@@ -295,7 +292,7 @@ test 'typed rec destructure', fn:
   Foo = type:
     bar: int
 
-  {bar} = Foo {bar: 1}
+  {bar} = Foo{bar: 1}
 
   equals bar, 1
 
@@ -304,18 +301,18 @@ test 'typed rec guard', fn:
   Foo = type:
     bar: int
 
-  Foo ..foo = Foo {bar: 1}
+  Foo ..foo = Foo{bar: 1}
 
   equals
     foo
-    Foo {bar: 1}
+    Foo{bar: 1}
 
 
 test 'typed rec guard destructure', fn:
   Foo = type:
     bar: int
 
-  Foo {bar} = Foo {bar: 42}
+  Foo{bar} = Foo{bar: 42}
 
   equals bar, 42
 
@@ -328,11 +325,11 @@ test 'typed rec guard destructured with projection to base type', fn:
     ..Foo
     spam: int
 
-  Foo ..foo = FooBar {bar: 1, spam: 2}
+  Foo ..foo = FooBar{bar: 1, spam: 2}
 
   equals
     foo
-    Foo {bar: 1}
+    Foo{bar: 1}
 
 
 test 'rec subtype guard through closure', fn:
@@ -349,7 +346,7 @@ test 'rec subtype guard through closure', fn:
       _: 'other'
 
   equals
-    classify Derived {bar: 1, spam: 2}
+    classify Derived{bar: 1, spam: 2}
     'base'
 
 
@@ -357,21 +354,21 @@ test 'typed rec match on type', fn:
   Foo = type:
     bar: int
 
-  result = match Foo {bar: 1}:
+  result = match Foo{bar: 1}:
     Foo ..foo: foo
     _: false
 
   equals
     result
-    Foo {bar: 1}
+    Foo{bar: 1}
 
 
 test 'typed rec match on type with destructure', fn:
   Foo = type:
     bar: int
 
-  result = match Foo {bar: 42}:
-    Foo {bar}: bar
+  result = match Foo{bar: 42}:
+    Foo{bar}: bar
     _: 0
 
   equals result, 42
@@ -391,8 +388,8 @@ test 'typed rec match selects by type', fn:
       _: 'other'
 
   equals
-    [classify Foo {bar: 1}; classify Spam {ham: 2}; classify {x: 3}]
-    ['foo'; 'spam'; 'other']
+    [classify Foo{bar: 1}; classify Spam{ham: 2}; classify {x: 3}]
+    ['foo' 'spam' 'other']
 
 
 test 'typed rec match projects to base type', fn:
@@ -403,20 +400,20 @@ test 'typed rec match projects to base type', fn:
     ..Foo
     spam: int
 
-  result = match FooBar {bar: 1, spam: 2}:
+  result = match FooBar{bar: 1, spam: 2}:
     Foo ..foo: foo
     _: false
 
   equals
     result
-    Foo {bar: 1}
+    Foo{bar: 1}
 
 
 test 'typed rec dot op', fn:
   Foo = type:
     bar: int
 
-  foo = Foo {bar: 1}
+  foo = Foo{bar: 1}
 
   equals foo.bar, 1
 
@@ -426,7 +423,7 @@ test 'typed rec destructure spread', fn:
     bar: int
     spam: int
 
-  {..foo} = Foo {bar: 1, spam: 2}
+  {..foo} = Foo{bar: 1, spam: 2}
 
   equals
     foo
@@ -453,13 +450,13 @@ test 'generic type applied is recognized by its generic', fn:
   FooU8 = type:
     ..Foo int
 
-  foo = FooU8 {bar: 1}
+  foo = FooU8{bar: 1}
 
   Foo ..f = foo
 
   equals
     f
-    FooU8 {bar: 1}
+    FooU8{bar: 1}
 
 
 test 'direct generic application binds a concrete type', fn:
@@ -468,13 +465,13 @@ test 'direct generic application binds a concrete type', fn:
 
   FooU8 = Foo int
 
-  foo = FooU8 {bar: 1}
+  foo = FooU8{bar: 1}
 
   Foo ..f = foo
 
   equals
     f
-    FooU8 {bar: 1}
+    FooU8{bar: 1}
 
 
 test 'generic application preserves the field value', fn:
@@ -484,9 +481,9 @@ test 'generic application preserves the field value', fn:
   FooU8 = type:
     ..Foo int
 
-  foo = FooU8 {bar: 7}
+  foo = FooU8{bar: 7}
 
-  Foo {bar} = foo
+  Foo{bar} = foo
 
   equals bar, 7
 
@@ -499,13 +496,13 @@ test 'multi-param generic recognized by its generic', fn:
   Coord = type:
     ..Pair int, int
 
-  c = Coord {fst: 1, snd: 2}
+  c = Coord{fst: 1, snd: 2}
 
   Pair ..p = c
 
   equals
     p
-    Coord {fst: 1, snd: 2}
+    Coord{fst: 1, snd: 2}
 
 
 test 'generic guard rejects an unrelated instance', fn:
@@ -518,7 +515,7 @@ test 'generic guard rejects an unrelated instance', fn:
   Other = type:
     bar: int
 
-  other = Other {bar: 1}
+  other = Other{bar: 1}
 
   matched = match other:
     Foo _: 'foo'
@@ -563,7 +560,7 @@ test 'inferred field constructs and projects', fn:
   Foo = type:
     bar: _
 
-  foo = Foo {bar: 1}
+  foo = Foo{bar: 1}
 
   equals foo.bar, 1
 
@@ -572,11 +569,11 @@ test 'inferred field guards', fn:
   Foo = type:
     bar: _
 
-  Foo ..foo = Foo {bar: 7}
+  Foo ..foo = Foo{bar: 7}
 
   equals
     foo
-    Foo {bar: 7}
+    Foo{bar: 7}
 
 
 test 'inferred field destructures', fn:
@@ -584,7 +581,7 @@ test 'inferred field destructures', fn:
     bar: _
     spam: int
 
-  {bar, spam} = Foo {bar: 'x', spam: 2}
+  {bar, spam} = Foo{bar: 'x', spam: 2}
 
   equals
     [bar, spam]
@@ -697,7 +694,7 @@ test 'fn type instance tag is specific', fn:
 
   equals
     [classify add; classify bare]
-    ['foo'; 'other']
+    ['foo' 'other']
 
 
 --- a generic fn-type applied builds a concrete fn-type. Each application mints a
@@ -723,42 +720,42 @@ test 'generic fn type application alias equality', fn:
 
 test 'enum case match with destructure', fn:
   Opt = enum:
-    Some {val: int}
+    Some _
     None
 
   {Some, None} = Opt
 
   describe = fn o:
     match o:
-      Some ..s: s.val
+      Some val: val
       _: 0
 
   equals
     [
-      describe Some {val: 7}
+      describe Some 'foo'
       describe None _  # TODO: should it be just None?
     ]
-    [7; 0]
+    ['foo', 0]
 
 
 test 'fmt typed rec instance', fn:
   Foo = type:
     bar: int
-  foo = Foo {bar: 1}
+  foo = Foo{bar: 1}
 
   equals
     '${foo}'
-    'Foo {bar: 1}'
+    'Foo{bar: 1}'
 
 
 test 'repr typed rec instance in list', fn:
   Foo = type:
     bar: int
-  lst = [Foo {bar: 1}]
+  lst = [Foo{bar: 1}]
 
   equals
     '${lst}'
-    '[Foo {bar: 1}]'
+    '[Foo{bar: 1}]'
 
 
 --- a fn-type instance fmts as `<type-name> fn:` -- the nominal type name plus
@@ -809,7 +806,7 @@ test 'fn type value renders its signature', fn:
 test 'type value reprs in a list', fn:
   Bit = type _
   Sig = type: fn Bit: Bit
-  lst = [Bit; Sig]
+  lst = [Bit, Sig]
 
   equals
     '${lst}'

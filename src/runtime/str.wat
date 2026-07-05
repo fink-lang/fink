@@ -1878,11 +1878,13 @@
     (return_call $from_bytes (local.get $buf)))
 
   ;; $inst_fmt : (ref any $Inst) -> (ref $Str)
-  ;; Nominal type name + space + fmt'd payload (`Foo {bar: 1}`). The name is the
-  ;; type's `$name` symbol, rendered via the symbol repr (bare ident or quoted).
-  ;; An anonymous type carries the null-name symbol, whose repr is empty -- in
-  ;; that case the bare payload is returned (no leading space). Mirrors
-  ;; repr.wat:$inst_repr, but fmt's the payload (so string fields render bare).
+  ;; Nominal type name directly abutting the fmt'd payload (`Foo{bar: 1}` /
+  ;; `Foo[1, 2]`) -- the tag-style construction form, so a rendered instance
+  ;; reads back as its constructor. The name is the type's `$name` symbol,
+  ;; rendered via the symbol repr (bare ident or quoted). An anonymous type
+  ;; carries the null-name symbol, whose repr is empty -- in that case the bare
+  ;; payload is returned. Mirrors repr.wat:$inst_repr, but fmt's the payload (so
+  ;; string fields render bare).
   (func $inst_fmt (param $val (ref null any)) (result (ref $Str))
     (local $name (ref $Str))
     (local $payload (ref $Str))
@@ -1899,11 +1901,8 @@
     (local.set $pay_len (call $_str_len (local.get $payload)))
     (local.set $buf
       (array.new $ByteArray (i32.const 0)
-        (i32.add (local.get $name_len)
-          (i32.add (i32.const 1) (local.get $pay_len)))))
+        (i32.add (local.get $name_len) (local.get $pay_len))))
     (local.set $pos (call $_str_copy_to (local.get $name) (local.get $buf) (i32.const 0)))
-    (array.set $ByteArray (local.get $buf) (local.get $pos) (i32.const 0x20)) ;; space
-    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
     (local.set $pos (call $_str_copy_to (local.get $payload) (local.get $buf) (local.get $pos)))
     (return_call $from_bytes (local.get $buf)))
 

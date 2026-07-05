@@ -431,6 +431,16 @@ impl<'src> Parser<'src> {
         return Ok(self.node(NodeKind::Apply { func, args: Exprs { items: Box::new([raw_str]), seps: vec![] } }, Loc { start: loc.start, end }));
       }
 
+      // Tagged rec/tuple: ident immediately adjacent to `{`/`[` → one tagged
+      // construction. Like the string tag above, the adjacent literal is a
+      // closed atom that terminates the arg list, so `[Foo{a}, b]` is two
+      // elements, not `Foo` applied to both. `(` is excluded — `foo(x)` stays
+      // ordinary application.
+      if self.at_tag_literal(loc) {
+        let func = self.node(NodeKind::Ident(name), loc);
+        return self.finish_tag_literal(func, loc);
+      }
+
       let func = self.node(NodeKind::Ident(name), loc);
       let result = self.collect_apply_or_block(func, false)?;
       // If no args were collected (bare ident returned), allow infix operators to continue.
@@ -499,6 +509,13 @@ impl<'src> Parser<'src> {
           NodeKind::Apply { func, args: Exprs { items: Box::new([raw_str]), seps: vec![] } },
           Loc { start: loc.start, end },
         ));
+      }
+
+      // Tagged rec/tuple in argument position: ident immediately adjacent to
+      // `{`/`[` → one closed tagged construction (mirrors the head-position
+      // branch in parse_apply).
+      if self.at_tag_literal(loc) {
+        return self.finish_tag_literal(func, loc);
       }
 
       let result = self.collect_apply_args_no_block(func, true)?; // no block detection, nested=true to not eat ":"
@@ -847,6 +864,12 @@ impl<'src> Parser<'src> {
           NodeKind::Apply { func, args: Exprs { items: Box::new([raw_str]), seps: vec![] } },
           Loc { start: name_tok.loc.start, end },
         ));
+      }
+      // Tagged rec/tuple: ident immediately adjacent to `{`/`[` -> one closed
+      // tagged construction (mirrors parse_apply / parse_apply_no_block). This
+      // is the path list elements take, so `[Foo{a}, b]` stays two elements.
+      if self.at_tag_literal(name_tok.loc) {
+        return self.finish_tag_literal(func, name_tok.loc);
       }
       let result = if no_block {
         self.collect_apply_args(func, true)?
@@ -1548,6 +1571,27 @@ impl<'src> Parser<'src> {
   }
 
   // --- atom ---
+
+  /// True when a `{`/`[` literal opens immediately after `head_loc` (no gap) —
+  /// the adjacency that turns `Foo{..}` / `Foo[..]` into a tagged construction.
+  /// `(` is deliberately excluded: `foo(x)` stays ordinary application.
+  fn at_tag_literal(&self, head_loc: Loc) -> bool {
+    self.at(TokenKind::BracketOpen)
+      && matches!(self.peek().src, "{" | "[")
+      && self.peek().loc.start.idx == head_loc.end.idx
+  }
+
+  /// Parse the adjacent `{..}`/`[..]` literal and wrap it as a single-arg Apply
+  /// on `func` — a closed tag atom (terminates the arg list). Precondition:
+  /// `at_tag_literal(head_loc)` holds.
+  fn finish_tag_literal(&mut self, func: AstId, head_loc: Loc) -> ParseResult {
+    let literal = self.parse_atom()?;
+    let end = self.loc_of(literal).end;
+    Ok(self.node(
+      NodeKind::Apply { func, args: Exprs { items: Box::new([literal]), seps: vec![] } },
+      Loc { start: head_loc.start, end },
+    ))
+  }
 
   fn parse_atom(&mut self) -> ParseResult {
     let tok = *self.peek();

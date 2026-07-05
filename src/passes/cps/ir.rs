@@ -359,6 +359,16 @@ pub enum PanicReason {
   IrrefutablePattern,
   /// `match` expression had no matching arm and no wildcard.
   MatchExhausted,
+  /// A rec type was applied positionally (`Foo {..}` spaced) -- rec types
+  /// construct only via the tagged form `Foo{..}`.
+  RecTypePositional,
+  /// Tagged-rec construction (`Bar{..}`) on a type that is not a rec type.
+  NotARecType,
+  /// Tagged-tuple construction (`Foo[..]`) on a type that is not a tuple type.
+  NotATupleType,
+  /// Tagged construction (`foo{..}` / `foo[..]`) whose head is not a type --
+  /// the tagged form is construction-only.
+  TaggedOnNonType,
 }
 
 impl PanicReason {
@@ -368,6 +378,10 @@ impl PanicReason {
     match self {
       Self::IrrefutablePattern => 0,
       Self::MatchExhausted     => 1,
+      Self::RecTypePositional  => 2,
+      Self::NotARecType        => 3,
+      Self::NotATupleType      => 4,
+      Self::TaggedOnNonType    => 5,
     }
   }
 
@@ -375,6 +389,10 @@ impl PanicReason {
     match n {
       0 => Some(Self::IrrefutablePattern),
       1 => Some(Self::MatchExhausted),
+      2 => Some(Self::RecTypePositional),
+      3 => Some(Self::NotARecType),
+      4 => Some(Self::NotATupleType),
+      5 => Some(Self::TaggedOnNonType),
       _ => None,
     }
   }
@@ -385,6 +403,10 @@ impl PanicReason {
     match self {
       Self::IrrefutablePattern => "irrefutable pattern failed",
       Self::MatchExhausted     => "match exhausted: no arm matched",
+      Self::RecTypePositional  => "record type cannot be constructed positionally",
+      Self::NotARecType        => "not a record type",
+      Self::NotATupleType      => "not a tuple type",
+      Self::TaggedOnNonType    => "tagged construction requires a type",
     }
   }
 }

@@ -183,6 +183,11 @@ pub enum Sym {
   // TypeSetNew — `(ctx, type, builder, cont) -> type`. Records the
   // type-constructor on a type, marking it GENERIC (applying it runs `builder`).
   TypeSetNew,
+  // apply_tagged_rec / apply_tagged_tpl — `(args, ctx, callee)` like apply_3.
+  // The tagged-construction entries (`Foo{..}` / `Foo[..]`): each traps on a
+  // non-type head or a flavour mismatch (rec form on a non-rec type, etc), else
+  // constructs.
+  ApplyTaggedRec, ApplyTaggedTpl,
   // Union — NewUnion `(ctx, mid i32, cid i32, cont)` mints a `$Union` (seed, like
   // NewType). UnionAdd `(ctx, union, member, cont)` adds a member type-ref.
   NewUnion, UnionAdd,
@@ -445,6 +450,8 @@ pub struct Runtime {
   new_type:     Option<FuncSym>,
   type_set_field: Option<FuncSym>,
   type_set_new: Option<FuncSym>,
+  apply_tagged_rec: Option<FuncSym>,
+  apply_tagged_tpl: Option<FuncSym>,
   type_push:    Option<FuncSym>,
   type_inherit: Option<FuncSym>,
   new_union:    Option<FuncSym>,
@@ -504,6 +511,8 @@ impl Runtime {
   pub fn new_type(&self)     -> FuncSym { self.new_type.expect("rt: new_type not declared") }
   pub fn type_set_field(&self) -> FuncSym { self.type_set_field.expect("rt: type_set_field not declared") }
   pub fn type_set_new(&self) -> FuncSym { self.type_set_new.expect("rt: type_set_new not declared") }
+  pub fn apply_tagged_rec(&self) -> FuncSym { self.apply_tagged_rec.expect("rt: apply_tagged_rec not declared") }
+  pub fn apply_tagged_tpl(&self) -> FuncSym { self.apply_tagged_tpl.expect("rt: apply_tagged_tpl not declared") }
   pub fn type_push(&self)    -> FuncSym { self.type_push.expect("rt: type_push not declared") }
   pub fn type_inherit(&self) -> FuncSym { self.type_inherit.expect("rt: type_inherit not declared") }
   pub fn new_union(&self)    -> FuncSym { self.new_union.expect("rt: new_union not declared") }
@@ -677,6 +686,8 @@ pub(super) fn import_key(sym: Sym) -> &'static str {
     Sym::NewType         => "rt/types.wat:new_type",
     Sym::TypeSetField    => "rt/types.wat:type_set_field",
     Sym::TypeSetNew      => "rt/types.wat:type_set_new",
+    Sym::ApplyTaggedRec  => "rt/types.wat:apply_tagged_rec",
+    Sym::ApplyTaggedTpl  => "rt/types.wat:apply_tagged_tpl",
     Sym::TypePush        => "rt/types.wat:type_push",
     Sym::TypeInherit     => "rt/types.wat:type_inherit",
     Sym::NewUnion        => "rt/types.wat:new_union",
@@ -788,6 +799,10 @@ pub fn declare(frag: &mut Fragment, usage: &RuntimeUsage) -> Runtime {
   if needed.contains(&Sym::ArgsConcat)  { rt.args_concat  = Some(FuncSym::Runtime(Sym::ArgsConcat)); }
   if needed.contains(&Sym::Apply)       { rt.apply        = Some(FuncSym::Runtime(Sym::Apply)); }
   if needed.contains(&Sym::Apply3)      { rt.apply_3      = Some(FuncSym::Runtime(Sym::Apply3)); }
+  // apply_tagged_rec/tpl are siblings of apply_3 (tagged construction lowers to
+  // them via the same path); declare them whenever apply_3 is available.
+  if needed.contains(&Sym::Apply3)      { rt.apply_tagged_rec = Some(FuncSym::Runtime(Sym::ApplyTaggedRec)); }
+  if needed.contains(&Sym::Apply3)      { rt.apply_tagged_tpl = Some(FuncSym::Runtime(Sym::ApplyTaggedTpl)); }
   if needed.contains(&Sym::TracePush)   { rt.trace_push   = Some(FuncSym::Runtime(Sym::TracePush)); }
   if needed.contains(&Sym::TraceMark)   { rt.trace_mark   = Some(FuncSym::Runtime(Sym::TraceMark)); }
   if needed.contains(&Sym::TracePop)    { rt.trace_pop    = Some(FuncSym::Runtime(Sym::TracePop)); }
