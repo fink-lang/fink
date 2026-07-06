@@ -4146,6 +4146,7 @@ fn lower_pat_lhs(
 ///   - otherwise (`Foo a, b`, `Foo ..`)  -> lower the args as a seq pattern
 ///     against `v1`, reusing the tuple/seq_pop machinery. `Foo ..` is the bare
 ///     spread `[..]` -- a guard plus a match-any-tuple check, binding nothing.
+///
 /// Tagged destructure: `Foo{bar}` / `Foo[bar]` (type head ADJACENT to a rec/seq
 /// literal). Flavour-guard the subject as a `Foo` (kind = Rec/Tpl -> the runtime
 /// guard traps if `Foo`'s flavour does not match), projecting to `v1`, then
