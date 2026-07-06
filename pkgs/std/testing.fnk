@@ -6,7 +6,7 @@
 
 
 TestResult = enum:
-  Failure {msg: _, actual: _, expected: _, trace: _}
+  Failure{msg: _, actual: _, expected: _, trace: _}
   Success
   Skipped
 
@@ -83,7 +83,7 @@ fail = fn msg, actual, expected:
   abort = upd_curr_test fn {abort}:
     [abort, {result: {failure}}]
 
-  abort Failure {msg: failure, actual, expected, trace}
+  abort Failure{msg: failure, actual, expected, trace}
 
 
 
@@ -96,7 +96,7 @@ run_tests = fn tests, results:
       match result:
         Skipped _: write stderr, 'SKIPPED\n'
         Success _: write stderr, 'SUCCESS\n'
-        Failure {msg}: write stderr, 'FAIL - expected\n${msg}\n\n'
+        Failure{msg}: write stderr, 'FAIL - expected\n${msg}\n\n'
 
       run_tests rest, [..results, result]
 
@@ -117,7 +117,7 @@ get_blessables = fn results, blessings:
     [result, ..rest]:
 
       match result:
-        Failure {actual, expected: Snapshot {src}}:
+        Failure{actual, expected: Snapshot{src}}:
           get_blessables rest, [..blessings, [src, actual]]
         _:
           get_blessables rest, blessings
@@ -151,12 +151,12 @@ Snapshot = type:
 
 snapshot = fn value:
   [_, [mid, cid]] = get_trace 2
-  Snapshot {value, src: [mid, cid]}
+  Snapshot{value, src: [mid, cid]}
 
 
 equals = fn actual, expected:
   exp = match expected:
-    Snapshot {value}: value
+    Snapshot{value}: value
     value: value
 
   match actual == exp:

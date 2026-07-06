@@ -151,6 +151,9 @@ pub enum Sym {
   // Structural protocol heads (rec/tuple) are lowered to is_rec_like/is_seq_like
   // instead, so this fn only sees predicate/type heads.
   GuardApply,
+  // Flavour-checked typed-destructure guards (rt/protocols.wat). Same shape as
+  // GuardApply; each traps on a form/flavour mismatch, else projects.
+  GuardApplyRec, GuardApplyTpl, GuardApplyPos,
   SeqPop, SeqPopBack,
   // String construction. `StrFromData` wraps a data-section pointer:
   //   `from_data(offset, len) -> $Str`. `StrEmpty` is a singleton constant.
@@ -183,6 +186,11 @@ pub enum Sym {
   // TypeSetNew — `(ctx, type, builder, cont) -> type`. Records the
   // type-constructor on a type, marking it GENERIC (applying it runs `builder`).
   TypeSetNew,
+  // apply_tagged_rec / apply_tagged_tpl — `(args, ctx, callee)` like apply_3.
+  // The tagged-construction entries (`Foo{..}` / `Foo[..]`): each traps on a
+  // non-type head or a flavour mismatch (rec form on a non-rec type, etc), else
+  // constructs.
+  ApplyTaggedRec, ApplyTaggedTpl,
   // Union — NewUnion `(ctx, mid i32, cid i32, cont)` mints a `$Union` (seed, like
   // NewType). UnionAdd `(ctx, union, member, cont)` adds a member type-ref.
   NewUnion, UnionAdd,
@@ -344,6 +352,9 @@ fn syms_for_builtin(b: BuiltIn) -> &'static [Sym] {
     // guard_apply needs is_rec_like/is_seq_like too: it routes the rec/tuple
     // protocol-sentinel guards to them.
     BuiltIn::GuardApply => &[Sym::GuardApply, Sym::IsRecLike, Sym::IsSeqLike],
+    BuiltIn::GuardApplyRec => &[Sym::GuardApplyRec],
+    BuiltIn::GuardApplyTpl => &[Sym::GuardApplyTpl],
+    BuiltIn::GuardApplyPos => &[Sym::GuardApplyPos],
     // RecProtocol/TupleProtocol head values lower to inline i31 sentinels (no
     // runtime symbol).
     BuiltIn::RecProtocol | BuiltIn::TupleProtocol => &[],
@@ -442,9 +453,14 @@ pub struct Runtime {
   rec_empty:    Option<FuncSym>,
   rec_set_field: Option<FuncSym>,
   guard_apply:  Option<FuncSym>,
+  guard_apply_rec: Option<FuncSym>,
+  guard_apply_tpl: Option<FuncSym>,
+  guard_apply_pos: Option<FuncSym>,
   new_type:     Option<FuncSym>,
   type_set_field: Option<FuncSym>,
   type_set_new: Option<FuncSym>,
+  apply_tagged_rec: Option<FuncSym>,
+  apply_tagged_tpl: Option<FuncSym>,
   type_push:    Option<FuncSym>,
   type_inherit: Option<FuncSym>,
   new_union:    Option<FuncSym>,
@@ -501,9 +517,14 @@ impl Runtime {
   pub fn rec_empty(&self)    -> FuncSym { self.rec_empty.expect("rt: rec_empty not declared") }
   pub fn rec_set_field(&self) -> FuncSym { self.rec_set_field.expect("rt: rec_set_field not declared") }
   pub fn guard_apply(&self)  -> FuncSym { self.guard_apply.expect("rt: guard_apply not declared") }
+  pub fn guard_apply_rec(&self) -> FuncSym { self.guard_apply_rec.expect("rt: guard_apply_rec not declared") }
+  pub fn guard_apply_tpl(&self) -> FuncSym { self.guard_apply_tpl.expect("rt: guard_apply_tpl not declared") }
+  pub fn guard_apply_pos(&self) -> FuncSym { self.guard_apply_pos.expect("rt: guard_apply_pos not declared") }
   pub fn new_type(&self)     -> FuncSym { self.new_type.expect("rt: new_type not declared") }
   pub fn type_set_field(&self) -> FuncSym { self.type_set_field.expect("rt: type_set_field not declared") }
   pub fn type_set_new(&self) -> FuncSym { self.type_set_new.expect("rt: type_set_new not declared") }
+  pub fn apply_tagged_rec(&self) -> FuncSym { self.apply_tagged_rec.expect("rt: apply_tagged_rec not declared") }
+  pub fn apply_tagged_tpl(&self) -> FuncSym { self.apply_tagged_tpl.expect("rt: apply_tagged_tpl not declared") }
   pub fn type_push(&self)    -> FuncSym { self.type_push.expect("rt: type_push not declared") }
   pub fn type_inherit(&self) -> FuncSym { self.type_inherit.expect("rt: type_inherit not declared") }
   pub fn new_union(&self)    -> FuncSym { self.new_union.expect("rt: new_union not declared") }
@@ -674,9 +695,14 @@ pub(super) fn import_key(sym: Sym) -> &'static str {
     Sym::RecSetField     => "rt/dict.wat:_set_field",
 
     Sym::GuardApply      => "rt/protocols.wat:guard_apply",
+    Sym::GuardApplyRec   => "rt/protocols.wat:guard_apply_rec",
+    Sym::GuardApplyTpl   => "rt/protocols.wat:guard_apply_tpl",
+    Sym::GuardApplyPos   => "rt/protocols.wat:guard_apply_pos",
     Sym::NewType         => "rt/types.wat:new_type",
     Sym::TypeSetField    => "rt/types.wat:type_set_field",
     Sym::TypeSetNew      => "rt/types.wat:type_set_new",
+    Sym::ApplyTaggedRec  => "rt/types.wat:apply_tagged_rec",
+    Sym::ApplyTaggedTpl  => "rt/types.wat:apply_tagged_tpl",
     Sym::TypePush        => "rt/types.wat:type_push",
     Sym::TypeInherit     => "rt/types.wat:type_inherit",
     Sym::NewUnion        => "rt/types.wat:new_union",
@@ -788,6 +814,10 @@ pub fn declare(frag: &mut Fragment, usage: &RuntimeUsage) -> Runtime {
   if needed.contains(&Sym::ArgsConcat)  { rt.args_concat  = Some(FuncSym::Runtime(Sym::ArgsConcat)); }
   if needed.contains(&Sym::Apply)       { rt.apply        = Some(FuncSym::Runtime(Sym::Apply)); }
   if needed.contains(&Sym::Apply3)      { rt.apply_3      = Some(FuncSym::Runtime(Sym::Apply3)); }
+  // apply_tagged_rec/tpl are siblings of apply_3 (tagged construction lowers to
+  // them via the same path); declare them whenever apply_3 is available.
+  if needed.contains(&Sym::Apply3)      { rt.apply_tagged_rec = Some(FuncSym::Runtime(Sym::ApplyTaggedRec)); }
+  if needed.contains(&Sym::Apply3)      { rt.apply_tagged_tpl = Some(FuncSym::Runtime(Sym::ApplyTaggedTpl)); }
   if needed.contains(&Sym::TracePush)   { rt.trace_push   = Some(FuncSym::Runtime(Sym::TracePush)); }
   if needed.contains(&Sym::TraceMark)   { rt.trace_mark   = Some(FuncSym::Runtime(Sym::TraceMark)); }
   if needed.contains(&Sym::TracePop)    { rt.trace_pop    = Some(FuncSym::Runtime(Sym::TracePop)); }
@@ -835,6 +865,9 @@ if needed.contains(&Sym::RecPut)  { rt.rec_put = Some(FuncSym::Runtime(Sym::RecP
 
   if needed.contains(&Sym::RecSetField) { rt.rec_set_field  = Some(FuncSym::Runtime(Sym::RecSetField)); }
   if needed.contains(&Sym::GuardApply)  { rt.guard_apply    = Some(FuncSym::Runtime(Sym::GuardApply)); }
+  if needed.contains(&Sym::GuardApplyRec) { rt.guard_apply_rec = Some(FuncSym::Runtime(Sym::GuardApplyRec)); }
+  if needed.contains(&Sym::GuardApplyTpl) { rt.guard_apply_tpl = Some(FuncSym::Runtime(Sym::GuardApplyTpl)); }
+  if needed.contains(&Sym::GuardApplyPos) { rt.guard_apply_pos = Some(FuncSym::Runtime(Sym::GuardApplyPos)); }
   if needed.contains(&Sym::NewType)     { rt.new_type       = Some(FuncSym::Runtime(Sym::NewType)); }
   if needed.contains(&Sym::TypeSetField) { rt.type_set_field = Some(FuncSym::Runtime(Sym::TypeSetField)); }
   if needed.contains(&Sym::TypeSetNew)  { rt.type_set_new   = Some(FuncSym::Runtime(Sym::TypeSetNew)); }

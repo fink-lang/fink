@@ -1363,6 +1363,129 @@ mod tests {
     );
   }
 
+  // ---- tagged vs spaced construction: form must match the type's flavour ----
+  //
+  // `T{..}`/`T[..]` (tagged, adjacent) construct by fields/positionals and
+  // demand a matching-flavour type. `T ..` (spaced) is positional application.
+  // These are runtime traps -- fink userland cannot catch them -- so they are
+  // Rust runner tests, not native `.fnk` tests.
+  //
+  // CARET: the flavour panic fires inside a runtime WAT function (apply_tagged_*
+  // / type_apply) reached by a tail-call, which discards the caller frame -- so
+  // the trap resolves to the module entry (line 1, col 1), not the construction
+  // site. Same limitation as other WAT-internal traps. The MESSAGE is exact;
+  // precise carets would need the WAT to maintain a trace frame across the tail
+  // call (deferred).
+
+  // A rec type constructs only tagged (`Foo{..}`); spaced `Foo {..}` applies it
+  // positionally, which a rec type has no form for -> error.
+  #[test]
+  fn error_rec_type_constructed_positionally() {
+    assert_error(
+      "Foo = type:\n  spam: _\nFoo {spam: 123}",
+      "Foo = type:\n^\nrecord type cannot be constructed positionally\n./test.fnk:1:1",
+    );
+  }
+
+  // Tagged-rec (`Bar{..}`) on a non-rec type -> error.
+  #[test]
+  fn error_tagged_rec_on_non_rec_type() {
+    assert_error(
+      "Bar = type:\n  _\nBar{spam: 123}",
+      "Bar = type:\n^\nnot a record type\n./test.fnk:1:1",
+    );
+  }
+
+  // Tagged-tuple (`Foo[..]`) on a non-tuple (rec) type -> error.
+  #[test]
+  fn error_tagged_tuple_on_non_tuple_type() {
+    assert_error(
+      "Foo = type:\n  spam: _\nFoo[1, 2]",
+      "Foo = type:\n^\nnot a tuple type\n./test.fnk:1:1",
+    );
+  }
+
+  // Tagged form on a non-type head -> error (tagged is construction-only).
+  #[test]
+  fn error_tagged_on_non_type() {
+    assert_error(
+      "foo = fn r: r\nfoo{spam: 1}",
+      "foo = fn r: r\n^\ntagged construction requires a type\n./test.fnk:1:1",
+    );
+  }
+
+  // Fine: tagged-rec on a rec type constructs; the instance projects.
+  #[test]
+  fn tagged_rec_constructs_on_rec_type() {
+    assert_eq!(
+      run("Foo = type:\n  spam: _\nfoo = Foo{spam: 123}\nfoo.spam"),
+      "123",
+    );
+  }
+
+  // Fine: spaced positional on a unit type wraps the single arg (tuple-style).
+  // Project through the wrapped positional to a scalar so the headline renders.
+  #[test]
+  fn spaced_positional_wraps_on_unit_type() {
+    assert_eq!(
+      run("Bar = type:\n  _\nbar = Bar {spam: 123}\nbar.(0).spam"),
+      "123",
+    );
+  }
+
+  // ---- tagged vs spaced DESTRUCTURE: same form/flavour rule as construction ----
+  //
+  //   Foo _      guard-only     -- any flavour
+  //   Foo{bar}   rec destructure -- rec type only
+  //   Foo[bar]   tuple destr.    -- tuple type only
+  //   Foo bar    positional      -- tuple/generic (a rec type errors)
+  //   Foo {bar}  positional, elem 0 = untyped rec sub-pattern -- tuple/generic
+
+  // Fine: tagged-rec destructure on a rec type binds the field.
+  #[test]
+  fn tagged_rec_destructures_rec_type() {
+    assert_eq!(
+      run("Foo = type:\n  bar: _\nFoo{bar} = Foo{bar: 7}\nbar"),
+      "7",
+    );
+  }
+
+  // Fine: tagged-tuple destructure on a tuple type binds the positional.
+  #[test]
+  fn tagged_tuple_destructures_tuple_type() {
+    assert_eq!(
+      run("Foo = type: _, _\nFoo[a, b] = Foo 1, 2\na"),
+      "1",
+    );
+  }
+
+  // Fine: `Foo _` guards without projecting -- works on any flavour (here a rec).
+  #[test]
+  fn guard_only_pattern_any_flavour() {
+    assert_eq!(
+      run("Foo = type:\n  bar: _\nr = match Foo{bar: 5}:\n  Foo _: 'yes'\n  _: 'no'\nr"),
+      "yes",
+    );
+  }
+
+  // Error: tagged-rec destructure on a non-rec (unit) type.
+  #[test]
+  fn error_tagged_rec_destructure_on_non_rec_type() {
+    assert_error(
+      "Bar = type:\n  _\nBar{bar} = Bar 1",
+      "Bar = type:\n^\nnot a record type\n./test.fnk:1:1",
+    );
+  }
+
+  // Error: spaced positional destructure on a concrete rec type.
+  #[test]
+  fn error_rec_type_destructured_positionally() {
+    assert_error(
+      "Foo = type:\n  bar: _\nFoo x = Foo{bar: 1}",
+      "Foo = type:\n^\nrecord type cannot be constructed positionally\n./test.fnk:1:1",
+    );
+  }
+
 }
 
 /// End-to-end tests for `run_source` — exercise `wasmtime_runner::run`

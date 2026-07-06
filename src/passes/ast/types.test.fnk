@@ -6,6 +6,18 @@
 equals = fn expected: fn actual:
   eq actual, expected
 
+---
+type: unit
+---
+
+test 'unit type', fn:
+  ast ƒink:
+    type _
+  | equals ƒink:
+    Module
+      Type '_'
+
+
 
 ---
 type: record (named fields)
@@ -57,17 +69,6 @@ test 'tuple type', fn:
         Ident 'u8'
         Ident 'i8'
 
-
----
-type: unit
----
-
-test 'unit type', fn:
-  ast ƒink:
-    type _
-  | equals ƒink:
-    Module
-      Type '_'
 
 
 ---
@@ -144,6 +145,33 @@ test 'enum type', fn:
           Ident 'T'
         Ident 'None'
 
+
+test 'enum type syntax options', fn:
+  ast ƒink:
+    enum T:
+      Tpl[T]
+      TplBare T
+      Rec{foo: T}
+      None
+  | equals ƒink:
+    Module
+      Enum ':',
+        Patterns
+          Ident 'T'
+        Apply
+          Ident 'Tpl'
+          LitSeq '[..]',
+            Ident 'T'
+        Apply
+          Ident 'TplBare'
+          Ident 'T'
+        Apply
+          Ident 'Rec'
+          LitRec '{..}',
+            Arm ':',
+              Ident 'foo'
+              Ident 'T'
+        Ident 'None'
 
 ---
 type: extension via ..Foo (type-level spread)
@@ -259,6 +287,70 @@ test 'typed whole-value bind', fn:
           Spread '..',
             Ident 'whole'
         Ident 'foo'
+
+
+test 'typed tuple - tag style', fn:
+  ast ƒink:
+    Foo[bar, ..] = Foo[1, 2, 3]
+  | equals ƒink:
+    Module
+      Bind '=',
+        Apply
+          Ident 'Foo'
+          LitSeq '[..]',
+            Ident 'bar'
+            Spread '..'
+        Apply
+          Ident 'Foo'
+          LitSeq '[..]',
+            LitInt '1'
+            LitInt '2'
+            LitInt '3'
+
+test 'typed rec - tag style', fn:
+  ast ƒink:
+    Foo{bar, ..rest} = Foo{foo: 1, bar: 2}
+  | equals ƒink:
+    Module
+      Bind '=',
+        Apply
+          Ident 'Foo'
+          LitRec '{..}',
+            Ident 'bar'
+            Spread '..',
+              Ident 'rest'
+        Apply
+          Ident 'Foo'
+          LitRec '{..}',
+            Arm ':',
+              Ident 'foo'
+              LitInt '1'
+            Arm ':',
+              Ident 'bar'
+              LitInt '2'
+
+
+test 'typed - tag style multi ', fn:
+  ast ƒink:
+    [Foo{foo: 1, bar: 2}, Bar[spam], ni]
+  | equals ƒink:
+    Module
+      LitSeq '[..]',
+        Apply
+          Ident 'Foo'
+          LitRec '{..}',
+            Arm ':',
+              Ident 'foo'
+              LitInt '1'
+            Arm ':',
+              Ident 'bar'
+              LitInt '2'
+        Apply
+          Ident 'Bar'
+          LitSeq '[..]',
+            Ident 'spam'
+        Ident 'ni'
+
 
 test 'typed guard-only pattern in match', fn:
   ast ƒink:

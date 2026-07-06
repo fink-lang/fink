@@ -60,6 +60,34 @@ fn is_source_apply(cps: &CpsResult, ast: &Ast<'_>, id: CpsId) -> bool {
   matches!(ast.nodes.get(*ast_id).kind, crate::ast::NodeKind::Apply { .. })
 }
 
+/// The tagged-construction form of a CpsId's source origin, if any. A type name
+/// immediately adjacent to a single `{..}`/`[..]` literal (`Foo{a}` / `Foo[a]`,
+/// no gap) is a tagged construction; the literal kind selects the flavour the
+/// runtime must match. The parser's tag rule (parser.rs `finish_tag_literal`)
+/// produces `Apply(head, [single LitRec|LitSeq])`; adjacency is the head's end
+/// abutting the literal's start (spaced `Foo {a}` is ordinary application, so
+/// returns None). Tagged constructions route to a flavour-checked runtime entry
+/// instead of `apply_3`.
+fn tagged_apply_form(cps: &CpsResult, ast: &Ast<'_>, id: CpsId) -> Option<TaggedForm> {
+  use crate::ast::NodeKind;
+  let Some(Some(ast_id)) = cps.origin.try_get(id) else { return None };
+  let NodeKind::Apply { func, args } = &ast.nodes.get(*ast_id).kind else { return None };
+  // Exactly one arg, a rec/seq literal, abutting the head (no whitespace).
+  let [arg] = args.items.as_ref() else { return None };
+  let form = match ast.nodes.get(*arg).kind {
+    NodeKind::LitRec { .. } => TaggedForm::Rec,
+    NodeKind::LitSeq { .. } => TaggedForm::Tpl,
+    _ => return None,
+  };
+  if ast.nodes.get(*func).loc.end.idx != ast.nodes.get(*arg).loc.start.idx {
+    return None;
+  }
+  Some(form)
+}
+
+#[derive(Clone, Copy)]
+enum TaggedForm { Rec, Tpl }
+
 /// True iff this CpsId's source origin is a `Fn` AST node — i.e. a
 /// function the user actually wrote, not a desugar-synthesised
 /// `CpsFunction` (e.g. the `m_0`/`mp_N` match-block wrappers, whose
@@ -1147,6 +1175,20 @@ fn lower_expr(
       let target = lcx.rt.guard_apply();
       emit_direct_op_call(lcx, ctx, target, args, expr.id);
     }
+    // Flavour-checked typed-destructure guards -- same shape as GuardApply, the
+    // runtime fn enforces the form/flavour rule before projecting.
+    ExprKind::App { func: Callable::BuiltIn(BuiltIn::GuardApplyRec), args } => {
+      let target = lcx.rt.guard_apply_rec();
+      emit_direct_op_call(lcx, ctx, target, args, expr.id);
+    }
+    ExprKind::App { func: Callable::BuiltIn(BuiltIn::GuardApplyTpl), args } => {
+      let target = lcx.rt.guard_apply_tpl();
+      emit_direct_op_call(lcx, ctx, target, args, expr.id);
+    }
+    ExprKind::App { func: Callable::BuiltIn(BuiltIn::GuardApplyPos), args } => {
+      let target = lcx.rt.guard_apply_pos();
+      emit_direct_op_call(lcx, ctx, target, args, expr.id);
+    }
     // SeqPop: `(seq, fail, succ)` — destructure. Both fail and succ
     // are continuations.
     ExprKind::App { func: Callable::BuiltIn(BuiltIn::SeqPop), args } => {
@@ -1383,7 +1425,16 @@ fn lower_expr(
       let (ctx_op, rest_args) = split_ctx_arg(lcx, ctx, args);
       let l_args_list = build_args_list(lcx, ctx, rest_args);
       mark_call_site(lcx, ctx, expr.id);
-      let i_app = push_return_call(lcx.frag, lcx.rt.apply_3(),
+      // Tagged construction (`Foo{..}`/`Foo[..]`) routes to a flavour-checked
+      // entry (apply_tagged_rec / apply_tagged_tpl) which enforces the head is a
+      // type of the matching flavour before constructing; everything else is an
+      // ordinary Fn3 apply.
+      let target = match tagged_apply_form(lcx.cps, lcx.ast, expr.id) {
+        Some(TaggedForm::Rec) => lcx.rt.apply_tagged_rec(),
+        Some(TaggedForm::Tpl) => lcx.rt.apply_tagged_tpl(),
+        None => lcx.rt.apply_3(),
+      };
+      let i_app = push_return_call(lcx.frag, target,
         vec![op_local(l_args_list), ctx_op, op_local(callee)]);
       set_cps_id(lcx.frag, i_app, expr.id);
       ctx.instrs.push(i_app);

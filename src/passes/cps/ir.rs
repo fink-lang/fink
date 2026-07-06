@@ -313,8 +313,15 @@ pub enum BuiltIn {
   // The head is a runtime value (a type, a registered protocol, or a predicate
   // closure); the runtime fn decides success/failure and branches to succ/fail.
   // Replaces inline `head(value) + If` for Apply-pattern guards so the head can
-  // be a type (`Foo {bar}`) as well as a predicate fn (`is_even y`).
+  // be a type (`Foo _` / `Foo foo`) as well as a predicate fn (`is_even y`).
   GuardApply,
+  // Flavour-checked typed-destructure guards, chosen by the pattern's FORM
+  // (mirrors construction's apply_tagged_rec / apply_tagged_tpl / type_apply):
+  //   GuardApplyRec  `Foo{bar}` (adjacent) -- rec type required
+  //   GuardApplyTpl  `Foo[bar]` (adjacent) -- tuple type required
+  //   GuardApplyPos  `Foo a, b`            -- positional (a concrete rec errors)
+  // Same runtime shape as GuardApply; only the flavour guard differs.
+  GuardApplyRec, GuardApplyTpl, GuardApplyPos,
   // The two built-in structural protocols, used as `GuardApply` heads for bare
   // `{...}` / `[...]` patterns: RecProtocol = "supports rec syntax" (rec/dict),
   // TupleProtocol = "supports tuple syntax" (tuple/list). They are guard-head
@@ -359,6 +366,16 @@ pub enum PanicReason {
   IrrefutablePattern,
   /// `match` expression had no matching arm and no wildcard.
   MatchExhausted,
+  /// A rec type was applied positionally (`Foo {..}` spaced) -- rec types
+  /// construct only via the tagged form `Foo{..}`.
+  RecTypePositional,
+  /// Tagged-rec construction (`Bar{..}`) on a type that is not a rec type.
+  NotARecType,
+  /// Tagged-tuple construction (`Foo[..]`) on a type that is not a tuple type.
+  NotATupleType,
+  /// Tagged construction (`foo{..}` / `foo[..]`) whose head is not a type --
+  /// the tagged form is construction-only.
+  TaggedOnNonType,
 }
 
 impl PanicReason {
@@ -368,6 +385,10 @@ impl PanicReason {
     match self {
       Self::IrrefutablePattern => 0,
       Self::MatchExhausted     => 1,
+      Self::RecTypePositional  => 2,
+      Self::NotARecType        => 3,
+      Self::NotATupleType      => 4,
+      Self::TaggedOnNonType    => 5,
     }
   }
 
@@ -375,6 +396,10 @@ impl PanicReason {
     match n {
       0 => Some(Self::IrrefutablePattern),
       1 => Some(Self::MatchExhausted),
+      2 => Some(Self::RecTypePositional),
+      3 => Some(Self::NotARecType),
+      4 => Some(Self::NotATupleType),
+      5 => Some(Self::TaggedOnNonType),
       _ => None,
     }
   }
@@ -385,6 +410,10 @@ impl PanicReason {
     match self {
       Self::IrrefutablePattern => "irrefutable pattern failed",
       Self::MatchExhausted     => "match exhausted: no arm matched",
+      Self::RecTypePositional  => "record type cannot be constructed positionally",
+      Self::NotARecType        => "not a record type",
+      Self::NotATupleType      => "not a tuple type",
+      Self::TaggedOnNonType    => "tagged construction requires a type",
     }
   }
 }

@@ -70,24 +70,35 @@ pub fn apply_blesses(source: &str, url: &str, blesses: &[Bless]) -> Result<Strin
   Ok(out)
 }
 
-/// Find the `wat":` block-string that is the 2nd argument of the `equals` call
-/// the mark points at. Returns `((start, end), indent)` -- the byte span of the
-/// block CONTENT (the lines after `wat":`) and the block's strip indent.
+/// Find the block-content span of the `equals` call's 2nd argument the mark
+/// points at. Returns `((start, end), indent)` -- the byte span of the block
+/// CONTENT and the block's strip indent. Handles two block forms:
+///   - block-STRING (`wat":` / `":`) -- a `LitStr` (indent > 0).
+///   - block-TAG    (`ƒink:` / `ƒtok:`) -- a `Block` node whose body is opaque
+///     source text (the CPS/WAT snapshot tests use this form).
 ///
-/// Anchoring: the mark's `call.start.line` is the `| equals wat":` line. We scan
-/// the AST for a block-string `LitStr` (indent > 0) whose opening delimiter sits
-/// on that line. FIRST SLICE limitation: block-string only.
+/// Anchoring: the mark's `call.start.line` is the `| equals <block>` line. We
+/// scan for a matching node whose opener sits on that line.
 fn find_block_span(
   ast: &ast::Ast<'_>,
   source: &str,
   call: Loc,
 ) -> Option<((usize, usize), u32)> {
+  find_str_block_span(ast, source, call)
+    .or_else(|| find_tag_block_span(ast, source, call))
+}
+
+/// Block-STRING form (`wat":` / `":`). A block-string parses as per-line StrText
+/// tokens that MERGE into one LitStr: each merge appends a NEW node (append-only
+/// arena) and leaves the shorter, superseded node behind. All share the same
+/// `open` (`":`). So among block LitStr nodes whose opener is on `want_line`, the
+/// FINAL merged node is the one with the widest span (largest loc.end).
+fn find_str_block_span(
+  ast: &ast::Ast<'_>,
+  source: &str,
+  call: Loc,
+) -> Option<((usize, usize), u32)> {
   let want_line = call.start.line;
-  // A block-string parses as per-line StrText tokens that MERGE into one LitStr:
-  // each merge appends a NEW node (append-only arena) and leaves the shorter,
-  // superseded node behind. All share the same `open` (`":`). So among block
-  // LitStr nodes whose opener is on `want_line`, the FINAL merged node is the one
-  // with the widest span (largest loc.end). Pick that.
   let mut best: Option<&ast::Node<'_>> = None;
   for i in 0..ast.nodes.len() {
     let node = ast.nodes.get(AstId::from(i));
@@ -95,9 +106,7 @@ fn find_block_span(
       && *indent > 0
       && open.loc.start.line == want_line
     {
-      let wider = best
-        .map(|b| node.loc.end.idx > b.loc.end.idx)
-        .unwrap_or(true);
+      let wider = best.map(|b| node.loc.end.idx > b.loc.end.idx).unwrap_or(true);
       if wider {
         best = Some(node);
       }
@@ -109,11 +118,47 @@ fn find_block_span(
     _ => unreachable!(),
   };
   // Replace the whole block body: from just after the `":` opener (open.end)
-  // through the last StrText (node.loc.end). This region is
-  // `\n<indent><line>\n<indent><line>...` -- reframe_block rebuilds it from the
-  // actual, so the leading `\n` and per-line indent are regenerated, not kept.
+  // through the last StrText (node.loc.end). reframe_block rebuilds the leading
+  // `\n` and per-line indent from the actual, so they are regenerated, not kept.
   let start = open.loc.end.idx as usize;
   let end = (node.loc.end.idx as usize).min(source.len());
+  Some(((start, end), indent))
+}
+
+/// Block-TAG form (`ƒink:` / `ƒtok:`). A `Block { name, sep, .. }` node whose
+/// `name` is the block tag and whose `sep` (`:`) sits on `want_line`. The body
+/// region is `sep.loc.end .. node.loc.end` (mirrors `fink_block_text`). Among
+/// candidates on the line, pick the widest span (the outermost/complete block).
+/// The strip indent is the common leading indent of the body's non-blank lines.
+fn find_tag_block_span(
+  ast: &ast::Ast<'_>,
+  source: &str,
+  call: Loc,
+) -> Option<((usize, usize), u32)> {
+  let want_line = call.start.line;
+  let mut best: Option<(usize, usize)> = None; // (start, end)
+  for i in 0..ast.nodes.len() {
+    let node = ast.nodes.get(AstId::from(i));
+    let NodeKind::Block { name, sep, .. } = &node.kind else { continue };
+    if sep.loc.start.line != want_line { continue; }
+    if !matches!(ast.nodes.get(*name).kind, NodeKind::Ident("ƒink") | NodeKind::Ident("ƒtok")) {
+      continue;
+    }
+    let start = sep.loc.end.idx as usize;
+    let end = (node.loc.end.idx as usize).min(source.len());
+    if best.map(|(_, e)| end > e).unwrap_or(true) {
+      best = Some((start, end));
+    }
+  }
+  let (start, end) = best?;
+  if start >= end { return None; }
+  // Strip indent = smallest leading-space count over the non-blank body lines.
+  let indent = source[start..end]
+    .lines()
+    .filter(|l| !l.trim().is_empty())
+    .map(|l| l.len() - l.trim_start().len())
+    .min()
+    .unwrap_or(0) as u32;
   Some(((start, end), indent))
 }
 
@@ -169,6 +214,33 @@ x = 1
 wat = fn src: src
 x = 1
 | equals wat\":
+  (new line 1)
+  (new line 2)
+";
+    assert_eq!(out, expected);
+  }
+
+  #[test]
+  fn replaces_fink_tag_block_body() {
+    // The `ƒink:` block-TAG form used by CPS/WAT snapshot tests. `ƒink` is
+    // registered as a block by the `fink/blocks.fnk` import line.
+    let src = "\
+{ƒink} = import 'fink/blocks.fnk'
+x = 1
+| equals ƒink:
+  (old line 1)
+  (old line 2)
+";
+    let line = (src.lines().position(|l| l.contains("equals ƒink:")).unwrap() + 1) as u32;
+    let blesses = vec![Bless {
+      call: loc_on_line(line),
+      actual: "(new line 1)\n(new line 2)".into(),
+    }];
+    let out = apply_blesses(src, "test", &blesses).unwrap();
+    let expected = "\
+{ƒink} = import 'fink/blocks.fnk'
+x = 1
+| equals ƒink:
   (new line 1)
   (new line 2)
 ";

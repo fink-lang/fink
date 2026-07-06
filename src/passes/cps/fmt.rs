@@ -448,6 +448,9 @@ fn render_builtin(op: &BuiltIn) -> String {
     BuiltIn::IsSeqLike    => "·is_seq_like".into(),
     BuiltIn::IsRecLike    => "·is_rec_like".into(),
     BuiltIn::GuardApply   => "·guard_apply".into(),
+    BuiltIn::GuardApplyRec => "·guard_apply_rec".into(),
+    BuiltIn::GuardApplyTpl => "·guard_apply_tpl".into(),
+    BuiltIn::GuardApplyPos => "·guard_apply_pos".into(),
     BuiltIn::RecProtocol  => "·rec_protocol".into(),
     BuiltIn::TupleProtocol => "·tuple_protocol".into(),
     // Collection primitives

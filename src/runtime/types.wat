@@ -34,6 +34,11 @@
     (func $make_generic_ctor
       (param (ref null any)) (param (ref null any))
       (result (ref null any))))
+  ;; Host panic with a reason code (PanicReason wire values, ir.rs). Used by the
+  ;; tagged/spaced construction guards: a form that does not match the type's
+  ;; flavour traps with a user-facing message. Never returns.
+  (import "rt/interop.wat" "panic"
+    (func $panic (param i32)))
   ;; Closure machinery: every type's value-constructor `$new` is a $Closure whose
   ;; func is a shared flavour ctor ($_rec_ctor/...) and whose single capture is the
   ;; type itself (K). type_apply just apply_3's `$new`, so the ctor reads K from
@@ -125,12 +130,20 @@
   ;; `$id` -- the type's dense arena id (stamped by register_type). Bridges
   ;; values to types: a value's type tag is this i32 (a scalar, not a traced
   ;; ref), resolved to the $Type via the id-indexed arena table.
+  ;; `$generic` -- 0 for a directly-declared (concrete) type, 1 once
+  ;; `type_set_new` makes it generic (its `$new` builds a concrete type, not an
+  ;; instance). Lets the apply path allow a generic rec-type to be applied
+  ;; positionally (`Foo int` binds params) while a CONCRETE rec-type applied
+  ;; positionally is an error (rec types construct only via the tagged `Foo{..}`
+  ;; form). A field, not a subtype, so it flips in place during accretion. Every
+  ;; `sub $Type` below (incl $Union / $Enum) must repeat it in prefix order.
   (type $Type (@pub) (sub (struct
     (field $name (ref i31))
     (field $id (mut i32))
     (field $type (mut (ref null $Type)))
     (field $new (mut (ref null any)))
     (field $base (mut (ref null $Type)))
+    (field $generic (mut i32))
   )))
   (type $RecType (@pub) (sub $Type (struct
     (field $name (ref i31))
@@ -138,6 +151,7 @@
     (field $type (mut (ref null $Type)))
     (field $new (mut (ref null any)))
     (field $base (mut (ref null $Type)))
+    (field $generic (mut i32))
     (field $fields (mut (ref null $Dict)))
   )))
   (type $TupleType (@pub) (sub $Type (struct
@@ -146,6 +160,7 @@
     (field $type (mut (ref null $Type)))
     (field $new (mut (ref null any)))
     (field $base (mut (ref null $Type)))
+    (field $generic (mut i32))
     ;; Positional field-types, in REVERSE declaration order (cons-prepend);
     ;; readers reverse.
     (field $positionals (mut (ref null $List)))
@@ -156,6 +171,7 @@
     (field $type (mut (ref null $Type)))
     (field $new (mut (ref null any)))
     (field $base (mut (ref null $Type)))
+    (field $generic (mut i32))
     ;; Argument types, in REVERSE declaration order (cons-prepend); readers
     ;; reverse. Null until the first param is accreted.
     (field $params (mut (ref null $List)))
@@ -211,6 +227,7 @@
     (local.set $t (ref.cast (ref $Type) (local.get $type)))
     (struct.set $Type $new (local.get $t)
       (call $make_generic_ctor (local.get $builder) (local.get $t)))
+    (struct.set $Type $generic (local.get $t) (i32.const 1))
     (return_call $apply_1 (local.get $ctx) (local.get $t) (local.get $cont)))
 
 
@@ -305,7 +322,8 @@
           (local.get $name)
           (i32.const 0)                    ;; $id (stamped by register_type)
           (ref.null none) (ref.null none)  ;; $type, $new
-          (ref.null none))))               ;; $base
+          (ref.null none)                  ;; $base
+          (i32.const 0))))                 ;; $generic (0 = concrete)
     (struct.set $Type $new (local.get $t)
       (call $make_ctor (ref.func $_tuple_ctor) (local.get $t)))
     (local.get $t))
@@ -332,6 +350,7 @@
           (i32.const 0)                    ;; $id
           (ref.null none) (ref.null none)  ;; $type, $new
           (local.get $base)                ;; $base
+          (i32.const 0)                    ;; $generic (0 = concrete)
           (local.get $fields))))
     (struct.set $Type $new (local.get $t)
       (call $make_ctor (ref.func $_rec_ctor) (local.get $t)))
@@ -350,6 +369,7 @@
           (i32.const 0)                    ;; $id
           (ref.null none) (ref.null none)  ;; $type, $new
           (local.get $base)                ;; $base
+          (i32.const 0)                    ;; $generic (0 = concrete)
           (local.get $positionals))))
     (struct.set $Type $new (local.get $t)
       (call $make_ctor (ref.func $_tuple_ctor) (local.get $t)))
@@ -367,6 +387,7 @@
           (i32.const 0)                    ;; $id
           (ref.null none) (ref.null none)  ;; $type, $new
           (ref.null none)                  ;; $base
+          (i32.const 0)                    ;; $generic (0 = concrete)
           (ref.null none) (ref.null none)))) ;; $params, $result
     (struct.set $Type $new (local.get $t)
       (call $make_ctor (ref.func $_fn_ctor) (local.get $t)))
@@ -613,6 +634,7 @@
     (field $type (mut (ref null $Type)))
     (field $new (mut (ref null any)))
     (field $base (mut (ref null $Type)))
+    (field $generic (mut i32))
     (field $members (mut (ref null $Set)))
   )))
 
@@ -633,6 +655,7 @@
           (i32.const 0)                    ;; $id
           (ref.null none) (ref.null none)  ;; $type, $new
           (ref.null none)                  ;; $base
+          (i32.const 0)                    ;; $generic (0 = concrete)
           (call $set_empty)))
       (local.get $cont)))
 
@@ -718,6 +741,7 @@
     (field $type (mut (ref null $Type)))
     (field $new (mut (ref null any)))
     (field $base (mut (ref null $Type)))
+    (field $generic (mut i32))
     (field $cases (mut (ref null $Dict)))
   )))
 
@@ -738,6 +762,7 @@
           (i32.const 0)                    ;; $id
           (ref.null none) (ref.null none)  ;; $type, $new
           (ref.null none)                  ;; $base
+          (i32.const 0)                    ;; $generic (0 = concrete)
           (call $dict_new)))
       (local.get $cont)))
 
@@ -828,6 +853,13 @@
         (ref.as_non_null (call $args_head (call $args_tail (local.get $args)))))
       (call $args_head (local.get $args))))
 
+  ;; is_generic_type(t) -> i32 -- read the `$generic` flag. 1 once type_set_new
+  ;; has made the type generic (applying it binds params -> a concrete type),
+  ;; else 0. Lets other modules (protocols.wat) allow a generic rec-type to be
+  ;; destructured/applied positionally while a concrete one is an error.
+  (func $is_generic_type (@pub) (param $t (ref null any)) (result i32)
+    (struct.get $Type $generic (ref.cast (ref $Type) (local.get $t))))
+
   ;; make_ctor(func, K) -> a $Closure wrapping `func` with K as its sole capture.
   (func $make_ctor (param $func funcref) (param $k (ref $Type)) (result (ref null any))
     (struct.new $Closure
@@ -837,23 +869,80 @@
 
   ;; -- type_apply ------------------------------------------------------
   ;;
-  ;; Construct a value: applying a $Type just apply_3's its `$new` closure. Every
-  ;; type -- concrete OR generic -- carries a `$new`: a concrete type's builds an
-  ;; instance ($Rec/$Tuple/$FnInst), a generic's builds a concrete type. apply.wat
-  ;; dispatches here when the callee is a $Type; we forward to `$new` unchanged
-  ;; (cont at args-head, real args in the tail -- the ctor peels them).
+  ;; The spaced-application entry: `apply_3` routes here when the callee is a
+  ;; $Type. Forwards to the type's `$new` closure (cont at args-head, real args
+  ;; in the tail -- the ctor peels them), EXCEPT a concrete rec type has no
+  ;; positional form: it constructs only via the tagged `Foo{..}` form
+  ;; (apply_tagged), so applying one positionally is a user error. A GENERIC rec
+  ;; type is fine -- `Foo int` binds type-params, building a concrete type.
   ;; (args, ctx, type).
   (func $type_apply (@pub)
     (param $args (ref null any))
     (param $ctx (ref null any))
     (param $type (ref null any))
-    ;; Every $Type carries a `$new` constructor closure: forward the args to it
-    ;; unchanged. A concrete type's `$new` builds an instance; a generic's builds
-    ;; a concrete type (and self-stamps its `$type` back-link). No flavour switch.
+    (if (ref.test (ref $RecType) (local.get $type))
+      (then
+        (if (i32.eqz (struct.get $Type $generic (ref.cast (ref $Type) (local.get $type))))
+          (then (call $panic (i32.const 2))))))  ;; RecTypePositional
     (return_call $apply_3
       (local.get $args)
       (local.get $ctx)
       (struct.get $Type $new (ref.cast (ref $Type) (local.get $type)))))
+
+  ;; -- apply_tagged_rec / apply_tagged_tpl -----------------------------
+  ;;
+  ;; The tagged-construction entries: `Foo{..}` (rec) / `Foo[..]` (tuple), a type
+  ;; name adjacent to a rec/seq literal, lower to a call here instead of apply_3.
+  ;; Same (args, ctx, callee) shape as apply_3 -- only the guard differs. Tagged
+  ;; is CONSTRUCTION-ONLY, so the head MUST be a type (a non-type head like
+  ;; `foo{..}` on a plain fn traps TaggedOnNonType), and its flavour MUST match
+  ;; the literal form (a rec tag on a non-rec type traps NotARecType; a tuple tag
+  ;; on a non-tuple type traps NotATupleType). On a match, forward to the type's
+  ;; `$new` to construct. Unlike spaced `type_apply`, a rec type under the rec tag
+  ;; is CORRECT (tagged is the rec construction form), so no positional check.
+
+  ;; `Foo{..}` -- rec-field construction. (args, ctx, callee).
+  (func $apply_tagged_rec (@pub)
+    (param $args (ref null any))
+    (param $ctx (ref null any))
+    (param $callee (ref null any))
+    (if (i32.eqz (ref.test (ref $Type) (local.get $callee)))
+      (then (call $panic (i32.const 5))))         ;; TaggedOnNonType
+    (if (i32.and
+          (i32.eqz (ref.test (ref $RecType) (local.get $callee)))
+          (i32.eqz (call $is_generic_type (local.get $callee))))
+      (then (call $panic (i32.const 3))))         ;; NotARecType
+    (return_call $apply_3
+      (local.get $args)
+      (local.get $ctx)
+      (struct.get $Type $new (ref.cast (ref $Type) (local.get $callee)))))
+
+  ;; `Foo[..]` -- tuple construction. The literal's elements are SPREAD as the
+  ;; constructor's positional args, so `Foo[1, 2]` builds a 2-tuple identical to
+  ;; the spaced `Foo 1, 2` (NOT a 1-tuple wrapping the list). args = [cont, seq];
+  ;; the tuple ctor reads its payload from the real args after the cont, so we
+  ;; prepend the cont onto the seq (already a $List of the elements).
+  ;; (args, ctx, callee).
+  (func $apply_tagged_tpl (@pub)
+    (param $args (ref null any))
+    (param $ctx (ref null any))
+    (param $callee (ref null any))
+    (local $cont (ref null any))
+    (local $seq (ref null any))
+    (if (i32.eqz (ref.test (ref $Type) (local.get $callee)))
+      (then (call $panic (i32.const 5))))         ;; TaggedOnNonType
+    (if (i32.and
+          (i32.eqz (ref.test (ref $TupleType) (local.get $callee)))
+          (i32.eqz (call $is_generic_type (local.get $callee))))
+      (then (call $panic (i32.const 4))))         ;; NotATupleType
+    (local.set $cont (call $args_head (local.get $args)))
+    (local.set $seq  (call $args_head (call $args_tail (local.get $args))))
+    (return_call $apply_3
+      (call $args_prepend
+        (local.get $cont)
+        (ref.cast (ref $List) (local.get $seq)))
+      (local.get $ctx)
+      (struct.get $Type $new (ref.cast (ref $Type) (local.get $callee)))))
 
 
   ;; -- is_instance -----------------------------------------------------

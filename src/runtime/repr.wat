@@ -190,11 +190,12 @@
   ;; ---- Typed-instance repr --------------------------------------------
 
   ;; $inst_repr : (ref any $Inst) -> (ref $Str)
-  ;; Source-quote the nominal type name then the structural payload, joined by a
-  ;; space: `Foo {bar: 1}`. The name is the type's `$name` symbol, repr'd via the
-  ;; symbol repr (bare ident or quoted). An anonymous type carries the null-name
-  ;; symbol, whose repr is empty -- detected by zero length, in which case the
-  ;; bare payload is returned (no leading space).
+  ;; Source-quote the nominal type name directly abutting the structural payload:
+  ;; `Foo{bar: 1}` / `Foo[1, 2]` -- the tag-style construction form, so a repr'd
+  ;; instance reads back as its constructor. The name is the type's `$name`
+  ;; symbol, repr'd via the symbol repr (bare ident or quoted). An anonymous type
+  ;; carries the null-name symbol, whose repr is empty -- detected by zero
+  ;; length, in which case the bare payload is returned.
   (func $inst_repr (param $val (ref null any)) (result (ref $Str))
     (local $name (ref $Str))
     (local $payload (ref $Str))
@@ -206,18 +207,15 @@
     (local.set $payload
       (call $repr_val (ref.as_non_null (call $inst_payload (local.get $val)))))
     (local.set $name_len (call $_str_len (local.get $name)))
-    ;; Anonymous type: empty name -> bare payload, no leading space.
+    ;; Anonymous type: empty name -> bare payload.
     (if (i32.eqz (local.get $name_len))
       (then (return (local.get $payload))))
     (local.set $pay_len (call $_str_len (local.get $payload)))
-    ;; name + " " + payload.
+    ;; name + payload (no separator: tag-style).
     (local.set $buf
       (array.new $ByteArray (i32.const 0)
-        (i32.add (local.get $name_len)
-          (i32.add (i32.const 1) (local.get $pay_len)))))
+        (i32.add (local.get $name_len) (local.get $pay_len))))
     (local.set $pos (call $_str_copy_to (local.get $name) (local.get $buf) (i32.const 0)))
-    (array.set $ByteArray (local.get $buf) (local.get $pos) (i32.const 0x20)) ;; space
-    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
     (local.set $pos (call $_str_copy_to (local.get $payload) (local.get $buf) (local.get $pos)))
     (return_call $str_from_bytes (local.get $buf)))
 

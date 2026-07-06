@@ -3,12 +3,20 @@
 {future, settle_future, pause} = import 'std/tasks.fnk'
 
 
+Channel = type:
+  id: _
+  name: _
+  messages: _
+
+
 channel = fn name:
   id = unique _
-  ch = {id, name, messages: []}
+  ch = Channel{id, name, messages: []}
+
   upd_ctx_channels fn _:
     {(id): ch}
   ch
+
 
 upd_ctx_channels = init_ctx channel, {}
 
