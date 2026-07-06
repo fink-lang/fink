@@ -495,6 +495,12 @@ fn register_pattern_binds_inner<'src>(ast: &Ast<'src>, id: AstId, scope: ScopeId
         register_pattern_binds_inner(ast, arg_id, scope, ctx, pre_register);
       }
     }
+    NodeKind::Group { inner, .. } => {
+      // Parenthesized pattern: `(bool v) = x` / `(Foo bar) = x` — the parens
+      // are the escape hatch keeping a typed destructure a bind; transparent
+      // to binding registration, so recurse on the inner pattern.
+      register_pattern_binds_inner(ast, inner, scope, ctx, pre_register);
+    }
     NodeKind::Arm { body, .. } => {
       // Record field rename pattern in a LitRec: `y: z` — lhs is the field key (a ref),
       // body items are the binding targets.
@@ -574,6 +580,10 @@ fn walk_pattern_refs<'src>(ast: &Ast<'src>, id: AstId, scope: ScopeId, ctx: &mut
     }
     NodeKind::Spread { inner: Some(inner_id), .. } => {
       walk_pattern_refs(ast, inner_id, scope, ctx);
+    }
+    NodeKind::Group { inner, .. } => {
+      // Parenthesized pattern: recurse so the inner type-head ref resolves.
+      walk_pattern_refs(ast, inner, scope, ctx);
     }
     // Ident, Wildcard, literals — these are binding sites or values, not guard refs.
     _ => {}

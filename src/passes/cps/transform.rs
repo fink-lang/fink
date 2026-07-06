@@ -3952,6 +3952,16 @@ fn lower_pat_lhs(
       r
     }
 
+    // Parenthesized pattern: `(bool v) = x` / `(Foo bar) = x`. Parens are the
+    // escape hatch that keeps a typed destructure a bind (rather than the
+    // `=`-in-arg-position field form); they are transparent to pattern
+    // lowering, so unwrap and recurse on the inner pattern. Only the simple
+    // single-inner Group is a pattern -- a block-group `(a; b)` wraps a Fn and
+    // is not a valid LHS.
+    NodeKind::Group { inner, .. } if !matches!(g.node(inner).kind, NodeKind::Fn { .. }) => {
+      lower_pat_lhs(g, inner, val, origin, pending)
+    }
+
     // Head-applied guard: `is_even y`, `Ok b`, `foo 2, a, 3`, `is_foo {bar}`.
     // The head (`func`) becomes the guard run against the subject `val`; if it
     // holds, the args destructure/bind `val` in the success path. In pattern

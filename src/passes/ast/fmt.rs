@@ -382,7 +382,10 @@ fn fmt_node(ast: &Ast<'_>, id: AstId, out: &mut MappedWriter, depth: usize) {
     NodeKind::Arm { lhs, sep, body } => {
       fmt_node(ast, lhs, out, depth);
       out.mark(sep.loc);
-      out.push(':');
+      // Match arms use `:`; a record field carries either `:` or `=` in its sep
+      // token -- render the glyph that was written. CPS-synthesized arms use a
+      // dummy sep with empty `src`; default those to `:`.
+      out.push_str(if sep.src.is_empty() { ":" } else { sep.src });
       fmt_body(ast, &body.items, out, depth, true);
     }
     NodeKind::Try(inner) => {

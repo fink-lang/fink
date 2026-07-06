@@ -67,7 +67,7 @@ test 'union member guard binds instance', fn:
     Foo
     Spam
 
-  FooOrSpam x = Foo{bar: 1}
+  (FooOrSpam x) = Foo{bar: 1}
 
   equals
     x
@@ -227,7 +227,7 @@ test 'enum case guard named payload', fn:
     None
 
   {Some} = Opt
-  Some s = Some 42
+  (Some s) = Some 42
   equals s, 42
 
 
@@ -250,7 +250,7 @@ test 'enum level guard binds case instance', fn:
 
   --- a case instance IS-A its enum, so the enum itself guards it ---
   some = Opt.Some 42
-  Opt o = some
+  (Opt o) = some
 
   equals o, some
 
@@ -460,7 +460,7 @@ test 'tagged tuple spreads elements, equals spaced positional', fn:
 test 'spaced single-list arg wraps, differs from tagged spread', fn:
   Foo = type: _
 
-  Foo v = Foo [1, 2]
+  (Foo v) = Foo [1, 2]
 
   equals v, [1, 2]
 
@@ -865,7 +865,7 @@ value; `Foo ..` (match arm) guards only.
 test 'typed destructure single positional', fn:
   Foo = type: int
 
-  Foo a = Foo 1
+  (Foo a) = Foo 1
 
   equals a, 1
 
@@ -876,7 +876,7 @@ test 'typed destructure binds positionals', fn:
     float
 
   foo = Foo 1, 2.0
-  Foo a, b = foo
+  (Foo a, b) = foo
 
   equals
     [a, b]
@@ -889,7 +889,7 @@ test 'typed destructure head and rest', fn:
     float
 
   foo = Foo 1, 2.0
-  Foo a, ..rest = foo
+  (Foo a, ..rest) = foo
 
   equals
     [a, rest]

@@ -253,14 +253,15 @@ and the spread forms parse as `Apply`; guard-only `Foo ..` parses as a
 
 test 'typed destructure positionals', fn:
   ast ƒink:
-    Foo a, b = foo
+    (Foo a, b) = foo
   | equals ƒink:
     Module
       Bind '=',
-        Apply
-          Ident 'Foo'
-          Ident 'a'
-          Ident 'b'
+        Group '(..)',
+          Apply
+            Ident 'Foo'
+            Ident 'a'
+            Ident 'b'
         Ident 'foo'
 
 test 'typed destructure head and rest', fn:

@@ -498,6 +498,115 @@ test 'record shorthand fields', fn:
         Ident 'bar'
 
 
+--- `=` is a field separator inside a record literal, additive to `:`. It
+    produces the same Arm node, only the sep glyph differs. ---
+test 'record literal with = fields', fn:
+  ast ƒink:
+    {foo = 1, bar = 2}
+  | equals ƒink:
+    Module
+      LitRec '{..}',
+        Arm '=',
+          Ident 'foo'
+          LitInt '1'
+        Arm '=',
+          Ident 'bar'
+          LitInt '2'
+
+test 'record with = string-literal key', fn:
+  ast ƒink:
+    {'nu' = 'spam'}
+  | equals ƒink:
+    Module
+      LitRec '{..}',
+        Arm '=',
+          LitStr 'nu'
+          LitStr 'spam'
+
+test 'record with = computed key', fn:
+  ast ƒink:
+    {(ni) = 42}
+  | equals ƒink:
+    Module
+      LitRec '{..}',
+        Arm '=',
+          Group '(..)',
+            Ident 'ni'
+          LitInt '42'
+
+
+test 'multiline record with = fields', fn:
+  ast ƒink:
+    {
+      foo = 1
+      bar = {
+        spam = 3
+      }
+    }
+  | equals ƒink:
+    Module
+      LitRec '{..}',
+        Arm '=',
+          Ident 'foo'
+          LitInt '1'
+        Arm '=',
+          Ident 'bar'
+          LitRec '{..}',
+            Arm '=',
+              Ident 'spam'
+              LitInt '3'
+
+
+---
+= in argument position
+---
+
+--- `=` is a field separator in argument position too: an argument written
+    `key = value` parses as an Arm '=' argument of the Apply, additive to
+    plain args. `Arm` is shared with match arms (rename later). ---
+test 'single-line = args', fn:
+  ast ƒink:
+    Foo bar=spam, ni
+  | equals ƒink:
+    Module
+      Apply
+        Ident 'Foo'
+        Arm '=',
+          Ident 'bar'
+          Ident 'spam'
+        Ident 'ni'
+
+test 'multi-line apply with = args', fn:
+  ast ƒink:
+    Foo
+      bar = spam
+      ni = foo
+  | equals ƒink:
+    Module
+      Apply
+        Ident 'Foo'
+        Arm '=',
+          Ident 'bar'
+          Ident 'spam'
+        Arm '=',
+          Ident 'ni'
+          Ident 'foo'
+
+test 'mixed = and bare args', fn:
+  ast ƒink:
+    Foo
+      bar = spam
+      baz
+  | equals ƒink:
+    Module
+      Apply
+        Ident 'Foo'
+        Arm '=',
+          Ident 'bar'
+          Ident 'spam'
+        Ident 'baz'
+
+
 ---
 dicts
 ---

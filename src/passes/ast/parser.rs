@@ -546,6 +546,24 @@ impl<'src> Parser<'src> {
     Ok(head)
   }
 
+  // In argument position `=` is a field separator: a just-parsed arg `key`
+  // followed by `= value` becomes an `Arm '='` field argument (mirrors the
+  // `{key = value}` record-literal field). To LH-bind an application
+  // instead, the call site is parenthesized (`(Foo bar) = spam`), so a bare
+  // `=` here is unambiguously a field. Returns the arg unchanged when no `=`
+  // follows.
+  fn maybe_field_arg(&mut self, arg: AstId) -> ParseResult {
+    if self.at(TokenKind::Sep) && self.peek().src == "=" {
+      let sep = self.bump();
+      self.skip_block_tokens();
+      let val = self.parse_expr()?;
+      let loc = Loc { start: self.loc_of(arg).start, end: self.loc_of(val).end };
+      Ok(self.node(NodeKind::Arm { lhs: arg, sep, body: Exprs { items: Box::new([val]), seps: vec![] } }, loc))
+    } else {
+      Ok(arg)
+    }
+  }
+
   // Collect args for a function application OR detect block syntax.
   // If after collecting args we see ":", treat as a block.
   // Only called for non-keyword idents (not fn/match/registered blocks).
@@ -586,6 +604,7 @@ impl<'src> Parser<'src> {
       // We use parse_apply_no_block for params; if the last param (an ident) is immediately
       // followed by ":", the block-detection check at the end handles it.
       let arg = if is_spread { self.parse_spread()? } else { self.parse_apply_no_block()? };
+      let arg = if is_spread { arg } else { self.maybe_field_arg(arg)? };
       last_end = self.loc_of(arg).end.idx;
       params.push(arg);
       if self.at(TokenKind::Comma) {
@@ -752,6 +771,7 @@ impl<'src> Parser<'src> {
       } else {
         self.parse_single_arg()?
       };
+      let arg = if is_spread { arg } else { self.maybe_field_arg(arg)? };
       last_end = self.loc_of(arg).end.idx;
       args.push(arg);
 
@@ -1489,7 +1509,9 @@ impl<'src> Parser<'src> {
           self.parse_infix(0)?
         };
         self.skip_block_tokens();
-        if self.at(TokenKind::Colon) {
+        // A field separator is `:` or `=` (`{a: 1}` / `{a = 1}`), both producing
+        // the same Arm node -- the sep token records which glyph was written.
+        if self.at(TokenKind::Colon) || (self.at(TokenKind::Sep) && self.peek().src == "=") {
           let sep = self.bump();
           self.skip_block_tokens();
           let val = self.parse_expr()?;
