@@ -212,6 +212,58 @@ test 'string pattern binding', fn:
           LitStr ' end'
         LitStr 'foo bar spam'
 
+test 'left-hand substructure bind in record pattern', fn:
+  ast ƒink:
+    {foo = spam: {bar, ham: num ni}} = {spam: {bar: 1, ham: 2}}
+  | equals ?, snapshot ƒink:
+    Module
+      Bind '=',
+        LitRec '{..}',
+          Bind '=',
+            Ident 'foo'
+            NamedValue ':',
+              Ident 'spam'
+              LitRec '{..}',
+                Ident 'bar'
+                NamedValue ':',
+                  Ident 'ham'
+                  Apply
+                    Ident 'num'
+                    Ident 'ni'
+        LitRec '{..}',
+          NamedValue ':',
+            Ident 'spam'
+            LitRec '{..}',
+              NamedValue ':',
+                Ident 'bar'
+                LitInt '1'
+              NamedValue ':',
+                Ident 'ham'
+                LitInt '2'
+
+test 'left-hand substructure bind in sequence pattern', fn:
+  ast ƒink:
+    [foo = [bar, 2], [3, 4]] = [[1, 2], [3, 4]]
+  | equals ?, snapshot ƒink:
+    Module
+      Bind '=',
+        LitSeq '[..]',
+          Bind '=',
+            Ident 'foo'
+            LitSeq '[..]',
+              Ident 'bar'
+              LitInt '2'
+          LitSeq '[..]',
+            LitInt '3'
+            LitInt '4'
+        LitSeq '[..]',
+          LitSeq '[..]',
+            LitInt '1'
+            LitInt '2'
+          LitSeq '[..]',
+            LitInt '3'
+            LitInt '4'
+
 
 ---
 right-hand binding

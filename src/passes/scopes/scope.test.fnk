@@ -462,6 +462,33 @@ test 'bind-right destructure in seq pattern', fn:
       ref 'bar', 1
       ref 'spam', 2
 
+
+test 'left-hand substructure bind in seq pattern', fn:
+  scope ƒink:
+    [foo = [bar, spam]] = [[1, 2]]
+    foo + bar + spam
+  | equals ƒink:
+    scope 16, 'module',
+      bind 0, 'foo'
+      bind 1, 'bar'
+      bind 2, 'spam'
+      ref 'foo', 0
+      ref 'bar', 1
+      ref 'spam', 2
+
+
+test 'left-hand substructure bind in rec pattern', fn:
+  scope ƒink:
+    {foo = spam: {bar}} = point
+    foo + bar
+  | equals ƒink:
+    scope 12, 'module',
+      bind 0, 'foo'
+      bind 2, 'bar'
+      unresolved 'point'
+      ref 'foo', 0
+      ref 'bar', 2
+
 # TODO
 test 'bind-right at statement top', fn:
   scope ƒink:

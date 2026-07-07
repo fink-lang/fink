@@ -542,3 +542,48 @@ test 'match arm with nested right-hand binding', fn:
                   LitRec '{..}',
                     Ident 'bar'
           Ident 'bar'
+
+
+test 'match arm with nested left-hand rec binding', fn:
+  ast ƒink:
+    match foobar:
+      {foofoo = foo: {bar}}: foo == {bar}
+  | equals ?, snapshot ƒink:
+    Module
+      Match ':',
+        Ident 'foobar'
+        Arm ':',
+          Patterns
+            LitRec '{..}',
+              Bind '=',
+                Ident 'foofoo'
+                NamedValue ':',
+                  Ident 'foo'
+                  LitRec '{..}',
+                    Ident 'bar'
+          InfixOp '==',
+            Ident 'foo'
+            LitRec '{..}',
+              Ident 'bar'
+
+test 'match arm with nested left-hand tuple binding', fn:
+  ast ƒink:
+    match foobar:
+      [foo = [bar], ..]: foo == [bar]
+  | equals ?, snapshot ƒink:
+    Module
+      Match ':',
+        Ident 'foobar'
+        Arm ':',
+          Patterns
+            LitSeq '[..]',
+              Bind '=',
+                Ident 'foo'
+                LitSeq '[..]',
+                  Ident 'bar'
+              Spread '..'
+          InfixOp '==',
+            Ident 'foo'
+            LitSeq '[..]',
+              Ident 'bar'
+

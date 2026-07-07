@@ -288,3 +288,15 @@ test 'rec neq false when equal', fn:
   equals
     {a: 1}
     {a: 1}
+
+test 'rec left-hand substructure bind', fn:
+  {foo = spam: {bar}} = {spam: {bar: 42}}
+  equals
+    [foo, bar]
+    [{bar: 42}, 42]
+
+test 'rec multiple left-hand substructure binds', fn:
+  {x = p: {m}, y = q: {n}} = {p: {m: 10}, q: {n: 20}}
+  equals
+    [x, m, y, n]
+    [{m: 10}, 10, {n: 20}, 20]

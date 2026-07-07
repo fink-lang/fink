@@ -1529,31 +1529,7 @@ impl<'src> Parser<'src> {
       if Self::is_spread_op(self.peek()) {
         items.push(self.parse_spread()?);
       } else {
-        // Parse the key. If it starts with "(", preserve the Group wrapper
-        // (computed key: {(expr): val}).
-        let first = if self.at(TokenKind::BracketOpen) && self.peek().src == "(" {
-          self.parse_group()?  // returns Group(inner)
-        } else {
-          self.parse_infix(0)?
-        };
-        self.skip_block_tokens();
-        // `:` is the field separator (`{a: 1}`). `=` is reserved for binding /
-        // a future named-argument syntax, so it is NOT a field separator here.
-        if self.at(TokenKind::Colon) {
-          let sep = self.bump();
-          self.skip_block_tokens();
-          // A field value is parsed like an argument: `,` is absorbed weakly
-          // into the value's sub-application, `;` (strong) terminates it so the
-          // rec-item loop below splits the next field. Mirrors argument
-          // separation outside `{}`.
-          let saved = self.nested_apply;
-          self.nested_apply = true;
-          let val = self.parse_expr();
-          self.nested_apply = saved;
-          items.push(self.field_node(first, sep, val?));
-        } else {
-          items.push(first);
-        }
+        items.push(self.parse_rec_item()?);
       }
       self.skip_block_tokens();
       if self.at(TokenKind::Comma) || self.at(TokenKind::Semicolon) {
@@ -1562,6 +1538,49 @@ impl<'src> Parser<'src> {
       }
     }
     Ok(Exprs { items: items.into_boxed_slice(), seps })
+  }
+
+  // Parse a single record-literal item: a bare key, a `key: value` field, or a
+  // substructure-bind `name = key: pattern` (name-left, mirrors the seq path's
+  // `foo = [bar]`). The `=`-binder's RHS is itself a rec-item so the field
+  // pattern (`key: pat`) parses correctly.
+  fn parse_rec_item(&mut self) -> ParseResult {
+    // Parse the key. If it starts with "(", preserve the Group wrapper
+    // (computed key: {(expr): val}).
+    let first = if self.at(TokenKind::BracketOpen) && self.peek().src == "(" {
+      self.parse_group()?  // returns Group(inner)
+    } else {
+      self.parse_infix(0)?
+    };
+    self.skip_block_tokens();
+    // `name = key: pat` — substructure-bind. Only an ident may sit on the LHS of
+    // the bind. `=` is the binding glyph everywhere; here it binds `name` to the
+    // value matched at `key`.
+    if self.at(TokenKind::Sep) && self.peek().src == "="
+      && matches!(self.get(first).kind, NodeKind::Ident(_)) {
+      let op = self.bump();
+      self.skip_block_tokens();
+      let rhs = self.parse_rec_item()?;
+      let loc = Loc { start: self.loc_of(first).start, end: self.loc_of(rhs).end };
+      return Ok(self.node(NodeKind::Bind { op, lhs: first, rhs }, loc));
+    }
+    // `:` is the field separator (`{a: 1}`). `=` alone (no ident LHS) is reserved
+    // for a future named-argument syntax, so it is NOT a field separator here.
+    if self.at(TokenKind::Colon) {
+      let sep = self.bump();
+      self.skip_block_tokens();
+      // A field value is parsed like an argument: `,` is absorbed weakly
+      // into the value's sub-application, `;` (strong) terminates it so the
+      // rec-item loop below splits the next field. Mirrors argument
+      // separation outside `{}`.
+      let saved = self.nested_apply;
+      self.nested_apply = true;
+      let val = self.parse_expr();
+      self.nested_apply = saved;
+      Ok(self.field_node(first, sep, val?))
+    } else {
+      Ok(first)
+    }
   }
 
   fn parse_spread(&mut self) -> ParseResult {

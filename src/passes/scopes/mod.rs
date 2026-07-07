@@ -474,10 +474,12 @@ fn register_pattern_binds_inner<'src>(ast: &Ast<'src>, id: AstId, scope: ScopeId
     NodeKind::Spread { inner: Some(inner_id), .. } => {
       register_pattern_binds(ast, inner_id, scope, ctx);
     }
-    NodeKind::Bind { lhs, .. } => {
-      // Nested bind in pattern: `{x: y}` — lhs is the key, rhs is the bind target.
-      // The lhs ident is the binding in rec destructure.
+    NodeKind::Bind { lhs, rhs, .. } => {
+      // Substructure-bind in pattern: `{foo = spam: {bar}}` / `[foo = [bar]]` —
+      // lhs binds the matched value, rhs is the sub-pattern (which introduces its
+      // own binds). Left-mirror of BindRight.
       register_pattern_binds_inner(ast, lhs, scope, ctx, pre_register);
+      register_pattern_binds_inner(ast, rhs, scope, ctx, pre_register);
     }
     NodeKind::BindRight { lhs, rhs, .. } => {
       // `foo |= [bar, spam]` — lhs binds the whole value, rhs destructures it.
