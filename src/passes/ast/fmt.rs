@@ -385,6 +385,22 @@ fn fmt_node(ast: &Ast<'_>, id: AstId, out: &mut MappedWriter, depth: usize) {
       out.push(':');
       fmt_body(ast, &body.items, out, depth, true);
     }
+    NodeKind::NamedValue { name, sep, value } => {
+      fmt_node(ast, name, out, depth);
+      out.mark(sep.loc);
+      // Render the glyph that was written (`:` or `=`). CPS-synthesized field
+      // nodes use a dummy sep with empty `src`; default those to `:`.
+      out.push_str(if sep.src.is_empty() { ":" } else { sep.src });
+      out.push(' ');
+      fmt_node(ast, value, out, depth);
+    }
+    NodeKind::KeyValue { key, sep, value } => {
+      fmt_node(ast, key, out, depth);
+      out.mark(sep.loc);
+      out.push_str(if sep.src.is_empty() { ":" } else { sep.src });
+      out.push(' ');
+      fmt_node(ast, value, out, depth);
+    }
     NodeKind::Try(inner) => {
       out.push_str("try ");
       fmt_node(ast, inner, out, depth);

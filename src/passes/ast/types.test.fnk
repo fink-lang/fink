@@ -1,10 +1,6 @@
-{test, equals: eq} = import 'std/testing.fnk'
+{test, equals, snapshot} = import 'std/testing.fnk'
 {ƒink} = import 'fink/blocks.fnk'
 {ast} = import 'fink/compile.fnk'
-
-
-equals = fn expected: fn actual:
-  eq actual, expected
 
 ---
 type: unit
@@ -13,7 +9,7 @@ type: unit
 test 'unit type', fn:
   ast ƒink:
     type _
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Type '_'
 
@@ -27,7 +23,7 @@ test 'record type', fn:
   ast ƒink:
     type:
       shrub: u8
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Type ':',
         Patterns
@@ -41,7 +37,7 @@ test 'named record type binding', fn:
     Foo = type:
       shrub: u8
       ni: i8
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'Foo'
@@ -62,7 +58,7 @@ type: tuple (positional fields)
 test 'tuple type', fn:
   ast ƒink:
     type: u8, i8
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Type ':',
         Patterns
@@ -79,7 +75,7 @@ test 'generic type', fn:
   ast ƒink:
     type T:
       ham: T
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Type ':',
         Patterns
@@ -96,7 +92,7 @@ type: function (a `fn A, ...: R` in type position)
 test 'function type', fn:
   ast ƒink:
     type: fn u8, u8: u8
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Type ':',
         Patterns
@@ -113,7 +109,7 @@ test 'function type', fn:
 test 'function type instance construction', fn:
   ast ƒink:
     add = Foo fn a, b: a
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'add'
@@ -135,7 +131,7 @@ test 'enum type', fn:
     enum T:
       Some T
       None
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Enum ':',
         Patterns
@@ -153,7 +149,7 @@ test 'enum type syntax options', fn:
       TplBare T
       Rec{foo: T}
       None
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Enum ':',
         Patterns
@@ -168,7 +164,7 @@ test 'enum type syntax options', fn:
         Apply
           Ident 'Rec'
           LitRec '{..}',
-            Arm ':',
+            NamedValue ':',
               Ident 'foo'
               Ident 'T'
         Ident 'None'
@@ -182,7 +178,7 @@ test 'record type extends', fn:
     Bar = type:
       ..Foo
       ni: u8
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'Bar'
@@ -199,7 +195,7 @@ test 'extends an applied generic', fn:
   ast ƒink:
     Bar = type:
       ..Foo u8
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'Bar'
@@ -216,7 +212,7 @@ test 'tuple type extends with prepend', fn:
     Nu = type:
       u8
       ..Ni
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'Nu'
@@ -236,7 +232,7 @@ test 'union block', fn:
     union:
       SignedInt
       UnsignedInt
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Union ':',
         Patterns
@@ -253,20 +249,21 @@ and the spread forms parse as `Apply`; guard-only `Foo ..` parses as a
 
 test 'typed destructure positionals', fn:
   ast ƒink:
-    Foo a, b = foo
-  | equals ƒink:
+    (Foo a, b) = foo
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
-        Apply
-          Ident 'Foo'
-          Ident 'a'
-          Ident 'b'
+        Group '(..)',
+          Apply
+            Ident 'Foo'
+            Ident 'a'
+            Ident 'b'
         Ident 'foo'
 
 test 'typed destructure head and rest', fn:
   ast ƒink:
     Foo a, ..rest = foo
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Apply
@@ -279,7 +276,7 @@ test 'typed destructure head and rest', fn:
 test 'typed whole-value bind', fn:
   ast ƒink:
     Foo ..whole = foo
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Apply
@@ -292,7 +289,7 @@ test 'typed whole-value bind', fn:
 test 'typed tuple - tag style', fn:
   ast ƒink:
     Foo[bar, ..] = Foo[1, 2, 3]
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Apply
@@ -310,7 +307,7 @@ test 'typed tuple - tag style', fn:
 test 'typed rec - tag style', fn:
   ast ƒink:
     Foo{bar, ..rest} = Foo{foo: 1, bar: 2}
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Apply
@@ -322,10 +319,10 @@ test 'typed rec - tag style', fn:
         Apply
           Ident 'Foo'
           LitRec '{..}',
-            Arm ':',
+            NamedValue ':',
               Ident 'foo'
               LitInt '1'
-            Arm ':',
+            NamedValue ':',
               Ident 'bar'
               LitInt '2'
 
@@ -333,16 +330,16 @@ test 'typed rec - tag style', fn:
 test 'typed - tag style multi ', fn:
   ast ƒink:
     [Foo{foo: 1, bar: 2}, Bar[spam], ni]
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       LitSeq '[..]',
         Apply
           Ident 'Foo'
           LitRec '{..}',
-            Arm ':',
+            NamedValue ':',
               Ident 'foo'
               LitInt '1'
-            Arm ':',
+            NamedValue ':',
               Ident 'bar'
               LitInt '2'
         Apply
@@ -356,7 +353,7 @@ test 'typed guard-only pattern in match', fn:
   ast ƒink:
     match foo:
       Foo ..: 1
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'foo'
@@ -371,7 +368,7 @@ test 'typed whole-value bind in match arm parses like binding', fn:
   ast ƒink:
     match foo:
       Foo ..w: w
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'foo'

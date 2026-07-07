@@ -41,6 +41,11 @@ pub struct Parser<'src> {
   /// End position of the last comment skipped by `skip_trivia`.
   /// Used to extend block/fn locs past trailing comments.
   trivia_end: Pos,
+  /// When true, a top-level application treats `;` as a strong separator that
+  /// terminates it (like a nested argument), rather than consuming the `;` and
+  /// grabbing one more grouped arg. Set while parsing a rec-literal field value
+  /// so `{a: Bar a; b: 2}` stops the `Bar a` value at the `;`.
+  nested_apply: bool,
 }
 
 impl<'src> Parser<'src> {
@@ -91,6 +96,7 @@ impl<'src> Parser<'src> {
       block_names,
       ast: AstBuilder::new(),
       trivia_end: Pos { idx: 0, line: 0, col: 0 },
+      nested_apply: false,
     };
     p.skip_trivia();
     p
@@ -442,7 +448,8 @@ impl<'src> Parser<'src> {
       }
 
       let func = self.node(NodeKind::Ident(name), loc);
-      let result = self.collect_apply_or_block(func, false)?;
+      let nested = self.nested_apply;
+      let result = self.collect_apply_or_block(func, nested)?;
       // If no args were collected (bare ident returned), allow infix operators to continue.
       if matches!(self.get(result).kind, NodeKind::Ident(_)) {
         let after_infix = self.parse_infix_from(result, 0)?;
@@ -452,7 +459,7 @@ impl<'src> Parser<'src> {
         if matches!(self.get(after_infix).kind, NodeKind::Member { .. })
           && self.is_arg_start()
         {
-          return self.collect_apply_or_block(after_infix, false);
+          return self.collect_apply_or_block(after_infix, nested);
         }
         return Ok(after_infix);
       }
@@ -546,6 +553,41 @@ impl<'src> Parser<'src> {
     Ok(head)
   }
 
+  // In argument position `=` is a field separator: a just-parsed arg `key`
+  // followed by `= value` becomes an `Arm '='` field argument (mirrors the
+  // `{key = value}` record-literal field). To LH-bind an application
+  // instead, the call site is parenthesized (`(Foo bar) = spam`), so a bare
+  // `=` here is unambiguously a field. Returns the arg unchanged when no `=`
+  // follows.
+  fn maybe_field_arg(&mut self, arg: AstId) -> ParseResult {
+    if self.at(TokenKind::Sep) && self.peek().src == "=" {
+      let sep = self.bump();
+      self.skip_block_tokens();
+      // The value stops at a strong `;` (terminating the field) but absorbs a
+      // weak `,` into its sub-application -- same as a rec-literal field value.
+      let saved = self.nested_apply;
+      self.nested_apply = true;
+      let val = self.parse_expr();
+      self.nested_apply = saved;
+      Ok(self.field_node(arg, sep, val?))
+    } else {
+      Ok(arg)
+    }
+  }
+
+  // Build a field node pairing `key` with `value` via `sep` (`:` or `=`). An
+  // ident key yields a NamedValue (record/type-body field, named arg/param,
+  // ident-key rename); a string-literal or computed `(expr)` key yields a
+  // KeyValue (dict entry). Distinct from an Arm, which is a match arm.
+  fn field_node(&mut self, key: AstId, sep: Token<'src>, value: AstId) -> AstId {
+    let loc = Loc { start: self.loc_of(key).start, end: self.loc_of(value).end };
+    if matches!(self.get(key).kind, NodeKind::Ident(_)) {
+      self.node(NodeKind::NamedValue { name: key, sep, value }, loc)
+    } else {
+      self.node(NodeKind::KeyValue { key, sep, value }, loc)
+    }
+  }
+
   // Collect args for a function application OR detect block syntax.
   // If after collecting args we see ":", treat as a block.
   // Only called for non-keyword idents (not fn/match/registered blocks).
@@ -586,6 +628,7 @@ impl<'src> Parser<'src> {
       // We use parse_apply_no_block for params; if the last param (an ident) is immediately
       // followed by ":", the block-detection check at the end handles it.
       let arg = if is_spread { self.parse_spread()? } else { self.parse_apply_no_block()? };
+      let arg = if is_spread { arg } else { self.maybe_field_arg(arg)? };
       last_end = self.loc_of(arg).end.idx;
       params.push(arg);
       if self.at(TokenKind::Comma) {
@@ -616,7 +659,10 @@ impl<'src> Parser<'src> {
           });
         }
         seps.push(semi);
-        if self.is_arg_start() { params.push(self.parse_apply_no_block()?); }
+        if self.is_arg_start() {
+          let grouped = self.parse_apply_no_block()?;
+          params.push(self.maybe_field_arg(grouped)?);
+        }
         break;
       }
       // No separator: continue if more args follow
@@ -752,6 +798,7 @@ impl<'src> Parser<'src> {
       } else {
         self.parse_single_arg()?
       };
+      let arg = if is_spread { arg } else { self.maybe_field_arg(arg)? };
       last_end = self.loc_of(arg).end.idx;
       args.push(arg);
 
@@ -793,6 +840,7 @@ impl<'src> Parser<'src> {
         seps.push(semi);
         if self.is_arg_start() {
           let grouped = if no_block { self.parse_single_arg_no_block()? } else { self.parse_single_arg()? };
+          let grouped = self.maybe_field_arg(grouped)?;
           args.push(grouped);
         }
         break;
@@ -1489,15 +1537,20 @@ impl<'src> Parser<'src> {
           self.parse_infix(0)?
         };
         self.skip_block_tokens();
+        // `:` is the field separator (`{a: 1}`). `=` is reserved for binding /
+        // a future named-argument syntax, so it is NOT a field separator here.
         if self.at(TokenKind::Colon) {
           let sep = self.bump();
           self.skip_block_tokens();
-          let val = self.parse_expr()?;
-          let loc = Loc { start: self.loc_of(first).start, end: self.loc_of(val).end };
-          // TODO: record fields reuse Arm nodes, but they're semantically different
-          // from match arms (no scope introduction, key is a literal not a pattern).
-          // Consider a dedicated RecField variant to avoid downstream confusion.
-          items.push(self.node(NodeKind::Arm { lhs: first, sep, body: Exprs { items: Box::new([val]), seps: vec![] } }, loc));
+          // A field value is parsed like an argument: `,` is absorbed weakly
+          // into the value's sub-application, `;` (strong) terminates it so the
+          // rec-item loop below splits the next field. Mirrors argument
+          // separation outside `{}`.
+          let saved = self.nested_apply;
+          self.nested_apply = true;
+          let val = self.parse_expr();
+          self.nested_apply = saved;
+          items.push(self.field_node(first, sep, val?));
         } else {
           items.push(first);
         }
@@ -1551,6 +1604,17 @@ impl<'src> Parser<'src> {
 
   fn parse_group(&mut self) -> ParseResult {
     let open = self.bump(); // consume "("
+    // Parens open a fresh expression context: a `;` inside is a group
+    // statement separator, not a field-value terminator. Clear the flag set by
+    // an enclosing rec-field value.
+    let saved = self.nested_apply;
+    self.nested_apply = false;
+    let result = self.parse_group_inner(open);
+    self.nested_apply = saved;
+    result
+  }
+
+  fn parse_group_inner(&mut self, open: Token<'src>) -> ParseResult {
     let inner = if self.at(TokenKind::BlockStart) {
       // Multi-expr block group: wrap in a zero-param Fn so the CPS pass
       // can detect "group with bindings" and emit a scope.

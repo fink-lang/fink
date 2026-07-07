@@ -1481,7 +1481,7 @@ mod tests {
   #[test]
   fn error_rec_type_destructured_positionally() {
     assert_error(
-      "Foo = type:\n  bar: _\nFoo x = Foo{bar: 1}",
+      "Foo = type:\n  bar: _\n(Foo x) = Foo{bar: 1}",
       "Foo = type:\n^\nrecord type cannot be constructed positionally\n./test.fnk:1:1",
     );
   }

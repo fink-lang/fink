@@ -1,10 +1,6 @@
-{test, equals: eq} = import 'std/testing.fnk'
+{test, equals, snapshot} = import 'std/testing.fnk'
 {ƒink} = import 'fink/blocks.fnk'
 {ast} = import 'fink/compile.fnk'
-
-
-equals = fn expected: fn actual:
-  eq actual, expected
 
 
 test 'match on literal values', fn:
@@ -13,7 +9,7 @@ test 'match on literal values', fn:
       1: 'one'
       2: 'two'
       _: 'other'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'foo'
@@ -35,7 +31,7 @@ test 'match with binding', fn:
     match foo:
       [head, ..tail]: head
       []: 'empty'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'foo'
@@ -57,7 +53,7 @@ test 'match with inline guard', fn:
       n > 0 and n < 10: 'small positive'
       n > 0: 'large positive'
       _: 'other'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'foo'
@@ -87,7 +83,7 @@ test 'match on type', fn:
     match foo:
       str s: 'its a string'
       u8 n: 'its a u8'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'foo'
@@ -110,7 +106,7 @@ test 'match string pattern', fn:
     match s:
       'hello ${rest}': rest
       'a'...'z': 'lowercase letter'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 's'
@@ -135,7 +131,7 @@ test 'match sequence patterns', fn:
       [x]: 'one element'
       [x, y]: 'two elements'
       [x, ..]: 'one or more'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'items'
@@ -166,7 +162,7 @@ test 'match sequence bare spread pattern', fn:
     match items:
       [..]: 'non-empty'
       []: 'empty'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'items'
@@ -185,7 +181,7 @@ test 'match record bare spread pattern', fn:
     match foobar:
       {..}: 'non-empty'
       {}: 'empty'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'foobar'
@@ -205,7 +201,7 @@ test 'match record patterns', fn:
       {}: 'empty'
       {foo: 1}: 'foo is 1'
       {foo: 1, ..}: 'foo is 1 and more'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'foobar'
@@ -216,14 +212,14 @@ test 'match record patterns', fn:
         Arm ':',
           Patterns
             LitRec '{..}',
-              Arm ':',
+              NamedValue ':',
                 Ident 'foo'
                 LitInt '1'
           LitStr 'foo is 1'
         Arm ':',
           Patterns
             LitRec '{..}',
-              Arm ':',
+              NamedValue ':',
                 Ident 'foo'
                 LitInt '1'
               Spread '..'
@@ -233,14 +229,14 @@ test 'match record exact - empty rest', fn:
   ast ƒink:
     match foobar:
       {foo: 1, ..{}}: 'foo is 1 and nothing else'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'foobar'
         Arm ':',
           Patterns
             LitRec '{..}',
-              Arm ':',
+              NamedValue ':',
                 Ident 'foo'
                 LitInt '1'
               Spread '..',
@@ -251,14 +247,14 @@ test 'match record with bound rest', fn:
   ast ƒink:
     match foobar:
       {foo: 1, ..rest}: rest
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'foobar'
         Arm ':',
           Patterns
             LitRec '{..}',
-              Arm ':',
+              NamedValue ':',
                 Ident 'foo'
                 LitInt '1'
               Spread '..',
@@ -269,7 +265,7 @@ test 'match seq exact - empty rest', fn:
   ast ƒink:
     match items:
       [a, ..[]]:'only a'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'items'
@@ -285,17 +281,17 @@ test 'match nested record pattern', fn:
   ast ƒink:
     match foo:
       {x: 1, y: {z}}: z
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'foo'
         Arm ':',
           Patterns
             LitRec '{..}',
-              Arm ':',
+              NamedValue ':',
                 Ident 'x'
                 LitInt '1'
-              Arm ':',
+              NamedValue ':',
                 Ident 'y'
                 LitRec '{..}',
                   Ident 'z'
@@ -304,7 +300,7 @@ test 'match nested record pattern', fn:
 test 'inline match in application', fn:
   ast ƒink:
     log match a: x > 0: x
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Apply
         Ident 'log'
@@ -323,7 +319,7 @@ test 'multi-subject match', fn:
       1, 2: 'one two'
       1, x: 'one other'
       _, _: 'other'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'a'
@@ -349,7 +345,7 @@ test 'guard combined with spread in match arm', fn:
     match items:
       [x > 0, ..rest]: rest
       _: []
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'items'
@@ -371,14 +367,14 @@ test 'rec value with infix comparison guard', fn:
   ast ƒink:
     match r:
       {foo: bar == 4}: bar
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'r'
         Arm ':',
           Patterns
             LitRec '{..}',
-              Arm ':',
+              NamedValue ':',
                 Ident 'foo'
                 InfixOp '==',
                   Ident 'bar'
@@ -389,14 +385,14 @@ test 'rec value with predicate guard', fn:
   ast ƒink:
     match r:
       {foo: is_even bar}: bar
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'r'
         Arm ':',
           Patterns
             LitRec '{..}',
-              Arm ':',
+              NamedValue ':',
                 Ident 'foo'
                 Apply
                   Ident 'is_even'
@@ -407,7 +403,7 @@ test 'list of rec with predicate guard and spread', fn:
   ast ƒink:
     match items:
       [{k: is_even v}, ..]: v
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'items'
@@ -415,7 +411,7 @@ test 'list of rec with predicate guard and spread', fn:
           Patterns
             LitSeq '[..]',
               LitRec '{..}',
-                Arm ':',
+                NamedValue ':',
                   Ident 'k'
                   Apply
                     Ident 'is_even'
@@ -427,7 +423,7 @@ test 'list of rec with predicate guard and spread', fn:
 test 'nested pattern with guard in binding', fn:
   ast ƒink:
     [[x, y], z > 0] = foo
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         LitSeq '[..]',
@@ -446,7 +442,7 @@ test 'multiline arm body', fn:
         x = n * 2
         x + 1
       _: 0
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'n'
@@ -473,7 +469,7 @@ test 'wildcard arm body as application', fn:
     match n:
       0: true
       _: is_odd n - 1
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'n'
@@ -495,7 +491,7 @@ test 'Ok and Err patterns in match', fn:
     match bar result:
       Ok x: x + 1
       Err err: log err
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Apply
@@ -521,7 +517,7 @@ test 'Ok and Err patterns in match', fn:
 test 'error chaining', fn:
   ast ƒink:
     Err e, 'foo failed'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Apply
         Ident 'Err'
@@ -532,14 +528,14 @@ test 'match arm with nested right-hand binding', fn:
   ast ƒink:
     match foobar:
       {foo: f |= {bar}}: bar
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Match ':',
         Ident 'foobar'
         Arm ':',
           Patterns
             LitRec '{..}',
-              Arm ':',
+              NamedValue ':',
                 Ident 'foo'
                 BindRight '|=',
                   Ident 'f'

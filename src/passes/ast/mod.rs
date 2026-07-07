@@ -380,8 +380,18 @@ pub enum NodeKind<'src> {
   // Match — subject expressions + sep (:) + arms
   Match { subjects: Exprs<'src>, sep: Token<'src>, arms: Exprs<'src> },
 
-  // Arm — lhs (Patterns node) + sep (:) + body
+  // Arm — lhs (Patterns node) + sep (:) + body. Match arms only.
   Arm { lhs: AstId, sep: Token<'src>, body: Exprs<'src> },
+
+  // NamedValue — an ident key paired with a value via `:` or `=`. Covers
+  // record/type-body fields (`bar: v` / `bar = v`), named call arguments and
+  // parameters (`foo bar=1`), and ident-key destructure renames. `name` is an
+  // Ident; `sep` records which glyph was written.
+  NamedValue { name: AstId, sep: Token<'src>, value: AstId },
+
+  // KeyValue — a non-ident key (string literal or computed `(expr)`) paired
+  // with a value via `:` or `=`. Covers dict entries (`{'s': v}`, `{(k): v}`).
+  KeyValue { key: AstId, sep: Token<'src>, value: AstId },
 
   // --- error handling ---
 
@@ -495,6 +505,14 @@ pub fn walk<'src, 'a>(
     NodeKind::Arm { lhs, body, .. } => {
       walk(ast, *lhs, f);
       for &stmt_id in body.items.iter() { walk(ast, stmt_id, f); }
+    }
+    NodeKind::NamedValue { name, value, .. } => {
+      walk(ast, *name, f);
+      walk(ast, *value, f);
+    }
+    NodeKind::KeyValue { key, value, .. } => {
+      walk(ast, *key, f);
+      walk(ast, *value, f);
     }
     NodeKind::Type { params, body, .. }
     | NodeKind::Enum { params, body, .. }
@@ -709,6 +727,20 @@ fn print_node(ast: &Ast, id: AstId, out: &mut crate::sourcemap::MappedWriter, de
         out.push('\n');
         print_node(ast, stmt_id, out, depth + 1);
       }
+    }
+    NodeKind::NamedValue { name, sep, value } => {
+      out.push_str("NamedValue '"); out.push_str(sep.src); out.push_str("',");
+      out.push('\n');
+      print_node(ast, *name, out, depth + 1);
+      out.push('\n');
+      print_node(ast, *value, out, depth + 1);
+    }
+    NodeKind::KeyValue { key, sep, value } => {
+      out.push_str("KeyValue '"); out.push_str(sep.src); out.push_str("',");
+      out.push('\n');
+      print_node(ast, *key, out, depth + 1);
+      out.push('\n');
+      print_node(ast, *value, out, depth + 1);
     }
     NodeKind::Type { params, sep, body }
     | NodeKind::Enum { params, sep, body }

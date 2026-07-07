@@ -488,6 +488,40 @@ test 'record destructure with field rename', fn:
       unresolved 'point'
 
 
+--- A field VALUE resolves as a reference (the field NAME is a literal key,
+    not a ref). ---
+
+test 'rec literal field value resolves ref', fn:
+  scope ƒink:
+    v = 1
+    r = {foo: v}
+    r
+  | equals ƒink:
+    scope 17, 'module',
+      bind 0, 'v'
+      ref 'v', 0
+      bind 3, 'r'
+      ref 'r', 3
+
+
+--- A computed key resolves its inner references; the value too. ---
+
+test 'rec literal computed key resolves refs', fn:
+  scope ƒink:
+    k = 'a'
+    v = 1
+    r = {(k): v}
+    r
+  | equals ƒink:
+    scope 26, 'module',
+      bind 0, 'k'
+      bind 5, 'v'
+      ref 'k', 0
+      ref 'v', 5
+      bind 8, 'r'
+      ref 'r', 8
+
+
 test 'predicate guard in seq pattern', fn:
   scope ƒink:
     [a, is_even b] = foo

@@ -1,17 +1,13 @@
-{test, skip, equals: eq} = import 'std/testing.fnk'
+{test, skip, equals, snapshot} = import 'std/testing.fnk'
 {ƒink} = import 'fink/blocks.fnk'
 {ast} = import 'fink/compile.fnk'
-
-
-equals = fn expected: fn actual:
-  eq actual, expected
 
 
 test 'multiline function', fn:
   ast ƒink:
     fn a, b:
       a + b
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Fn ':',
         Patterns
@@ -28,7 +24,7 @@ test 'fn with params and colon on separate lines', fn:
       spam
     :
       spam
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Fn ':',
         Patterns
@@ -40,7 +36,7 @@ test 'fn with params and colon on separate lines', fn:
 test 'single line function', fn:
   ast ƒink:
     fn a, b: a + b
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Fn ':',
         Patterns
@@ -55,7 +51,7 @@ test 'named function binding', fn:
     add = fn a, b:
       result = a + b
       result
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'add'
@@ -73,7 +69,7 @@ test 'named function binding', fn:
 test 'no-arg function', fn:
   ast ƒink:
     greet = fn: 'hello'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'greet'
@@ -84,7 +80,7 @@ test 'no-arg function', fn:
 test 'inline body comma separates expressions', fn:
   ast ƒink:
     fn: 1, 2
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Fn ':',
         Patterns
@@ -94,7 +90,7 @@ test 'inline body comma separates expressions', fn:
 test 'inline body comma equivalent to multiline block', fn:
   ast ƒink:
     fn a, b: a, b
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Fn ':',
         Patterns
@@ -107,7 +103,7 @@ test 'block body comma separated expressions', fn:
   ast ƒink:
     fn:
       1, foo, ni
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Fn ':',
         Patterns
@@ -121,7 +117,7 @@ test 'block body comma separated expressions', fn:
 # test 'semicolon in application with fn arg returns to outer', fn:
 #   ast ƒink:
 #     foo a, fn a: bar; spam
-#   | equals ƒink:
+#   | equals ?, snapshot ƒink:
 #     Apply
 #       Ident 'foo'
 #       Ident 'a'
@@ -135,7 +131,7 @@ test 'block body semicolon separated expressions', fn:
   ast ƒink:
     fn:
       1; foo; ni
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Fn ':',
         Patterns
@@ -147,7 +143,7 @@ test 'block body semicolon after non-application', fn:
   ast ƒink:
     fn:
       1; 2; 3
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Fn ':',
         Patterns
@@ -160,7 +156,7 @@ test 'function with default arg', fn:
   ast ƒink:
     greet = fn name='world':
       'hello ${name}'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'greet'
@@ -176,7 +172,7 @@ test 'function with default arg', fn:
 test 'function with record pattern arg', fn:
   ast ƒink:
     foo = fn {x, y}: x + y
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'foo'
@@ -192,7 +188,7 @@ test 'function with record pattern arg', fn:
 test 'function with sequence pattern arg', fn:
   ast ƒink:
     bar = fn [head, ..tail]: head
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'bar'
@@ -207,7 +203,7 @@ test 'function with sequence pattern arg', fn:
 test 'function with rest args', fn:
   ast ƒink:
     baz = fn arg, ..rest: arg
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'baz'
@@ -221,7 +217,7 @@ test 'function with rest args', fn:
 test 'spread in middle of params', fn:
   ast ƒink:
     baz = fn x, ..ys, z: x
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'baz'
@@ -244,7 +240,7 @@ test 'fn match single arg', fn:
       n > 0: 'positive'
       n < 0: 'negative'
       _: 'zero'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'classify'
@@ -275,7 +271,7 @@ test 'fn match multi arg', fn:
     foo = fn match a, ..b:
       1, ..: 1
       2, x, ..y: 2
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'foo'
@@ -312,7 +308,7 @@ test 'returning a function', fn:
       []: []
       [item, ..rest]:
         [(map_fn item), ..(map map_fn rest)]
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'map'
@@ -355,7 +351,7 @@ application
 test 'simple application', fn:
   ast ƒink:
     log 'hello'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Apply
         Ident 'log'
@@ -364,7 +360,7 @@ test 'simple application', fn:
 test 'multi-arg application', fn:
   ast ƒink:
     add 1, 2
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Apply
         Ident 'add'
@@ -376,7 +372,7 @@ test 'multiline args', fn:
     add
       mul 2, 3
       mul 3, 4
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Apply
         Ident 'add'
@@ -392,7 +388,7 @@ test 'multiline args', fn:
 test 'semicolon grouped args', fn:
   ast ƒink:
     add mul 2, 3; mul 3, 4
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Apply
         Ident 'add'
@@ -411,7 +407,7 @@ test 'trailing comma dedent error', fn:
     foo
       bar,
     spam
-  | equals ":
+  | equals ?, snapshot ":
     foo
       bar,
          ^
@@ -424,7 +420,7 @@ test 'trailing semicolon dedent error', fn:
     foo
       bar;
     spam
-  | equals ":
+  | equals ?, snapshot ":
     foo
       bar;
          ^
@@ -435,7 +431,7 @@ test 'trailing semicolon dedent error', fn:
 test 'nested right-to-left application', fn:
   ast ƒink:
     foo bar spam ham
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Apply
         Ident 'foo'
@@ -448,7 +444,7 @@ test 'nested right-to-left application', fn:
 test 'postfix tagged application', fn:
   ast ƒink:
     [1, 2, 3]foo
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Apply
         Ident 'foo'
@@ -460,7 +456,7 @@ test 'postfix tagged application', fn:
 test 'partial application placeholder', fn:
   ast ƒink:
     add5 = add 5, ?
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'add5'
@@ -472,7 +468,7 @@ test 'partial application placeholder', fn:
 test 'partial operator', fn:
   ast ƒink:
     add5 = ? + 5
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'add5'
@@ -488,7 +484,7 @@ test 'partial operator', fn:
 test 'simple pipe', fn:
   ast ƒink:
     foo | bar | spam
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Pipe
         Ident 'foo'
@@ -500,7 +496,7 @@ test 'multiline pipe', fn:
     'hello'
     | capitalize
     | log
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Pipe
         LitStr 'hello'
@@ -510,7 +506,7 @@ test 'multiline pipe', fn:
 test 'pipe with spread partial', fn:
   ast ƒink:
     [1, 2] | add ..?
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Pipe
         LitSeq '[..]',
@@ -525,7 +521,7 @@ test 'pipe with spread partial', fn:
 test 'pipe with apply in each stage', fn:
   ast ƒink:
     foo bar | spam ham
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Pipe
         Apply
@@ -538,7 +534,7 @@ test 'pipe with apply in each stage', fn:
 test 'fn literal as grouped arg', fn:
   ast ƒink:
     map (fn x: x + 1), items
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Apply
         Ident 'map'
@@ -555,7 +551,7 @@ test 'fn literal as grouped arg', fn:
 test 'inline body comma is arg separator inside application', fn:
   ast ƒink:
     fn: foo a, b
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Fn ':',
         Patterns
@@ -567,7 +563,7 @@ test 'inline body comma is arg separator inside application', fn:
 test 'inline body comma after binding starts new expression', fn:
   ast ƒink:
     fn: a = 1, b
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Fn ':',
         Patterns
@@ -581,7 +577,7 @@ test 'fn params multiline continuation', fn:
   ast ":
     fn a,
       b: a + b
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Fn ':',
         Patterns
@@ -596,7 +592,7 @@ test 'multiline application', fn:
   ast ƒink:
     ni = foo
       bar
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       Bind '=',
         Ident 'ni'
@@ -612,7 +608,7 @@ test 'multiline application', fn:
 test 'fn as rhs of ==', fn:
   ast ƒink:
     [1, ?] == fn $: [1, $]
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Module
       InfixOp '==',
         LitSeq '[..]',
@@ -624,6 +620,79 @@ test 'fn as rhs of ==', fn:
           LitSeq '[..]',
             LitInt '1'
             Ident '$'
+
+
+
+---
+= named arguments (function calls)
+---
+
+--- In argument position, `name = value` parses as a NamedValue argument of the
+    Apply -- the substrate for a future named-argument (kwarg) syntax on
+    FUNCTION calls. It is NOT record construction (records use `{...}` with `:`
+    fields) and NOT type construction. The parse is retained; there is no
+    lowering yet. Heads are lowercase (functions), not types. ---
+
+test 'single-line named args', fn:
+  ast ƒink:
+    foo bar=spam, ni
+  | equals ?, snapshot ƒink:
+    Module
+      Apply
+        Ident 'foo'
+        NamedValue '=',
+          Ident 'bar'
+          Ident 'spam'
+        Ident 'ni'
+
+test 'multi-line named args', fn:
+  ast ƒink:
+    foo
+      bar = spam
+      ni = baz
+  | equals ?, snapshot ƒink:
+    Module
+      Apply
+        Ident 'foo'
+        NamedValue '=',
+          Ident 'bar'
+          Ident 'spam'
+        NamedValue '=',
+          Ident 'ni'
+          Ident 'baz'
+
+test 'mixed named and bare args', fn:
+  ast ƒink:
+    foo
+      bar = spam
+      baz
+  | equals ?, snapshot ƒink:
+    Module
+      Apply
+        Ident 'foo'
+        NamedValue '=',
+          Ident 'bar'
+          Ident 'spam'
+        Ident 'baz'
+
+--- A named-arg value that is an application terminates at a strong `;` (weak
+    `,` is absorbed) -- same separator rules as any argument list. ---
+test 'named arg value stops at semicolon', fn:
+  ast ƒink:
+    foo a=bar a; b=42
+  | equals ?, snapshot ƒink:
+    Module
+      Apply
+        Ident 'foo'
+        NamedValue '=',
+          Ident 'a'
+          Apply
+            Ident 'bar'
+            Ident 'a'
+        NamedValue '=',
+          Ident 'b'
+          LitInt '42'
+
 
 
 ---
