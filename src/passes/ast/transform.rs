@@ -76,6 +76,16 @@ pub trait Transform<'src> {
       NodeKind::Patterns(exprs) => self.transform_patterns(builder, src, exprs, loc),
       NodeKind::Match { subjects, sep, arms } => self.transform_match(builder, src, subjects, sep, arms, loc),
       NodeKind::Arm { lhs, sep, body } => self.transform_arm(builder, src, lhs, sep, body, loc),
+      NodeKind::NamedValue { name, sep, value } => {
+        let name = self.transform(builder, src, name)?;
+        let value = self.transform(builder, src, value)?;
+        Ok(builder.append(NodeKind::NamedValue { name, sep, value }, loc))
+      }
+      NodeKind::KeyValue { key, sep, value } => {
+        let key = self.transform(builder, src, key)?;
+        let value = self.transform(builder, src, value)?;
+        Ok(builder.append(NodeKind::KeyValue { key, sep, value }, loc))
+      }
       NodeKind::Block { name, params, sep, body } => self.transform_block(builder, src, name, params, sep, body, loc),
       NodeKind::Type { params, sep, body } => {
         let params = self.transform(builder, src, params)?;

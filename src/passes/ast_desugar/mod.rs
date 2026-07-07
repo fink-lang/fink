@@ -271,6 +271,17 @@ fn rewrite_wildcard_call<'src>(
         loc,
       )
     }
+    NodeKind::NamedValue { name, sep, value } => {
+      let new_value = rewrite_wildcard_call(builder, src, value);
+      if new_value == value { return id; }
+      builder.append(NodeKind::NamedValue { name, sep, value: new_value }, loc)
+    }
+    NodeKind::KeyValue { key, sep, value } => {
+      let new_key = rewrite_wildcard_call(builder, src, key);
+      let new_value = rewrite_wildcard_call(builder, src, value);
+      if new_key == key && new_value == value { return id; }
+      builder.append(NodeKind::KeyValue { key: new_key, sep, value: new_value }, loc)
+    }
     NodeKind::InfixOp { op, lhs, rhs } => {
       let new_lhs = rewrite_wildcard_call(builder, src, lhs);
       let new_rhs = rewrite_wildcard_call(builder, src, rhs);
@@ -483,6 +494,8 @@ fn has_partial(ast: &Ast<'_>, id: AstId) -> bool {
       subjects.items.iter().any(|&id| has_partial(ast, id))
         || arms.items.iter().any(|&id| has_partial(ast, id))
     }
+    NodeKind::NamedValue { value, .. } => has_partial(ast, *value),
+    NodeKind::KeyValue { key, value, .. } => has_partial(ast, *key) || has_partial(ast, *value),
     NodeKind::Arm { lhs, body, .. } => {
       has_partial(ast, *lhs) || body.items.iter().any(|&id| has_partial(ast, id))
     }
@@ -541,6 +554,8 @@ fn needs_descent(ast: &Ast<'_>, id: AstId) -> bool {
         || arms.items.iter().any(|&i| needs_descent(ast, i))
     }
     NodeKind::Arm { body, .. } => body.items.iter().any(|&i| needs_descent(ast, i)),
+    NodeKind::NamedValue { value, .. } => needs_descent(ast, *value),
+    NodeKind::KeyValue { key, value, .. } => needs_descent(ast, *key) || needs_descent(ast, *value),
     NodeKind::Try(inner) => needs_descent(ast, *inner),
     // A Pipe segment binds its own `?` (independent scope), but the segment still
     // has to be VISITED to wrap that `?`. So descent must reach it -- unlike
@@ -656,6 +671,16 @@ fn replace_partial<'src>(
     }
     NodeKind::Arm { lhs, sep, body } => {
       NodeKind::Arm { lhs, sep, body: replace_exprs(builder, src, &body, synth_id) }
+    }
+    NodeKind::NamedValue { name, sep, value } => {
+      NodeKind::NamedValue { name, sep, value: replace_partial(builder, src, value, synth_id) }
+    }
+    NodeKind::KeyValue { key, sep, value } => {
+      NodeKind::KeyValue {
+        key: replace_partial(builder, src, key, synth_id),
+        sep,
+        value: replace_partial(builder, src, value, synth_id),
+      }
     }
 
     // Anything else: original kind, original id (shouldn't reach here
@@ -792,6 +817,26 @@ impl PartialPass {
           Ok(id)
         } else {
           Ok(builder.append(NodeKind::Arm { lhs, sep, body: new_body }, loc))
+        }
+      }
+
+      // Field nodes: the value is an independent expression; the ident name is
+      // a literal key (skip), a computed key is transformed like the value.
+      NodeKind::NamedValue { name, sep, value } => {
+        let new_value = self.transform_stmt(builder, src, value)?;
+        if new_value == value {
+          Ok(id)
+        } else {
+          Ok(builder.append(NodeKind::NamedValue { name, sep, value: new_value }, loc))
+        }
+      }
+      NodeKind::KeyValue { key, sep, value } => {
+        let new_key = self.transform_stmt(builder, src, key)?;
+        let new_value = self.transform_stmt(builder, src, value)?;
+        if new_key == key && new_value == value {
+          Ok(id)
+        } else {
+          Ok(builder.append(NodeKind::KeyValue { key: new_key, sep, value: new_value }, loc))
         }
       }
 
@@ -987,6 +1032,10 @@ fn has_partial_builder(builder: &AstBuilder<'_>, id: AstId) -> bool {
       subjects.items.iter().any(|&id| has_partial_builder(builder, id))
         || arms.items.iter().any(|&id| has_partial_builder(builder, id))
     }
+    NodeKind::NamedValue { value, .. } => has_partial_builder(builder, *value),
+    NodeKind::KeyValue { key, value, .. } => {
+      has_partial_builder(builder, *key) || has_partial_builder(builder, *value)
+    }
     NodeKind::Arm { lhs, body, .. } => {
       has_partial_builder(builder, *lhs) || body.items.iter().any(|&id| has_partial_builder(builder, id))
     }
@@ -1097,6 +1146,16 @@ fn replace_partial_builder<'src>(
     }
     NodeKind::Arm { lhs, sep, body } => {
       NodeKind::Arm { lhs, sep, body: replace_exprs_builder(builder, &body, synth_id) }
+    }
+    NodeKind::NamedValue { name, sep, value } => {
+      NodeKind::NamedValue { name, sep, value: replace_partial_builder(builder, value, synth_id) }
+    }
+    NodeKind::KeyValue { key, sep, value } => {
+      NodeKind::KeyValue {
+        key: replace_partial_builder(builder, key, synth_id),
+        sep,
+        value: replace_partial_builder(builder, value, synth_id),
+      }
     }
     other => other,
   };

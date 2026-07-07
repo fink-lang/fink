@@ -1,10 +1,6 @@
-{test, equals: eq} = import 'std/testing.fnk'
+{test, equals, snapshot} = import 'std/testing.fnk'
 {desugar} = import 'fink/compile.fnk'
 {ƒink} = import 'fink/blocks.fnk'
-
-
-equals = fn expected: fn actual:
-  eq actual, expected
 
 
 ---
@@ -13,7 +9,7 @@ no change in AST
 test 'AST remains the same', fn:
   desugar ƒink:
     5 + 5
-  | equals ":
+  | equals ?, snapshot ":
     No Change
 
 
@@ -25,7 +21,7 @@ statement-level partial
 test 'partial in infix rhs', fn:
   desugar ƒink:
     ? + 5
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -37,7 +33,7 @@ test 'partial in infix rhs', fn:
 test 'partial in infix lhs', fn:
   desugar ƒink:
     1 + ?
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -49,7 +45,7 @@ test 'partial in infix lhs', fn:
 test 'partial used twice - single param', fn:
   desugar ƒink:
     ? + ?
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -61,7 +57,7 @@ test 'partial used twice - single param', fn:
 test 'partial in apply arg', fn:
   desugar ƒink:
     add 5, ?
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -74,7 +70,7 @@ test 'partial in apply arg', fn:
 test 'partial in unary', fn:
   desugar ƒink:
     -?
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -85,7 +81,7 @@ test 'partial in unary', fn:
 test 'partial in member access', fn:
   desugar ƒink:
     ?.foo
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -97,7 +93,7 @@ test 'partial in member access', fn:
 test 'partial in computed member access', fn:
   desugar ƒink:
     ?.(0)
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -110,7 +106,7 @@ test 'partial in computed member access', fn:
 test 'partial in range', fn:
   desugar ƒink:
     (1..?)
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -122,7 +118,7 @@ test 'partial in range', fn:
 test 'partial in open range', fn:
   desugar ƒink:
     (?..)
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -133,7 +129,7 @@ test 'partial in open range', fn:
 test 'partial in spread', fn:
   desugar ƒink:
     [..?]
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -145,7 +141,7 @@ test 'partial in spread', fn:
 test 'bare partial - identity function', fn:
   desugar ƒink:
     (?)
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -155,7 +151,7 @@ test 'bare partial - identity function', fn:
 test 'partial in binding rhs', fn:
   desugar ƒink:
     add5 = add 5, ?
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Bind '=',
       Apply
         Ident 'pub'
@@ -176,7 +172,7 @@ group as explicit scope boundary
 test 'group narrows scope - member expr key preserves group', fn:
   desugar ƒink:
     foo.(?)
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -189,7 +185,7 @@ test 'group narrows scope - member expr key preserves group', fn:
 test 'group with multiple partial refs - same param', fn:
   desugar ƒink:
     (foo ?.(1), ?.(2))
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -208,7 +204,7 @@ test 'group with multiple partial refs - same param', fn:
 test 'nested groups - each is its own scope', fn:
   desugar ƒink:
     (foo (bar ?) ?)
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_1'
@@ -230,7 +226,7 @@ transparent containers - partial bubbles through
 test 'partial in seq literal - seq is transparent', fn:
   desugar ƒink:
     [?, ?]
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -242,7 +238,7 @@ test 'partial in seq literal - seq is transparent', fn:
 test 'partial with member projection in seq', fn:
   desugar ƒink:
     [?.(0), ?.(1)]
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -260,15 +256,15 @@ test 'partial with member projection in seq', fn:
 test 'partial in rec literal - rec is transparent', fn:
   desugar ƒink:
     {foo: ?, bar: ?}
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
       LitRec '{..}',
-        Arm ':',
+        NamedValue ':',
           Ident 'foo'
           SynthIdent '·$_0'
-        Arm ':',
+        NamedValue ':',
           Ident 'bar'
           SynthIdent '·$_0'
 
@@ -276,7 +272,7 @@ test 'partial in rec literal - rec is transparent', fn:
 test 'partial in nested seq - all same param', fn:
   desugar ƒink:
     [?, [?, ?]]
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -290,7 +286,7 @@ test 'partial in nested seq - all same param', fn:
 test 'partial in spread apply', fn:
   desugar ƒink:
     foo ..?
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Fn ':',
       Patterns
         SynthIdent '·$_0'
@@ -308,7 +304,7 @@ test 'partial in pipe segment', fn:
   desugar ƒink:
     items
     | filter ? % 2 == 0
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Pipe
       Ident 'items'
       Fn ':',
@@ -328,7 +324,7 @@ test 'partial in multiple pipe segments', fn:
     items
     | filter is_even ?
     | map ? * 2
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Pipe
       Ident 'items'
       Fn ':',
@@ -354,7 +350,7 @@ test 'partial in pipe inside fn body', fn:
     main = fn:
       2
       | add 3, ?
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Bind '=',
       Apply
         Ident 'pub'
@@ -378,7 +374,7 @@ test 'partial in pipe with ident', fn:
     main = fn:
       x
       | add 3, ?
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Bind '=',
       Apply
         Ident 'pub'
@@ -400,7 +396,7 @@ test 'partial inside a fn-block argument', fn:
   desugar ƒink:
     foo fn:
       bar ?, 5
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     Apply
       Ident 'foo'
       Fn ':',

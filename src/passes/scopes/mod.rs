@@ -508,6 +508,11 @@ fn register_pattern_binds_inner<'src>(ast: &Ast<'src>, id: AstId, scope: ScopeId
         register_pattern_binds_inner(ast, item_id, scope, ctx, pre_register);
       }
     }
+    NodeKind::NamedValue { value, .. } | NodeKind::KeyValue { value, .. } => {
+      // Field rename pattern `{key: target}` / `{key = target}` — the key names
+      // a field (not a bind); the value is the binding target.
+      register_pattern_binds_inner(ast, value, scope, ctx, pre_register);
+    }
     NodeKind::StrTempl { children, .. } => {
       // String template pattern: `'prefix${capture}suffix'` — register binds from
       // non-LitStr children (the interpolation expressions).
@@ -577,6 +582,17 @@ fn walk_pattern_refs<'src>(ast: &Ast<'src>, id: AstId, scope: ScopeId, ctx: &mut
       for &item_id in body.items.iter() {
         walk_pattern_refs(ast, item_id, scope, ctx);
       }
+    }
+    NodeKind::NamedValue { value, .. } => {
+      // `{key: pat}` / `{key = pat}` rename — the ident key is a field name
+      // (not a ref); the value is a pattern.
+      walk_pattern_refs(ast, value, scope, ctx);
+    }
+    NodeKind::KeyValue { key, value, .. } => {
+      // `{'s': pat}` / `{(expr): pat}` — the string/computed key needs ref
+      // resolution; the value is a pattern.
+      walk_node(ast, key, scope, ctx);
+      walk_pattern_refs(ast, value, scope, ctx);
     }
     NodeKind::Spread { inner: Some(inner_id), .. } => {
       walk_pattern_refs(ast, inner_id, scope, ctx);
@@ -652,6 +668,13 @@ fn walk_type_member<'src>(ast: &Ast<'src>, id: AstId, scope: ScopeId, ctx: &mut 
       for &stmt_id in body.items.iter() {
         walk_node(ast, stmt_id, scope, ctx);
       }
+    }
+    // Rec-payload field `Bar {a: T}` — the ident name is a field label (a
+    // declaration, not resolved); resolve the type expression value.
+    NodeKind::NamedValue { value, .. } => walk_node(ast, value, scope, ctx),
+    NodeKind::KeyValue { key, value, .. } => {
+      walk_node(ast, key, scope, ctx);
+      walk_node(ast, value, scope, ctx);
     }
 
     // Enum constructor with a payload: `Some T`. The constructor name (func) is
@@ -860,27 +883,29 @@ fn walk_node<'src>(ast: &Ast<'src>, id: AstId, scope: ScopeId, ctx: &mut Ctx<'sr
     }
 
     NodeKind::LitRec { items, .. } => {
-      // Record literals use Arm nodes for fields ({x: 1} → Arm(Ident("x"), LitInt("1"))).
-      // Don't create arm scopes — these are value expressions, not pattern matches.
+      // Record-literal fields are NamedValue (ident key) / KeyValue (computed
+      // or string key). These are value expressions, not pattern matches -- no
+      // arm scope. The ident field name is a literal, not a reference; a
+      // computed/string key and the value are resolved.
       for &item_id in items.items.iter() {
         match &ast.nodes.get(item_id).kind {
-          NodeKind::Arm { lhs, body, .. } => {
-            // Walk the key only if it's a computed expression -- a plain
-            // Ident is a literal field name and shouldn't be resolved as
-            // a reference. Anything else (Group, computed expr, ...) is
-            // a key expression that needs ref resolution.
-            let lhs = *lhs;
-            if !matches!(ast.nodes.get(lhs).kind, NodeKind::Ident(_)) {
-              walk_node(ast, lhs, scope, ctx);
-            }
-            let body_items: Vec<AstId> = body.items.to_vec();
-            for stmt_id in body_items {
-              walk_node(ast, stmt_id, scope, ctx);
-            }
+          NodeKind::NamedValue { value, .. } => walk_node(ast, *value, scope, ctx),
+          NodeKind::KeyValue { key, value, .. } => {
+            let (key, value) = (*key, *value);
+            walk_node(ast, key, scope, ctx);
+            walk_node(ast, value, scope, ctx);
           }
           _ => walk_node(ast, item_id, scope, ctx),
         }
       }
+    }
+
+    // A field node reached standalone (normally handled inside LitRec /
+    // apply-args): the ident name is a literal key; resolve computed key + value.
+    NodeKind::NamedValue { value, .. } => walk_node(ast, value, scope, ctx),
+    NodeKind::KeyValue { key, value, .. } => {
+      walk_node(ast, key, scope, ctx);
+      walk_node(ast, value, scope, ctx);
     }
 
     NodeKind::Block { name, params, body, .. } => {

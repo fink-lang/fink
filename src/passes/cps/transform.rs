@@ -376,6 +376,8 @@ fn lower(g: &mut Gen, id: AstId) -> Lower {
     // ---- structural nodes lowered via their parents ----
     NodeKind::Patterns(_) => panic!("Patterns node lowered via fn/match"),
     NodeKind::Arm { .. }  => panic!("Arm node lowered via lower_match"),
+    NodeKind::NamedValue { .. } | NodeKind::KeyValue { .. }
+      => panic!("field node lowered via LitRec/type-body/apply-args"),
     NodeKind::Token(_) => panic!("Token node should not reach CPS transform"),
 
     // ---- type declaration ----
@@ -1053,29 +1055,30 @@ fn lower_lit_rec(g: &mut Gen, fields: &[AstId], origin: Option<AstId>) -> Lower 
           acc = ref_val(g, rk, ri, field_origin);
         }
       }
-      // `{foo: val}` parsed as Arm { lhs: Ident("foo"), body: [val] }
-      NodeKind::Arm { lhs, body, .. } => {
-        let key_id = lhs;
-        let val_id = *body.items.last().expect("arm body empty");
-        let key_kind = g.node(key_id).kind.clone();
-        if let NodeKind::Ident(key) = key_kind {
-          let key_lit = lit_val(g, Lit::Symbol(key.as_bytes().to_vec()), Some(key_id));
-          let (fv, fp) = lower(g, val_id);
-          pending.extend(fp);
-          let result = g.fresh_result(field_origin);
-          let (rk, ri) = (result.kind, result.id);
-          pending.push(Pending::App { func: Callable::BuiltIn(BuiltIn::RecPut), args: args_val(vec![acc, key_lit, fv]), result, origin: field_origin });
-          acc = ref_val(g, rk, ri, field_origin);
-        } else {
-          let (kv, kp) = lower(g, key_id);
-          let (fv, fp) = lower(g, val_id);
-          pending.extend(kp);
-          pending.extend(fp);
-          let result = g.fresh_result(field_origin);
-          let (rk, ri) = (result.kind, result.id);
-          pending.push(Pending::App { func: Callable::BuiltIn(BuiltIn::RecPut), args: args_val(vec![acc, kv, fv]), result, origin: field_origin });
-          acc = ref_val(g, rk, ri, field_origin);
-        }
+      // `{foo: val}` / `{foo = val}` — NamedValue, ident key = symbol literal.
+      NodeKind::NamedValue { name: key_id, value: val_id, .. } => {
+        let key = match g.node(key_id).kind.clone() {
+          NodeKind::Ident(key) => key,
+          _ => unreachable!("NamedValue key is always an ident"),
+        };
+        let key_lit = lit_val(g, Lit::Symbol(key.as_bytes().to_vec()), Some(key_id));
+        let (fv, fp) = lower(g, val_id);
+        pending.extend(fp);
+        let result = g.fresh_result(field_origin);
+        let (rk, ri) = (result.kind, result.id);
+        pending.push(Pending::App { func: Callable::BuiltIn(BuiltIn::RecPut), args: args_val(vec![acc, key_lit, fv]), result, origin: field_origin });
+        acc = ref_val(g, rk, ri, field_origin);
+      }
+      // `{'s': val}` / `{(expr): val}` — KeyValue, string/computed key lowered as a value.
+      NodeKind::KeyValue { key: key_id, value: val_id, .. } => {
+        let (kv, kp) = lower(g, key_id);
+        let (fv, fp) = lower(g, val_id);
+        pending.extend(kp);
+        pending.extend(fp);
+        let result = g.fresh_result(field_origin);
+        let (rk, ri) = (result.kind, result.id);
+        pending.push(Pending::App { func: Callable::BuiltIn(BuiltIn::RecPut), args: args_val(vec![acc, kv, fv]), result, origin: field_origin });
+        acc = ref_val(g, rk, ri, field_origin);
       }
       NodeKind::Ident(name) => {
         // Shorthand `{foo}` == `{foo: foo}`
@@ -1289,6 +1292,34 @@ fn lower_type_expr_named(g: &mut Gen, id: AstId, name: Option<&str>) -> Lower {
 // A field is an `Arm { lhs: Ident(name), body: [type-expr] }`: the name is a
 // declaration (a string-literal key, like `rec_put`'s key); the type-expr
 // lowers as an ordinary value (it resolves in scope, like `rec_put`'s value).
+// Emit a `TypeSetField` for a named type field (`name: TypeExpr`), threading
+// the accumulator. Shared by the Arm (type-body block field) and NamedValue
+// (rec-payload field) forms.
+fn lower_named_type_field(
+  g: &mut Gen,
+  acc: &mut Val,
+  pending: &mut Vec<Pending>,
+  name_id: AstId,
+  type_id: AstId,
+  field_origin: Option<AstId>,
+) {
+  let NodeKind::Ident(name) = g.node(name_id).kind.clone() else {
+    panic!("type field name is not an Ident");
+  };
+  let key_lit = lit_val(g, Lit::Symbol(name.as_bytes().to_vec()), Some(name_id));
+  let (tv, tp) = lower_type_expr(g, type_id);
+  pending.extend(tp);
+  let result = g.fresh_result(field_origin);
+  let (rk, ri) = (result.kind, result.id);
+  pending.push(Pending::App {
+    func: Callable::BuiltIn(BuiltIn::TypeSetField),
+    args: args_val(vec![acc.clone(), key_lit, tv]),
+    result,
+    origin: field_origin,
+  });
+  *acc = ref_val(g, rk, ri, field_origin);
+}
+
 fn lower_type_body(g: &mut Gen, fields: &[AstId], name: Option<&str>, origin: Option<AstId>) -> Lower {
   // `Foo = type: fn A, ...: R` -- the body is a single `fn` describing a
   // function type. `Foo` IS that fn type (named), not a tuple wrapping it.
@@ -1327,24 +1358,14 @@ fn lower_type_body(g: &mut Gen, fields: &[AstId], name: Option<&str>, origin: Op
         });
         acc = ref_val(g, rk, ri, field_origin);
       }
-      // `name: TypeExpr` — a named (record) field.
+      // `name: TypeExpr` — a named (record) field. A type-body block field
+      // (`type T:` / `bar: int`) still parses as Arm; a rec-payload field in an
+      // enum member (`Bar {a: T}`) parses as NamedValue. Both name a field.
       NodeKind::Arm { lhs, body, .. } => {
-        let NodeKind::Ident(name) = g.node(lhs).kind.clone() else {
-          panic!("type field name is not an Ident");
-        };
-        let key_lit = lit_val(g, Lit::Symbol(name.as_bytes().to_vec()), Some(lhs));
-        let type_id = body.items[0];
-        let (tv, tp) = lower_type_expr(g, type_id);
-        pending.extend(tp);
-        let result = g.fresh_result(field_origin);
-        let (rk, ri) = (result.kind, result.id);
-        pending.push(Pending::App {
-          func: Callable::BuiltIn(BuiltIn::TypeSetField),
-          args: args_val(vec![acc, key_lit, tv]),
-          result,
-          origin: field_origin,
-        });
-        acc = ref_val(g, rk, ri, field_origin);
+        lower_named_type_field(g, &mut acc, &mut pending, lhs, body.items[0], field_origin);
+      }
+      NodeKind::NamedValue { name: lhs, value: type_id, .. } => {
+        lower_named_type_field(g, &mut acc, &mut pending, lhs, type_id, field_origin);
       }
       // A bare type expression — a positional (tuple) field; appended in order.
       // A `fn ...: ...` here is a function type, minted as a `$FnType` value by
@@ -2397,12 +2418,12 @@ fn collect_module_imports(ast: &Ast<'_>, exprs: &[AstId]) -> std::collections::B
     let entry: &mut Vec<String> = result.entry(url).or_default();
     for item_id in item_ids {
       // Plain field `{foo}` — source name is the ident.
-      // Renamed `{foo: bar}` — parsed as Arm{lhs: Ident(foo), body: Ident(bar)};
-      // source name (what we import) is the Arm's lhs ident.
+      // Renamed `{foo: bar}` — a NamedValue{name: Ident(foo), value: Ident(bar)};
+      // source name (what we import) is the field's name ident.
       let src_name: Option<String> = match &ast.nodes.get(item_id).kind {
         NodeKind::Ident(field) => Some(field.to_string()),
-        NodeKind::Arm { lhs, .. } => {
-          if let NodeKind::Ident(field) = &ast.nodes.get(*lhs).kind {
+        NodeKind::NamedValue { name, .. } => {
+          if let NodeKind::Ident(field) = &ast.nodes.get(*name).kind {
             Some(field.to_string())
           } else { None }
         },
@@ -3464,22 +3485,25 @@ fn emit_rec_pattern<'src>(
           _ => {}
         }
       }
-      NodeKind::Arm { lhs: arm_lhs, body: arm_body, .. } => {
-        if let Some(&pat_id) = arm_body.items.last() {
-          let arm_lhs_kind = g.node(arm_lhs).kind.clone();
-          match arm_lhs_kind {
-            NodeKind::Ident(key) => {
-              regular.push(RecField { key: RecKey::Symbol(key), pat: pat_id, origin: Some(arm_lhs) });
-            }
-            NodeKind::LitStr { content, .. } => {
-              // Quoted key is a string value key (dict), not a field symbol.
-              regular.push(RecField { key: RecKey::Str(content), pat: pat_id, origin: Some(arm_lhs) });
-            }
-            NodeKind::Group { inner, .. } => {
-              regular.push(RecField { key: RecKey::Expr(inner), pat: pat_id, origin: Some(arm_lhs) });
-            }
-            _ => {}
+      // `{foo: pat}` / `{foo = pat}` rename destructure — ident key, symbol field.
+      NodeKind::NamedValue { name, value: pat_id, .. } => {
+        match g.node(name).kind.clone() {
+          NodeKind::Ident(key) => {
+            regular.push(RecField { key: RecKey::Symbol(key), pat: pat_id, origin: Some(name) });
           }
+          _ => unreachable!("NamedValue key is always an ident"),
+        }
+      }
+      // `{'s': pat}` / `{(expr): pat}` — string/computed value key (dict).
+      NodeKind::KeyValue { key, value: pat_id, .. } => {
+        match g.node(key).kind.clone() {
+          NodeKind::LitStr { content, .. } => {
+            regular.push(RecField { key: RecKey::Str(content), pat: pat_id, origin: Some(key) });
+          }
+          NodeKind::Group { inner, .. } => {
+            regular.push(RecField { key: RecKey::Expr(inner), pat: pat_id, origin: Some(key) });
+          }
+          _ => {}
         }
       }
       _ => {}

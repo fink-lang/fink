@@ -557,10 +557,22 @@ impl<'src> Parser<'src> {
       let sep = self.bump();
       self.skip_block_tokens();
       let val = self.parse_expr()?;
-      let loc = Loc { start: self.loc_of(arg).start, end: self.loc_of(val).end };
-      Ok(self.node(NodeKind::Arm { lhs: arg, sep, body: Exprs { items: Box::new([val]), seps: vec![] } }, loc))
+      Ok(self.field_node(arg, sep, val))
     } else {
       Ok(arg)
+    }
+  }
+
+  // Build a field node pairing `key` with `value` via `sep` (`:` or `=`). An
+  // ident key yields a NamedValue (record/type-body field, named arg/param,
+  // ident-key rename); a string-literal or computed `(expr)` key yields a
+  // KeyValue (dict entry). Distinct from an Arm, which is a match arm.
+  fn field_node(&mut self, key: AstId, sep: Token<'src>, value: AstId) -> AstId {
+    let loc = Loc { start: self.loc_of(key).start, end: self.loc_of(value).end };
+    if matches!(self.get(key).kind, NodeKind::Ident(_)) {
+      self.node(NodeKind::NamedValue { name: key, sep, value }, loc)
+    } else {
+      self.node(NodeKind::KeyValue { key, sep, value }, loc)
     }
   }
 
@@ -1509,17 +1521,13 @@ impl<'src> Parser<'src> {
           self.parse_infix(0)?
         };
         self.skip_block_tokens();
-        // A field separator is `:` or `=` (`{a: 1}` / `{a = 1}`), both producing
-        // the same Arm node -- the sep token records which glyph was written.
+        // A field separator is `:` or `=` (`{a: 1}` / `{a = 1}`); the sep token
+        // records which glyph was written.
         if self.at(TokenKind::Colon) || (self.at(TokenKind::Sep) && self.peek().src == "=") {
           let sep = self.bump();
           self.skip_block_tokens();
           let val = self.parse_expr()?;
-          let loc = Loc { start: self.loc_of(first).start, end: self.loc_of(val).end };
-          // TODO: record fields reuse Arm nodes, but they're semantically different
-          // from match arms (no scope introduction, key is a literal not a pattern).
-          // Consider a dedicated RecField variant to avoid downstream confusion.
-          items.push(self.node(NodeKind::Arm { lhs: first, sep, body: Exprs { items: Box::new([val]), seps: vec![] } }, loc));
+          items.push(self.field_node(first, sep, val));
         } else {
           items.push(first);
         }
