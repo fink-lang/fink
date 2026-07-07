@@ -41,6 +41,11 @@ pub struct Parser<'src> {
   /// End position of the last comment skipped by `skip_trivia`.
   /// Used to extend block/fn locs past trailing comments.
   trivia_end: Pos,
+  /// When true, a top-level application treats `;` as a strong separator that
+  /// terminates it (like a nested argument), rather than consuming the `;` and
+  /// grabbing one more grouped arg. Set while parsing a rec-literal field value
+  /// so `{a: Bar a; b: 2}` stops the `Bar a` value at the `;`.
+  nested_apply: bool,
 }
 
 impl<'src> Parser<'src> {
@@ -91,6 +96,7 @@ impl<'src> Parser<'src> {
       block_names,
       ast: AstBuilder::new(),
       trivia_end: Pos { idx: 0, line: 0, col: 0 },
+      nested_apply: false,
     };
     p.skip_trivia();
     p
@@ -442,7 +448,8 @@ impl<'src> Parser<'src> {
       }
 
       let func = self.node(NodeKind::Ident(name), loc);
-      let result = self.collect_apply_or_block(func, false)?;
+      let nested = self.nested_apply;
+      let result = self.collect_apply_or_block(func, nested)?;
       // If no args were collected (bare ident returned), allow infix operators to continue.
       if matches!(self.get(result).kind, NodeKind::Ident(_)) {
         let after_infix = self.parse_infix_from(result, 0)?;
@@ -452,7 +459,7 @@ impl<'src> Parser<'src> {
         if matches!(self.get(after_infix).kind, NodeKind::Member { .. })
           && self.is_arg_start()
         {
-          return self.collect_apply_or_block(after_infix, false);
+          return self.collect_apply_or_block(after_infix, nested);
         }
         return Ok(after_infix);
       }
@@ -556,8 +563,13 @@ impl<'src> Parser<'src> {
     if self.at(TokenKind::Sep) && self.peek().src == "=" {
       let sep = self.bump();
       self.skip_block_tokens();
-      let val = self.parse_expr()?;
-      Ok(self.field_node(arg, sep, val))
+      // The value stops at a strong `;` (terminating the field) but absorbs a
+      // weak `,` into its sub-application -- same as a rec-literal field value.
+      let saved = self.nested_apply;
+      self.nested_apply = true;
+      let val = self.parse_expr();
+      self.nested_apply = saved;
+      Ok(self.field_node(arg, sep, val?))
     } else {
       Ok(arg)
     }
@@ -647,7 +659,10 @@ impl<'src> Parser<'src> {
           });
         }
         seps.push(semi);
-        if self.is_arg_start() { params.push(self.parse_apply_no_block()?); }
+        if self.is_arg_start() {
+          let grouped = self.parse_apply_no_block()?;
+          params.push(self.maybe_field_arg(grouped)?);
+        }
         break;
       }
       // No separator: continue if more args follow
@@ -825,6 +840,7 @@ impl<'src> Parser<'src> {
         seps.push(semi);
         if self.is_arg_start() {
           let grouped = if no_block { self.parse_single_arg_no_block()? } else { self.parse_single_arg()? };
+          let grouped = self.maybe_field_arg(grouped)?;
           args.push(grouped);
         }
         break;
@@ -1526,8 +1542,15 @@ impl<'src> Parser<'src> {
         if self.at(TokenKind::Colon) || (self.at(TokenKind::Sep) && self.peek().src == "=") {
           let sep = self.bump();
           self.skip_block_tokens();
-          let val = self.parse_expr()?;
-          items.push(self.field_node(first, sep, val));
+          // A field value is parsed like an argument: `,` is absorbed weakly
+          // into the value's sub-application, `;` (strong) terminates it so the
+          // rec-item loop below splits the next field. Mirrors argument
+          // separation outside `{}`.
+          let saved = self.nested_apply;
+          self.nested_apply = true;
+          let val = self.parse_expr();
+          self.nested_apply = saved;
+          items.push(self.field_node(first, sep, val?));
         } else {
           items.push(first);
         }
@@ -1581,6 +1604,17 @@ impl<'src> Parser<'src> {
 
   fn parse_group(&mut self) -> ParseResult {
     let open = self.bump(); // consume "("
+    // Parens open a fresh expression context: a `;` inside is a group
+    // statement separator, not a field-value terminator. Clear the flag set by
+    // an enclosing rec-field value.
+    let saved = self.nested_apply;
+    self.nested_apply = false;
+    let result = self.parse_group_inner(open);
+    self.nested_apply = saved;
+    result
+  }
+
+  fn parse_group_inner(&mut self, open: Token<'src>) -> ParseResult {
     let inner = if self.at(TokenKind::BlockStart) {
       // Multi-expr block group: wrap in a zero-param Fn so the CPS pass
       // can detect "group with bindings" and emit a scope.
