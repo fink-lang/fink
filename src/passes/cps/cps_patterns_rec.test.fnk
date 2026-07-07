@@ -441,3 +441,89 @@ test 'rec — closed with sub-pattern', fn:
                   fn ·ƒv_81: ·ƒv_27 ·ƒctx_89, ·ƒv_78, ·ƒv_81, ·∅x
     # sm:6QEAAQAYAAEAGCQBABgYAQAYEgACAAYBABgAAQAYGAECAxIBEAMSAQoEEAACAAoBGxgAAQAYCAAUABgBABgSAQAYDgACABIBAgMAAQADDAEBGA4ACgECAw4AAgAWAQ4LAAEACwgAIAAYAQALFAEACxAAAgAeAQIDAAEAAwwBAQsQAAoBAgMOAAIAIgEKBAABAAQMAQsLEAAKAQwEEAACACYBGxgAAQAYFAEAGBQABAEcBBAAIAELCxAAAgAeAQALAAEACwgAKAAYABoAGgEACxAAAgAmAQALAAEACxwAFAAEAQALHAAEAQALEAACADAAGAEACxAAAgAuAQALAAEACxQAFAAEAQALEAAEAQALDgAEAQALFgAKABgBAAsUAQALEAACADIBAAsAAQALFAAUAAQBAAsQAAQBAAsQAAQBAAsWAAoAGAEACxQBAAsQAAIANgEACwABAAsYABQABAEACxAABAEACxAAMAAWAAQBAAsAAQALGAAWACgBAAsQAAIAJgEACwABAAsIADAAFgAEAQALAAEACxAAFgAwAQALEAAEAQALAAEACxIAFAAEAQALEAAEAQALEAAEAQ8YDgAUAQAYEAACABIBABgAAQAYCAAcABoAGAAYAQAYDgACABoBABgAAQAYHAAWAAQBABgcAAQBABgOAAIAJAAaAQAYEAACACIBABgAAQAYFAAWAAQBABgQAAQBABgOAAQBABgUAAoAGgEAGBIBABgQAAIAJgEqAQABAAEMASkYEAAKAQAYDgACACoBABgAAQAYFgAWAAQBABgOAAQBABgOACQAFgAEAQAYAAEAGBYAFgAcAQAYEAACABoBABgAAQAYCAAkABYABAEAGAABABgQABYAJAEAGBAABAEAGAABABgSABQABAEAGBAABAEAGBAABAEuAQ
 
+
+
+test 'rec — left-hand substructure bind', fn:
+  cps_module ƒink:
+    {foo = spam: {bar}} = subj
+  | equals ?, snapshot ƒink:
+    ·ƒink_module fn ·ƒctx_73, ·ƒret_2:
+      ·letrec fn ·foo_0:
+        ·fn
+          fn ·ƒctx_75, ·ƒv_7:
+            ·let ·ƒv_7, fn ·foo_0:
+              ·fn
+                fn ·ƒctx_76, ·ƒv_27:
+                  ·let ·ƒv_27, fn ·bar_1:
+                    ·ƒret_2 ·ƒctx_76, ·bar_1
+                fn ·ƒv_49:
+                  ·fn
+                    fn ·ƒctx_77, ·ƒsucc_25, ·ƒfail_26, ·ƒv_24:
+                      ·guard_apply ·ƒctx_77, ·rec_protocol, ·ƒv_24,
+                        fn ·ƒctx_79, ·ƒv_32:
+                          ·rec_pop ·ƒctx_79, ·ƒv_32, ƒ'bar', ·ƒfail_26, fn ·ƒctx_81, ·ƒv_27, ·ƒv_31:
+                            ·ƒsucc_25 ·ƒctx_81, ·ƒv_27
+                        fn ·ƒctx_83: ·ƒfail_26 ·ƒctx_83
+                    fn ·ƒv_42:
+                      ·fn
+                        fn ·ƒctx_85: ·panic ·ƒctx_85
+                        fn ·ƒv_52: ·ƒv_42 ·ƒctx_75, ·ƒv_49, ·ƒv_52, ·ƒv_7
+          fn ·ƒv_62:
+            ·fn
+              fn ·ƒctx_88, ·ƒsucc_5, ·ƒfail_6, ·ƒv_4:
+                ·guard_apply ·ƒctx_88, ·rec_protocol, ·ƒv_4,
+                  fn ·ƒctx_90, ·ƒv_12:
+                    ·rec_pop ·ƒctx_90, ·ƒv_12, ƒ'spam', ·ƒfail_6, fn ·ƒctx_92, ·ƒv_7, ·ƒv_11:
+                      ·ƒsucc_5 ·ƒctx_92, ·ƒv_7
+                  fn ·ƒctx_94: ·ƒfail_6 ·ƒctx_94
+              fn ·ƒv_22:
+                ·fn
+                  fn ·ƒctx_96: ·panic ·ƒctx_96
+                  fn ·ƒv_65: ·ƒv_22 ·ƒctx_73, ·ƒv_62, ·ƒv_65, ·∅subj
+    # sm:xAEAAQAaAAEAGiQBABoYAQAaEgACAAYBABoAAQAaGAECAw4AAgAKAQEaAAEAGggAFAAYAQAaDgACABIBDgQAAQAEDAENGg4ACgECAw4AAgAWAQwEAAEABAgAIAAYAQAEEAACAB4BDgMAAQADDAENBBAACgEOAw4AAgAiARsaAAEAGhQBABoUAAQBHAMOACABDQQQAAIAHgEABAABAAQIACgAGAAaABoBAAQQAAIAJgEABAABAAQcABQABAEABBwABAEABBAAAgAwABgBAAQQAAIALgEABAABAAQUABQABAEABBAABAEABA4ABAEABBYACgAYAQAEFAEABBAAAgAyAQAEAAEABBgAFAAEAQAEEAAwABQABAEABAABAAQYABQAKAEABBAAAgAmAQAEAAEABAgAMAAUAAQBAAQAAQAEEAAUADABAAQQAAQBAAQAAQAEEgAUAAQBAAQQAAQBAAQQAAQBDRoOABQBABoQAAIAEgEAGgABABoIABwAGAAYABgBABoOAAIAGgEAGgABABocABQABAEAGhwABAEAGg4AAgAkABgBABoQAAIAIgEAGgABABoUABQABAEAGhAABAEAGhAABAEAGhQACgAYAQAaEgEAGhAAAgAmAQAaAAEAGhYAFAAEAQAaDgAkABQABAEAGgABABoWABQAHAEAGhAAAgAaAQAaAAEAGggAJAAUAAQBABoAAQAaEAAUACQBABoQAAQBABoAAQAaEgAUAAQBABoQAAQBABoQAAQBLAQ
+
+
+test 'seq — left-hand substructure bind', fn:
+  cps_module ƒink:
+    [foo = [bar]] = subj
+  | equals ?, snapshot ƒink:
+    ·ƒink_module fn ·ƒctx_85, ·ƒret_2:
+      ·letrec fn ·foo_0:
+        ·fn
+          fn ·ƒctx_87, ·ƒv_7:
+            ·let ·ƒv_7, fn ·foo_0:
+              ·fn
+                fn ·ƒctx_88, ·ƒv_33:
+                  ·let ·ƒv_33, fn ·bar_1:
+                    ·ƒret_2 ·ƒctx_88, ·bar_1
+                fn ·ƒv_61:
+                  ·fn
+                    fn ·ƒctx_89, ·ƒsucc_31, ·ƒfail_32, ·ƒv_30:
+                      ·guard_apply ·ƒctx_89, ·tuple_protocol, ·ƒv_30,
+                        fn ·ƒctx_91, ·ƒv_45:
+                          ·seq_pop ·ƒctx_91, ·ƒv_45, ·ƒfail_32, fn ·ƒctx_93, ·ƒv_33, ·ƒv_37:
+                            ·empty ·ƒctx_93, ·ƒv_37, fn ·ƒctx_95, ·ƒv_40:
+                              ·if ·ƒv_40,
+                                fn: ·ƒsucc_31 ·ƒctx_95, ·ƒv_33
+                                fn: ·ƒfail_32 ·ƒctx_95
+                        fn ·ƒctx_98: ·ƒfail_32 ·ƒctx_98
+                    fn ·ƒv_54:
+                      ·fn
+                        fn ·ƒctx_100: ·panic ·ƒctx_100
+                        fn ·ƒv_64: ·ƒv_54 ·ƒctx_87, ·ƒv_61, ·ƒv_64, ·ƒv_7
+          fn ·ƒv_74:
+            ·fn
+              fn ·ƒctx_103, ·ƒsucc_5, ·ƒfail_6, ·ƒv_4:
+                ·guard_apply ·ƒctx_103, ·tuple_protocol, ·ƒv_4,
+                  fn ·ƒctx_105, ·ƒv_19:
+                    ·seq_pop ·ƒctx_105, ·ƒv_19, ·ƒfail_6, fn ·ƒctx_107, ·ƒv_7, ·ƒv_11:
+                      ·empty ·ƒctx_107, ·ƒv_11, fn ·ƒctx_109, ·ƒv_14:
+                        ·if ·ƒv_14,
+                          fn: ·ƒsucc_5 ·ƒctx_109, ·ƒv_7
+                          fn: ·ƒfail_6 ·ƒctx_109
+                  fn ·ƒctx_112: ·ƒfail_6 ·ƒctx_112
+              fn ·ƒv_28:
+                ·fn
+                  fn ·ƒctx_114: ·panic ·ƒctx_114
+                  fn ·ƒv_77: ·ƒv_28 ·ƒctx_85, ·ƒv_74, ·ƒv_77, ·∅subj
+    # sm:6gEAAQAUAAEAFCQBABQYAQAUEgACAAYBABQAAQAUGAECAw4AAgAKAQEUAAEAFAgAFAAYAQAUDgACABIBCgEAAQABDAEJFA4ACgECAw4AAgAWAQALAAEACwgAIAAYAQALEAACAB4BDgMAAQADDAENCxAACgEOAw4AAgAiAQ8UAAEAFBQBABQUAAQBEAMOACABDQsQAAIAHgEACwABAAsIACgAGAAaABoBAAsQAAIAJgEACwABAAscABQABAEACyAABAEACxAAAgAwABgBAAsQAAIALgEACwABAAsUABQABAEACxAABAEACxYACgAYAQALFAEACxAAAgAyAQALAAEACxAAFAAEAQALEAAKABgBAAsQAAIANgEACwABAAsKAQALEAACAD4ABAEACwABAAsYABQABAEACxAAPgAEAQALAAEACxgAFAAwABQABAEACwABAAsYABQAKAEACxAAAgAmAQALAAEACwgAMAAWAAQBAAsAAQALEAAWADABAAsQAAQBAAsAAQALEgAUAAQBAAsQAAQBAAsQAAQBARQOABQBABQQAAIAEgEAFAABABQIABwAGgAYABgBABQOAAIAGgEAFAABABQcABYABAEAFCAABAEAFA4AAgAkABoBABQQAAIAIgEAFAABABQUABYABAEAFBAABAEAFBQACgAaAQAUEgEAFBAAAgAmAQAUAAEAFBAAFgAEAQAUEAAKABoBABQQAAIAKgEAFAABABQKAQAUEAACADIABAEAFAABABQWABYABAEAFA4AMgAEAQAUAAEAFBYAFgAkABYABAEAFAABABQWABYAHAEAFBAAAgAaAQAUAAEAFAgAJAAWAAQBABQAAQAUEAAWACQBABQQAAQBABQAAQAUEgAUAAQBABQQAAQBABQQAAQBIAQ

@@ -3472,17 +3472,17 @@ fn emit_rec_pattern<'src>(
       NodeKind::Ident(name) => {
         regular.push(RecField { key: RecKey::Symbol(name), pat: field_id, origin: Some(field_id) });
       }
-      NodeKind::Bind { lhs, rhs: pat_id, .. } => {
-        let lhs_kind = g.node(lhs).kind.clone();
-        match lhs_kind {
-          NodeKind::Ident(key) => {
-            regular.push(RecField { key: RecKey::Symbol(key), pat: pat_id, origin: Some(lhs) });
+      // Substructure-bind `{name = key: subpat}` — `lhs` is the bind name, `rhs`
+      // is a NamedValue carrying the field key and sub-pattern. The field is
+      // keyed by `key`; the extracted value is bound to `name` AND destructured
+      // as `subpat` (a left-hand Bind, mirror of `key: subpat |= name`). The
+      // whole Bind node is the field pattern; lower_pat_lhs' Bind arm binds the
+      // name and lowers the sub-pattern against the field value.
+      NodeKind::Bind { rhs, .. } => {
+        if let NodeKind::NamedValue { name, .. } = g.node(rhs).kind.clone() {
+          if let NodeKind::Ident(key) = g.node(name).kind.clone() {
+            regular.push(RecField { key: RecKey::Symbol(key), pat: field_id, origin: Some(name) });
           }
-          NodeKind::LitStr { content, .. } => {
-            // Quoted key is a string value key (dict), not a field symbol.
-            regular.push(RecField { key: RecKey::Str(content), pat: pat_id, origin: Some(lhs) });
-          }
-          _ => {}
         }
       }
       // `{foo: pat}` / `{foo = pat}` rename destructure — ident key, symbol field.
@@ -4158,6 +4158,25 @@ fn lower_pat_lhs(
       let bind = g.bind_name(name_node);
       pending.push(Pending::MatchBind { name: bind, val: val.clone(),  origin });
       lower_pat_lhs(g, pat, val, origin, pending)
+    }
+
+    // Substructure-bind (left-hand): `name = subpat` — bind val to `name`, then
+    // also destructure it as `subpat`. Left-mirror of BindRight. In a rec field
+    // (`{name = key: subpat}`) the RHS is a NamedValue whose ident key was
+    // already consumed as the field key by emit_rec_pattern, so we destructure
+    // its inner value; in a seq element (`[name = subpat]`) the RHS is the
+    // sub-pattern itself.
+    NodeKind::Bind { lhs: name_node, rhs: pat, .. } => {
+      if !matches!(g.node(name_node).kind, NodeKind::Ident(_)) {
+        panic!("lower_pat_lhs: Bind lhs must be an Ident");
+      }
+      let bind = g.bind_name(name_node);
+      pending.push(Pending::MatchBind { name: bind, val: val.clone(), origin });
+      let sub_pat = match g.node(pat).kind.clone() {
+        NodeKind::NamedValue { value, .. } => value,
+        _ => pat,
+      };
+      lower_pat_lhs(g, sub_pat, val, origin, pending)
     }
 
     // StrTempl pattern: `'prefix${capture}suffix' = val`

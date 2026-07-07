@@ -161,3 +161,15 @@ test 'list neq false when equal', fn:
   equals
     [1, 2]
     [1, 2]
+
+test 'list left-hand substructure bind', fn:
+  [foo = [bar, spam]] = [[1, 2]]
+  equals
+    [foo, bar, spam]
+    [[1, 2], 1, 2]
+
+test 'list multiple left-hand substructure binds', fn:
+  [foo = [a], bar = [b]] = [[1], [2]]
+  equals
+    [foo, a, bar, b]
+    [[1], 1, [2], 2]
