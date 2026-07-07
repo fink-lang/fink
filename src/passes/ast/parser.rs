@@ -1537,9 +1537,9 @@ impl<'src> Parser<'src> {
           self.parse_infix(0)?
         };
         self.skip_block_tokens();
-        // A field separator is `:` or `=` (`{a: 1}` / `{a = 1}`); the sep token
-        // records which glyph was written.
-        if self.at(TokenKind::Colon) || (self.at(TokenKind::Sep) && self.peek().src == "=") {
+        // `:` is the field separator (`{a: 1}`). `=` is reserved for binding /
+        // a future named-argument syntax, so it is NOT a field separator here.
+        if self.at(TokenKind::Colon) {
           let sep = self.bump();
           self.skip_block_tokens();
           // A field value is parsed like an argument: `,` is absorbed weakly

@@ -494,106 +494,13 @@ test 'record shorthand fields', fn:
         Ident 'bar'
 
 
---- `=` is a field separator inside a record literal, additive to `:`. An
-    ident key produces a NamedValue, a string/computed key a KeyValue; the
-    sep token records which glyph was written. ---
-test 'record literal with = fields', fn:
-  ast ƒink:
-    {foo = 1, bar = 2}
-  | equals ?, snapshot ƒink:
-    Module
-      LitRec '{..}',
-        NamedValue '=',
-          Ident 'foo'
-          LitInt '1'
-        NamedValue '=',
-          Ident 'bar'
-          LitInt '2'
-
-test 'record with = string-literal key', fn:
-  ast ƒink:
-    {'nu' = 'spam'}
-  | equals ?, snapshot ƒink:
-    Module
-      LitRec '{..}',
-        KeyValue '=',
-          LitStr 'nu'
-          LitStr 'spam'
-
-test 'record with = computed key', fn:
-  ast ƒink:
-    {(ni) = 42}
-  | equals ?, snapshot ƒink:
-    Module
-      LitRec '{..}',
-        KeyValue '=',
-          Group '(..)',
-            Ident 'ni'
-          LitInt '42'
-
-
-test 'multiline record with = fields', fn:
-  ast ƒink:
-    {
-      foo = 1
-      bar = {
-        spam = 3
-      }
-    }
-  | equals ?, snapshot ƒink:
-    Module
-      LitRec '{..}',
-        NamedValue '=',
-          Ident 'foo'
-          LitInt '1'
-        NamedValue '=',
-          Ident 'bar'
-          LitRec '{..}',
-            NamedValue '=',
-              Ident 'spam'
-              LitInt '3'
-
-
 --- Inside `{}`, `,` `;` `\n` separate fields exactly as they separate args
     outside: `,` is WEAK (stays in the value's sub-application), `;` is STRONG
     (terminates it). So a field value that is an application binds a following
-    `,`-arg into itself, but a `;` ends the value and starts a new field. ---
+    `,`-arg into itself, but a `;` ends the value and starts a new field.
 
---- `,` is weak: `Bar a` absorbs the `b=42` -- one field whose value is
-    `Bar a (b=42)`. (Mirrors `foo bar spam, ham` == `foo (bar spam, ham)`.) ---
-test 'field value application — comma is weak', fn:
-  ast ƒink:
-    {a=Bar a, b=42}
-  | equals ?, snapshot ƒink:
-    Module
-      LitRec '{..}',
-        NamedValue '=',
-          Ident 'a'
-          Apply
-            Ident 'Bar'
-            Ident 'a'
-            NamedValue '=',
-              Ident 'b'
-              LitInt '42'
-
---- `;` is strong: it terminates the `Bar a` value -- two fields.
-    (Mirrors `foo bar spam; ham` == `foo (bar spam), ham`.) ---
-test 'field value application — semicolon is strong', fn:
-  ast ƒink:
-    {a=Bar a; b=42}
-  | equals ?, snapshot ƒink:
-    Module
-      LitRec '{..}',
-        NamedValue '=',
-          Ident 'a'
-          Apply
-            Ident 'Bar'
-            Ident 'a'
-        NamedValue '=',
-          Ident 'b'
-          LitInt '42'
-
---- Same for `:` fields: `;` terminates the value, two fields. ---
+    `:` is the field separator; `=` is not a field separator (it is reserved
+    for binding and a possible future named-argument syntax). ---
 test 'colon field value application — semicolon is strong', fn:
   ast ƒink:
     {a: Bar a; b: 42}
@@ -608,76 +515,6 @@ test 'colon field value application — semicolon is strong', fn:
         NamedValue ':',
           Ident 'b'
           LitInt '42'
-
---- Spaced construction: `=` binds tighter than any separator, so
-    `Foo a=Bar a; b=42` == `Foo (a=(Bar a)), (b=42)` -- two field args on Foo,
-    equivalent to the tagged `Foo{a=Bar a; b=42}` above (minus the `{}`). ---
-test 'spaced construction — semicolon separates field args', fn:
-  ast ƒink:
-    Foo a=Bar a; b=42
-  | equals ?, snapshot ƒink:
-    Module
-      Apply
-        Ident 'Foo'
-        NamedValue '=',
-          Ident 'a'
-          Apply
-            Ident 'Bar'
-            Ident 'a'
-        NamedValue '=',
-          Ident 'b'
-          LitInt '42'
-
-
----
-= in argument position
----
-
---- `=` is a field separator in argument position too: an argument written
-    `key = value` parses as a NamedValue argument of the Apply (an ident key),
-    additive to plain args. ---
-test 'single-line = args', fn:
-  ast ƒink:
-    Foo bar=spam, ni
-  | equals ?, snapshot ƒink:
-    Module
-      Apply
-        Ident 'Foo'
-        NamedValue '=',
-          Ident 'bar'
-          Ident 'spam'
-        Ident 'ni'
-
-test 'multi-line apply with = args', fn:
-  ast ƒink:
-    Foo
-      bar = spam
-      ni = foo
-  | equals ?, snapshot ƒink:
-    Module
-      Apply
-        Ident 'Foo'
-        NamedValue '=',
-          Ident 'bar'
-          Ident 'spam'
-        NamedValue '=',
-          Ident 'ni'
-          Ident 'foo'
-
-test 'mixed = and bare args', fn:
-  ast ƒink:
-    Foo
-      bar = spam
-      baz
-  | equals ?, snapshot ƒink:
-    Module
-      Apply
-        Ident 'Foo'
-        NamedValue '=',
-          Ident 'bar'
-          Ident 'spam'
-        Ident 'baz'
-
 
 ---
 dicts

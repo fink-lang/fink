@@ -488,33 +488,8 @@ test 'record destructure with field rename', fn:
       unresolved 'point'
 
 
---- `=` field separator: scope resolution is identical to `:` (the sep is
-    surface syntax only). These mirror the `:` tests above. ---
-
-test 'record destructure = value fields', fn:
-  scope ƒink:
-    {x, y} = {x=1, y=2}
-    x + y
-  | equals ƒink:
-    scope 14, 'module',
-      bind 0, 'x'
-      bind 1, 'y'
-      ref 'x', 0
-      ref 'y', 1
-
-
-test 'record destructure with = field rename', fn:
-  scope ƒink:
-    {x, y=z} = point
-  | equals ƒink:
-    scope 7, 'module',
-      bind 0, 'x'
-      bind 2, 'z'
-      unresolved 'point'
-
-
---- Extra: a field VALUE resolves as a reference (the field NAME is a literal
-    key, not a ref); both `:` and `=` forms. ---
+--- A field VALUE resolves as a reference (the field NAME is a literal key,
+    not a ref). ---
 
 test 'rec literal field value resolves ref', fn:
   scope ƒink:
@@ -529,20 +504,7 @@ test 'rec literal field value resolves ref', fn:
       ref 'r', 3
 
 
-test 'rec literal = field value resolves ref', fn:
-  scope ƒink:
-    v = 1
-    r = {foo=v}
-    r
-  | equals ƒink:
-    scope 17, 'module',
-      bind 0, 'v'
-      ref 'v', 0
-      bind 3, 'r'
-      ref 'r', 3
-
-
---- Extra: a computed key resolves its inner references; the value too. ---
+--- A computed key resolves its inner references; the value too. ---
 
 test 'rec literal computed key resolves refs', fn:
   scope ƒink:

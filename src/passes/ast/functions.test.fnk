@@ -622,6 +622,79 @@ test 'fn as rhs of ==', fn:
             Ident '$'
 
 
+
+---
+= named arguments (function calls)
+---
+
+--- In argument position, `name = value` parses as a NamedValue argument of the
+    Apply -- the substrate for a future named-argument (kwarg) syntax on
+    FUNCTION calls. It is NOT record construction (records use `{...}` with `:`
+    fields) and NOT type construction. The parse is retained; there is no
+    lowering yet. Heads are lowercase (functions), not types. ---
+
+test 'single-line named args', fn:
+  ast ƒink:
+    foo bar=spam, ni
+  | equals ?, snapshot ƒink:
+    Module
+      Apply
+        Ident 'foo'
+        NamedValue '=',
+          Ident 'bar'
+          Ident 'spam'
+        Ident 'ni'
+
+test 'multi-line named args', fn:
+  ast ƒink:
+    foo
+      bar = spam
+      ni = baz
+  | equals ?, snapshot ƒink:
+    Module
+      Apply
+        Ident 'foo'
+        NamedValue '=',
+          Ident 'bar'
+          Ident 'spam'
+        NamedValue '=',
+          Ident 'ni'
+          Ident 'baz'
+
+test 'mixed named and bare args', fn:
+  ast ƒink:
+    foo
+      bar = spam
+      baz
+  | equals ?, snapshot ƒink:
+    Module
+      Apply
+        Ident 'foo'
+        NamedValue '=',
+          Ident 'bar'
+          Ident 'spam'
+        Ident 'baz'
+
+--- A named-arg value that is an application terminates at a strong `;` (weak
+    `,` is absorbed) -- same separator rules as any argument list. ---
+test 'named arg value stops at semicolon', fn:
+  ast ƒink:
+    foo a=bar a; b=42
+  | equals ?, snapshot ƒink:
+    Module
+      Apply
+        Ident 'foo'
+        NamedValue '=',
+          Ident 'a'
+          Apply
+            Ident 'bar'
+            Ident 'a'
+        NamedValue '=',
+          Ident 'b'
+          LitInt '42'
+
+
+
 ---
 inline fn body terminates apply arg list
 ---
