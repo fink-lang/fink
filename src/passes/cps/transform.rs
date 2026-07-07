@@ -3479,10 +3479,9 @@ fn emit_rec_pattern<'src>(
       // whole Bind node is the field pattern; lower_pat_lhs' Bind arm binds the
       // name and lowers the sub-pattern against the field value.
       NodeKind::Bind { rhs, .. } => {
-        if let NodeKind::NamedValue { name, .. } = g.node(rhs).kind.clone() {
-          if let NodeKind::Ident(key) = g.node(name).kind.clone() {
-            regular.push(RecField { key: RecKey::Symbol(key), pat: field_id, origin: Some(name) });
-          }
+        if let NodeKind::NamedValue { name, .. } = g.node(rhs).kind.clone()
+          && let NodeKind::Ident(key) = g.node(name).kind.clone() {
+          regular.push(RecField { key: RecKey::Symbol(key), pat: field_id, origin: Some(name) });
         }
       }
       // `{foo: pat}` / `{foo = pat}` rename destructure — ident key, symbol field.
