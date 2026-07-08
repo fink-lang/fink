@@ -193,6 +193,7 @@ fn linked_runtime(interop: Interop) -> &'static LinkedRuntime {
       ("rt/symbols.wat",   include_str!("../../runtime/symbols.wat")),
       ("rt/modules.wat",   include_str!("../../runtime/modules.wat")),
       ("rt/protocols.wat", include_str!("../../runtime/protocols.wat")),
+      ("rt/operators.wat", include_str!("../../runtime/operators.wat")),
       ("rt/num.wat",       include_str!("../../runtime/num.wat")),
       ("rt/str.wat",       include_str!("../../runtime/str.wat")),
       ("rt/list.wat",      include_str!("../../runtime/list.wat")),

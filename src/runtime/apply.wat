@@ -114,7 +114,7 @@
   ;; If ctx is a $Ctx, return its user payload. Otherwise return ctx
   ;; itself -- so callers before any set_ctx still see the bare value
   ;; the host seeded with.
-  (func $ctx_user (param $ctx (ref null any)) (result (ref null any))
+  (func $ctx_user (@pub) (param $ctx (ref null any)) (result (ref null any))
     (local $as_ctx (ref null $Ctx))
     (block $not_ctx
       (block $is (result (ref $Ctx))

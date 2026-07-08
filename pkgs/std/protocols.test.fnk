@@ -11,20 +11,18 @@ ni = protocol NiOp
 Foo = type: _
 Bar = type: _
 
-FooBar = NiOp Foo, Bar
-BarFoo = NiOp Bar, Foo
 
-foo_bar = FooBar fn Foo a; Bar b:
+foo_bar = fn Foo a; Bar b:
   'foo_bar: ${a + b}'
 
-bar_foo = BarFoo fn Bar a; Foo b:
+bar_foo = fn Bar a; Foo b:
   'bar_foo: ${a + b}'
 
 
 
 test 'register and resolve a binary protocol impl', fn:
-  impl NiOp, foo_bar
-  impl NiOp, bar_foo
+  impl NiOp, [Foo, Bar], foo_bar
+  impl NiOp, [Bar, Foo], bar_foo
 
   foo = Foo 11
   bar = Bar 31

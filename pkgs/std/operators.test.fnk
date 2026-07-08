@@ -1,0 +1,35 @@
+{test, equals} = import 'std/testing.fnk'
+
+{int} = import './int.fnk'
+
+{impl} = import './protocols.fnk'
+{OpPlus} = import './operators.fnk'
+
+
+
+Vec3 = type: int, int, int
+
+
+add_vec = fn v1, v2:
+  v1
+  |= Vec3 v1_1, v1_2, v1_3
+  v2
+  |= Vec3 v2_1, v2_2, v2_3
+
+  Vec3
+    v1_1 + v2_1
+    v1_2 + v2_2
+    v1_3 + v2_3
+
+
+impl OpPlus, [Vec3, Vec3], add_vec
+
+
+test 'override OpPlus', fn:
+  v1 = Vec3 1, 2, 3
+  v2 = Vec3 4, 5, 6
+
+  equals
+    v1 + v2
+    Vec3 5, 7, 9
+

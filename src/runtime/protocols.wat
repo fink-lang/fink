@@ -112,12 +112,20 @@
   (import "rt/apply.wat" "Captures" (type $Captures (array (mut (ref null any)))))
   (import "rt/apply.wat" "args_head" (func $args_head (param (ref null any)) (result (ref any))))
   (import "rt/apply.wat" "args_tail" (func $args_tail (param (ref null any)) (result (ref null any))))
+  (import "rt/apply.wat" "args_empty" (func $args_empty (result (ref any))))
+  (import "rt/apply.wat" "args_prepend" (func $args_prepend (param (ref any)) (param (ref any)) (result (ref any))))
+  (import "rt/apply.wat" "apply_3" (func $apply_3 (param (ref null any)) (param (ref null any)) (param (ref null any))))
   (import "rt/types.wat" "type_arena_id" (func $type_arena_id (param (ref null any)) (result i32)))
   (import "rt/types.wat" "type_id_of" (func $type_id_of (param (ref null any)) (result i32)))
   (import "rt/types.wat" "get_type" (func $get_type (param (ref null any)) (result (ref null any))))
   (import "rt/types.wat" "fn_param_type_id" (func $fn_param_type_id (param (ref null any)) (param i32) (result i32)))
   (import "rt/int.wat" "_box_i64" (func $box_i64 (param i64) (result (ref $I64))))
   (import "rt/dict.wat" "get" (func $dict_get (param (ref $Dict)) (param (ref eq)) (result (ref null eq))))
+  (import "rt/dict.wat" "get_any" (func $dict_get_any (param (ref null any)) (param (ref null any)) (result (ref null any))))
+  (import "rt/list.wat" "list_head" (func $list_head (param (ref $List)) (result (ref any))))
+  (import "rt/list.wat" "list_tail" (func $list_tail (param (ref $List)) (result (ref $List))))
+  (import "rt/apply.wat" "ctx_user" (func $ctx_user (param (ref null any)) (result (ref null any))))
+  (import "rt/operators.wat" "OpPlus" (func $OpPlus (result (ref null any))))
   (import "rt/dict.wat" "_rec_set_any" (func $rec_set_any (param (ref null any)) (param (ref eq)) (param (ref eq)) (result (ref $Dict))))
 
   ;; Func imports — set ops
@@ -192,6 +200,7 @@
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
+    (local $impl (ref null any))
 
     ;; Try $Set — union
     (block $not_set
@@ -207,7 +216,31 @@
           (ref.cast (ref $Set) (local.get $b)))
         (local.get $cont)))
 
-    ;; Default: $Num add
+    ;; $Num add (the built-in fast path).
+    (if (ref.test (ref $Num) (local.get $a))
+      (then
+        (return_call $apply_1
+          (local.get $ctx)
+          (call $num_op_plus
+            (ref.cast (ref $Num) (local.get $a))
+            (ref.cast (ref $Num) (local.get $b)))
+          (local.get $cont))))
+
+    ;; Cascade miss (a user type): dispatch through the OpPlus registry.
+    ;; Apply the resolved impl to (a, b) with our own cont: apply_3's args
+    ;; list is [cont, a, b] (cont is the head, real args follow).
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpPlus) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then
+        (return_call $apply_3
+          (call $args_prepend (ref.as_non_null (local.get $cont))
+            (call $args_prepend (ref.as_non_null (local.get $a))
+              (call $args_prepend (ref.as_non_null (local.get $b)) (call $args_empty))))
+          (local.get $ctx)
+          (local.get $impl))))
+
+    ;; No impl: fall through to the $Num cast (traps with a type error).
     (return_call $apply_1
       (local.get $ctx)
       (call $num_op_plus
@@ -1772,28 +1805,32 @@
           (i64.shl (i64.extend_i32_u (local.get $t1))    (i64.const 24)))
         (i64.extend_i32_u (local.get $t2)))))
 
-  ;; register(reg, proto, impl) -> reg'
-  ;; CPS args = [cont, reg, proto, impl]. Reads impl's fn-type params for the
-  ;; arg-type ids; returns an updated registry rec to cont.
+  ;; register(reg, proto, arg_types, impl) -> reg'
+  ;; CPS args = [cont, reg, proto, arg_types, impl]. `arg_types` is a fink
+  ;; list of the dispatch types, in declared order ([T1, T2]); their arena
+  ;; ids form the key. STOP-GAP: the types are handed in explicitly because
+  ;; there is no HM inference yet to recover them from a plain impl fn. When
+  ;; inference lands, `arg_types` drops and the impl fn's inferred type keys
+  ;; it (impl becomes a compiler construct that unifies the fn's principal
+  ;; type against the protocol generic).
   (elem declare func $register_apply)
   (func $register_apply (type $Fn3)
     (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
     (local $cont (ref null any))
     (local $reg (ref null any))
     (local $proto (ref null any))
+    (local $arg_types (ref $List))
     (local $impl (ref null any))
-    (local $fntype (ref null any))
 
-    (local.set $cont  (call $args_head (local.get $args)))
-    (local.set $args  (call $args_tail (local.get $args)))
-    (local.set $reg   (call $args_head (local.get $args)))
-    (local.set $args  (call $args_tail (local.get $args)))
-    (local.set $proto (call $args_head (local.get $args)))
-    (local.set $args  (call $args_tail (local.get $args)))
-    (local.set $impl  (call $args_head (local.get $args)))
-
-    ;; impl is a $FnInst; its nominal type is the concrete $FnType.
-    (local.set $fntype (call $get_type (local.get $impl)))
+    (local.set $cont      (call $args_head (local.get $args)))
+    (local.set $args      (call $args_tail (local.get $args)))
+    (local.set $reg       (call $args_head (local.get $args)))
+    (local.set $args      (call $args_tail (local.get $args)))
+    (local.set $proto     (call $args_head (local.get $args)))
+    (local.set $args      (call $args_tail (local.get $args)))
+    (local.set $arg_types (ref.cast (ref $List) (call $args_head (local.get $args))))
+    (local.set $args      (call $args_tail (local.get $args)))
+    (local.set $impl      (call $args_head (local.get $args)))
 
     (return_call $apply_1
       (local.get $ctx)
@@ -1801,8 +1838,8 @@
         (local.get $reg)
         (call $proto_key
           (call $type_arena_id (local.get $proto))
-          (call $fn_param_type_id (local.get $fntype) (i32.const 1))
-          (call $fn_param_type_id (local.get $fntype) (i32.const 0)))
+          (call $type_arena_id (call $list_head (local.get $arg_types)))
+          (call $type_arena_id (call $list_head (call $list_tail (local.get $arg_types)))))
         (ref.cast (ref eq) (local.get $impl)))
       (local.get $cont)))
 
@@ -1848,6 +1885,65 @@
 
   (func $resolve (@pub) (result (ref any))
     (global.get $resolve_closure))
+
+
+  ;; =========================================================================
+  ;; Operator cascade-miss dispatch
+  ;; =========================================================================
+  ;;
+  ;; When an op_* cascade reaches a type it doesn't hardcode (a user type),
+  ;; it consults the protocol registry. The registry lives at a ctx slot
+  ;; keyed by a fink-minted `unique _`; std/protocols.fnk hands that key to
+  ;; `set_protocols_key` at init so this wat code can name the slot. The
+  ;; operator PROTOCOL TYPE (OpPlus/...) comes from rt/operators.wat globals,
+  ;; set by std/operators.fnk. Both are only READ on a miss (user type),
+  ;; which can't happen before those fink modules loaded -- but we null-guard
+  ;; defensively and fall through to the original trap if unset.
+
+  ;; The protocol-registry ctx-slot key (a fink-minted opaque), stashed by
+  ;; std/protocols.fnk via set_protocols_key.
+  (global $protocols_key (mut (ref null any)) (ref.null none))
+
+  (elem declare func $set_protocols_key_apply)
+  (func $set_protocols_key_apply (type $Fn3)
+    (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (local $cont (ref null any))
+    (local $key (ref null any))
+    (local.set $cont (call $args_head (local.get $args)))
+    (local.set $args (call $args_tail (local.get $args)))
+    (local.set $key  (call $args_head (local.get $args)))
+    (global.set $protocols_key (local.get $key))
+    (return_call $apply_1 (local.get $ctx) (local.get $key) (local.get $cont)))
+
+  (global $set_protocols_key_closure (ref $Closure)
+    (struct.new $Closure (ref.func $set_protocols_key_apply) (ref.null $Captures)))
+
+  (func $set_protocols_key (@pub) (result (ref any))
+    (global.get $set_protocols_key_closure))
+
+  ;; lookup_op_impl(ctx, proto, a, b) -> the impl closure, or null if the
+  ;; registry/key/proto isn't set or no impl is registered for (proto,ta,tb).
+  (func $lookup_op_impl
+    (param $ctx (ref null any)) (param $proto (ref null any))
+    (param $a (ref null any)) (param $b (ref null any))
+    (result (ref null any))
+    (local $reg (ref null any))
+    ;; No key set yet, or no protocol type -> no impl.
+    (if (ref.is_null (global.get $protocols_key)) (then (return (ref.null any))))
+    (if (ref.is_null (local.get $proto)) (then (return (ref.null any))))
+    ;; reg = ctx.user.(protocols_key)
+    (local.set $reg
+      (call $dict_get_any
+        (call $ctx_user (local.get $ctx))
+        (global.get $protocols_key)))
+    (if (ref.is_null (local.get $reg)) (then (return (ref.null any))))
+    (return
+      (call $dict_get
+        (ref.cast (ref $Dict) (local.get $reg))
+        (call $proto_key
+          (call $type_arena_id (local.get $proto))
+          (call $type_id_of (local.get $a))
+          (call $type_id_of (local.get $b))))))
 
 
 )
