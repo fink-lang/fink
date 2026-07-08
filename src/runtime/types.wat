@@ -81,6 +81,8 @@
     (func $dict_copy_by_keys (param (ref null any)) (param (ref null any)) (result (ref $Dict))))
   (import "rt/list.wat" "List" (type $List (sub any)))
   (import "rt/list.wat" "empty" (func $list_empty (result (ref $List))))
+  (import "rt/list.wat" "list_head" (func $list_head (param (ref $List)) (result (ref any))))
+  (import "rt/list.wat" "list_tail" (func $list_tail (param (ref $List)) (result (ref $List))))
   (import "rt/list.wat" "prepend"
     (func $list_prepend (param (ref any)) (param (ref $List)) (result (ref $List))))
   (import "rt/list.wat" "concat"
@@ -561,6 +563,41 @@
   (func $fn_type_result_of (@pub)
     (param $t (ref null any)) (result (ref null any))
     (struct.get $FnType $result (ref.cast (ref $FnType) (local.get $t))))
+
+  ;; type_arena_id(t) -> the dense i32 arena id of a $Type. This is the
+  ;; scalar used to key protocol dispatch (see rt/protocols.wat register/
+  ;; resolve). For a value's type, use type_id_of.
+  (func $type_arena_id (@pub)
+    (param $t (ref null any)) (result i32)
+    (struct.get $Type $id (ref.cast (ref $Type) (local.get $t))))
+
+  ;; type_id_of(val) -> the dense i32 arena id of a value's nominal type.
+  ;; Resolves the value's $Type via get_type, then reads its arena id.
+  (func $type_id_of (@pub)
+    (param $val (ref null any)) (result i32)
+    (call $type_arena_id (call $get_type (local.get $val))))
+
+  ;; fn_param_type_id(fntype, idx) -> the arena id of the idx-th parameter
+  ;; type of a $FnType. `$params` is REVERSE-stored (cons-prepended), so a
+  ;; declared `fn A, B:` yields the list [B, A]; idx is the position in that
+  ;; stored (reversed) order -- idx 0 is the LAST declared param. Callers
+  ;; (register/resolve) must use the same convention on both sides so the
+  ;; packed key matches; they need not un-reverse.
+  (func $fn_param_type_id (@pub)
+    (param $fntype (ref null any)) (param $idx i32) (result i32)
+    (local $lst (ref $List))
+    (local $i i32)
+    (local.set $lst
+      (ref.cast (ref $List)
+        (struct.get $FnType $params (ref.cast (ref $FnType) (local.get $fntype)))))
+    (local.set $i (local.get $idx))
+    (block $done
+      (loop $walk
+        (br_if $done (i32.eqz (local.get $i)))
+        (local.set $lst (call $list_tail (local.get $lst)))
+        (local.set $i (i32.sub (local.get $i) (i32.const 1)))
+        (br $walk)))
+    (call $type_arena_id (call $list_head (local.get $lst))))
 
 
   ;; -- type_inherit ----------------------------------------------------

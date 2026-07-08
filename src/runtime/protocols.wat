@@ -105,6 +105,21 @@
   (import "rt/list.wat" "seq_concat"
     (func $list_seq_concat (param $ctx (ref null any)) (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))))
 
+  ;; Protocol-registry primitives: the $Fn3 ABI (register/resolve are $Fn3
+  ;; closures), args-list accessors, type-id extraction, packed-key boxing,
+  ;; and dict get/put over the registry rec.
+  (import "rt/apply.wat" "Fn3" (type $Fn3 (func (param (ref null any) (ref null any) (ref null any)))))
+  (import "rt/apply.wat" "Captures" (type $Captures (array (mut (ref null any)))))
+  (import "rt/apply.wat" "args_head" (func $args_head (param (ref null any)) (result (ref any))))
+  (import "rt/apply.wat" "args_tail" (func $args_tail (param (ref null any)) (result (ref null any))))
+  (import "rt/types.wat" "type_arena_id" (func $type_arena_id (param (ref null any)) (result i32)))
+  (import "rt/types.wat" "type_id_of" (func $type_id_of (param (ref null any)) (result i32)))
+  (import "rt/types.wat" "get_type" (func $get_type (param (ref null any)) (result (ref null any))))
+  (import "rt/types.wat" "fn_param_type_id" (func $fn_param_type_id (param (ref null any)) (param i32) (result i32)))
+  (import "rt/int.wat" "_box_i64" (func $box_i64 (param i64) (result (ref $I64))))
+  (import "rt/dict.wat" "get" (func $dict_get (param (ref $Dict)) (param (ref eq)) (result (ref null eq))))
+  (import "rt/dict.wat" "_rec_set_any" (func $rec_set_any (param (ref null any)) (param (ref eq)) (param (ref eq)) (result (ref $Dict))))
+
   ;; Func imports — set ops
   (import "rt/set.wat" "op_plus"     (func $set_op_plus     (param $b (ref $Set)) (result (ref $Set))))
   (import "rt/set.wat" "op_minus"    (func $set_op_minus    (param $b (ref $Set)) (result (ref $Set))))
@@ -1723,6 +1738,116 @@
         (ref.cast (ref $Num) (local.get $a))
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
+
+
+  ;; =========================================================================
+  ;; Protocol registry — register / resolve
+  ;; =========================================================================
+  ;;
+  ;; A stop-gap runtime resolver for ad-hoc polymorphism. An impl is keyed by
+  ;; the triple (protocol, arg-type-1, arg-type-2), packed into one i64:
+  ;;
+  ;;     key = (proto_id << 48) | (t1 << 24) | t2      ;; 16 / 24 / 24 bits
+  ;;
+  ;; The fields are dense arena type-ids. Widths are UNGUARDED: ids are
+  ;; assumed < 2^24 (types) / 2^16 (protocols); no program comes close, and
+  ;; this whole path is meant to be erased by inference once statically-known
+  ;; call sites monomorphize to direct calls. If the id space is ever stressed
+  ;; a truncated id would alias two types onto one key -- add a range check in
+  ;; register_type then.
+  ;;
+  ;; The registry is a plain rec ({} from fink); register returns an updated
+  ;; rec, resolve looks the impl up. Both are $Fn3 closures fink imports.
+  ;;
+  ;; Param-type order: fn-type $params are reverse-stored, so idx 0 is the
+  ;; LAST declared param (t2) and idx 1 is the first (t1). resolve keys the
+  ;; first value's type as t1 and the second as t2, matching.
+
+  ;; pack(proto_id, t1, t2) -> boxed i64 key.
+  (func $proto_key (param $proto i32) (param $t1 i32) (param $t2 i32) (result (ref $I64))
+    (call $box_i64
+      (i64.or
+        (i64.or
+          (i64.shl (i64.extend_i32_u (local.get $proto)) (i64.const 48))
+          (i64.shl (i64.extend_i32_u (local.get $t1))    (i64.const 24)))
+        (i64.extend_i32_u (local.get $t2)))))
+
+  ;; register(reg, proto, impl) -> reg'
+  ;; CPS args = [cont, reg, proto, impl]. Reads impl's fn-type params for the
+  ;; arg-type ids; returns an updated registry rec to cont.
+  (elem declare func $register_apply)
+  (func $register_apply (type $Fn3)
+    (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (local $cont (ref null any))
+    (local $reg (ref null any))
+    (local $proto (ref null any))
+    (local $impl (ref null any))
+    (local $fntype (ref null any))
+
+    (local.set $cont  (call $args_head (local.get $args)))
+    (local.set $args  (call $args_tail (local.get $args)))
+    (local.set $reg   (call $args_head (local.get $args)))
+    (local.set $args  (call $args_tail (local.get $args)))
+    (local.set $proto (call $args_head (local.get $args)))
+    (local.set $args  (call $args_tail (local.get $args)))
+    (local.set $impl  (call $args_head (local.get $args)))
+
+    ;; impl is a $FnInst; its nominal type is the concrete $FnType.
+    (local.set $fntype (call $get_type (local.get $impl)))
+
+    (return_call $apply_1
+      (local.get $ctx)
+      (call $rec_set_any
+        (local.get $reg)
+        (call $proto_key
+          (call $type_arena_id (local.get $proto))
+          (call $fn_param_type_id (local.get $fntype) (i32.const 1))
+          (call $fn_param_type_id (local.get $fntype) (i32.const 0)))
+        (ref.cast (ref eq) (local.get $impl)))
+      (local.get $cont)))
+
+  (global $register_closure (ref $Closure)
+    (struct.new $Closure (ref.func $register_apply) (ref.null $Captures)))
+
+  (func $register (@pub) (result (ref any))
+    (global.get $register_closure))
+
+  ;; resolve(reg, proto, a, b) -> impl
+  ;; CPS args = [cont, reg, proto, a, b]. Keys on the runtime types of a, b.
+  (elem declare func $resolve_apply)
+  (func $resolve_apply (type $Fn3)
+    (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (local $cont (ref null any))
+    (local $reg (ref null any))
+    (local $proto (ref null any))
+    (local $a (ref null any))
+    (local $b (ref null any))
+
+    (local.set $cont  (call $args_head (local.get $args)))
+    (local.set $args  (call $args_tail (local.get $args)))
+    (local.set $reg   (call $args_head (local.get $args)))
+    (local.set $args  (call $args_tail (local.get $args)))
+    (local.set $proto (call $args_head (local.get $args)))
+    (local.set $args  (call $args_tail (local.get $args)))
+    (local.set $a     (call $args_head (local.get $args)))
+    (local.set $args  (call $args_tail (local.get $args)))
+    (local.set $b     (call $args_head (local.get $args)))
+
+    (return_call $apply_1
+      (local.get $ctx)
+      (call $dict_get
+        (ref.cast (ref $Dict) (local.get $reg))
+        (call $proto_key
+          (call $type_arena_id (local.get $proto))
+          (call $type_id_of (local.get $a))
+          (call $type_id_of (local.get $b))))
+      (local.get $cont)))
+
+  (global $resolve_closure (ref $Closure)
+    (struct.new $Closure (ref.func $resolve_apply) (ref.null $Captures)))
+
+  (func $resolve (@pub) (result (ref any))
+    (global.get $resolve_closure))
 
 
 )

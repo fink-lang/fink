@@ -1,0 +1,39 @@
+{test, equals, not_equals, skip} = import 'std/testing.fnk'
+
+{protocol, impl} = import './protocols.fnk'
+
+
+
+NiOp = type T1, T2: fn T1, T2: _
+
+ni = protocol NiOp
+
+Foo = type: _
+Bar = type: _
+
+FooBar = NiOp Foo, Bar
+BarFoo = NiOp Bar, Foo
+
+foo_bar = FooBar fn Foo a; Bar b:
+  'foo_bar: ${a + b}'
+
+bar_foo = BarFoo fn Bar a; Foo b:
+  'bar_foo: ${a + b}'
+
+
+
+test 'register and resolve a binary protocol impl', fn:
+  impl NiOp, foo_bar
+  impl NiOp, bar_foo
+
+  foo = Foo 11
+  bar = Bar 31
+
+  equals
+    ni foo, bar
+    'foo_bar: 42'
+
+  equals
+    ni bar, foo
+    'bar_foo: 42'
+

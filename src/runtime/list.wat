@@ -79,6 +79,21 @@
     (struct.new $Cons (local.get $head) (local.get $tail)))
 
 
+  ;; -- Accessors -------------------------------------------------------
+
+  ;; list_head(list) -> the first element. Traps on an empty list; callers
+  ;; guard with is_empty first. Used by cross-wat code that walks a cons list
+  ;; directly (e.g. reading fn-type param types).
+  (func $list_head (@pub)
+    (param $list (ref $List)) (result (ref any))
+    (struct.get $Cons $head (ref.cast (ref $Cons) (local.get $list))))
+
+  ;; list_tail(list) -> the rest of the list. Traps on an empty list.
+  (func $list_tail (@pub)
+    (param $list (ref $List)) (result (ref $List))
+    (struct.get $Cons $tail (ref.cast (ref $Cons) (local.get $list))))
+
+
   ;; -- Predicates ------------------------------------------------------
 
   ;; Is this list empty?

@@ -1,0 +1,27 @@
+{test, equals, not_equals, skip} = import 'std/testing.fnk'
+
+{int} = import 'std/int.fnk'
+{register, resolve} = import 'rt/protocols.wat'
+
+
+test 'register and resolve a binary protocol impl', fn:
+  Foo = type: _
+  Bar = type: _
+
+  OpPlus = type T1, T2: fn T1, T2: int
+
+  AddFooBar = OpPlus Foo, Bar
+
+  add_foo_bar = AddFooBar fn Foo a; Bar b:
+    a + b
+
+  reg = register {}, OpPlus, add_foo_bar
+
+  foo = Foo 11
+  bar = Bar 31
+
+  plus = resolve reg, OpPlus, foo, bar
+
+  equals
+    plus foo, bar
+    42

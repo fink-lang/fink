@@ -1,0 +1,25 @@
+{register, resolve} = import 'rt/protocols.wat'
+{unique, init_ctx, get_ctx_for} = import 'std/effects.fnk'
+
+
+protocols = unique _
+
+upd_ctx = init_ctx protocols, {}
+
+# protocols.wat needs the key to resolve registrations
+# set_ctx_key protocols
+
+
+protocol = fn ProtocolType: fn a, b:
+  reg = get_ctx_for protocols
+  impl_fn = resolve reg, ProtocolType, a, b
+  impl_fn a, b
+
+
+
+impl = fn OpType, typed_impl:
+
+  upd_ctx fn reg:
+    register reg, OpType, typed_impl
+
+  typed_impl
