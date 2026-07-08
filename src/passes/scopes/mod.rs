@@ -792,11 +792,18 @@ fn walk_node<'src>(ast: &Ast<'src>, id: AstId, scope: ScopeId, ctx: &mut Ctx<'sr
       // Create a new fn scope.
       let fn_scope = ctx.push_scope(ScopeKind::Fn, Some(scope), id);
 
-      // Register params as bindings in the fn scope.
+      // Register params as bindings in the fn scope, then resolve any
+      // refs inside them — type tags (`fn Foo a:`) and predicate/guard
+      // heads (`fn is_even a:`) are references, not binding sites, and
+      // must resolve against the enclosing scopes (mirrors the
+      // destructure-bind path which walks both).
       if let NodeKind::Patterns(pat_items) = &ast.nodes.get(params).kind {
         let param_ids: Vec<AstId> = pat_items.items.to_vec();
-        for param_id in param_ids {
+        for &param_id in param_ids.iter() {
           register_pattern_binds(ast, param_id, fn_scope, ctx);
+        }
+        for &param_id in param_ids.iter() {
+          walk_pattern_refs(ast, param_id, fn_scope, ctx);
         }
       }
 

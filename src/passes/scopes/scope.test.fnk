@@ -676,3 +676,20 @@ test 'typed whole-value bind registers name', fn:
       bind 0, 'Foo'
       unresolved 'foo'
       ref 'Foo', 0
+
+
+test 'typed fn param resolves the type tag', fn:
+  scope ƒink:
+    Foo = type _
+    app = fn Foo a: a
+  | equals ƒink:
+    scope 19, 'module',
+
+      scope 2, 'type'
+      bind 0, 'Foo'
+
+      scope 10, 'fn',
+        bind 6, 'a'
+        ref 'Foo', 0, depth 1
+        ref 'a', 6
+      bind 4, 'app'
