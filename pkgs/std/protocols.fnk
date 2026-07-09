@@ -1,4 +1,4 @@
-{register, resolve, set_protocols_key} = import 'rt/protocols.wat'
+{register, resolve, set_protocols_key, proto_dispatcher} = import 'rt/protocols.wat'
 {unique, init_ctx, get_ctx_for} = import 'std/effects.fnk'
 
 
@@ -11,10 +11,12 @@ upd_ctx = init_ctx protocols, {}
 set_protocols_key protocols
 
 
-protocol = fn ProtocolType: fn ..args:
-  reg = get_ctx_for protocols
-  impl_fn = resolve reg, ProtocolType, ..args
-  impl_fn ..args
+protocol = fn ProtocolType:
+  dispatch = proto_dispatcher ProtocolType, fn ..args:
+    reg = get_ctx_for protocols
+    impl_fn = resolve reg, dispatch, ..args
+    impl_fn ..args
+  dispatch
 
 
 
@@ -28,8 +30,8 @@ protocol = fn ProtocolType: fn ..args:
 # types from a plain impl fn. The substrate below (registry ctx slot,
 # register/resolve) is what the compiler-generated code will call into, and
 # stays.
-impl = fn OpType, arg_types, impl_fn:
+impl = fn proto, arg_types, impl_fn:
   upd_ctx fn reg:
-    register reg, OpType, arg_types, impl_fn
+    register reg, proto, arg_types, impl_fn
 
   impl_fn

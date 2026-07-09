@@ -1,12 +1,10 @@
-{test, equals, not_equals, skip} = import 'std/testing.fnk'
+{test, equals} = import 'std/testing.fnk'
 
 {protocol, impl} = import './protocols.fnk'
 
 
-
-NiOp = type T1, T2: fn T1, T2: _
-
-ni = protocol NiOp
+ni = protocol type T1, T2:
+  fn T1, T2: _
 
 Foo = type: _
 Bar = type: _
@@ -19,10 +17,9 @@ bar_foo = fn Bar a; Foo b:
   'bar_foo: ${a + b}'
 
 
-
 test 'register and resolve a binary protocol impl', fn:
-  impl NiOp, [Foo, Bar], foo_bar
-  impl NiOp, [Bar, Foo], bar_foo
+  impl ni, [Foo, Bar], foo_bar
+  impl ni, [Bar, Foo], bar_foo
 
   foo = Foo 11
   bar = Bar 31
@@ -37,33 +34,29 @@ test 'register and resolve a binary protocol impl', fn:
 
 
 # Unary user protocol.
-UnOp = type T1:
+un = protocol type T1:
   fn T1: _
-
-un = protocol UnOp
 
 show_foo = fn Foo _:
   'foo!'
 
 test 'unary user protocol dispatches', fn:
-  impl UnOp, [Foo], show_foo
+  impl un, [Foo], show_foo
   equals
     un Foo 1
     'foo!'
 
 
 # Ternary user protocol.
-TriOp = type T1, T2, T3:
+tri = protocol type T1, T2, T3:
   fn T1, T2, T3: _
-
-tri = protocol TriOp
 
 pick_mid = fn Foo _; Bar b; Foo _:
   'mid: ${b}'
 
 
 test 'ternary user protocol dispatches', fn:
-  impl TriOp, [Foo, Bar, Foo], pick_mid
+  impl tri, [Foo, Bar, Foo], pick_mid
 
   equals
     tri

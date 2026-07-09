@@ -894,6 +894,18 @@
         (ref.as_non_null (call $args_head (call $args_tail (local.get $args)))))
       (call $args_head (local.get $args))))
 
+  ;; tag_fn(type, closure) -> $FnInst -- tag `closure` as an instance of `type`,
+  ;; the raw form of what `$_fn_ctor` does on a fn-type application. Used by the
+  ;; protocol dispatcher: a `protocol P` closure is tagged with P's type-id so
+  ;; the dispatcher is a genuine typed function (a `P` guard recognizes it),
+  ;; not a bare closure. `type` may be a generic $Type (e.g. OpPlus) -- only its
+  ;; arena id is read; no fn-type shape is required.
+  (func $tag_fn (@pub)
+      (param $type (ref null any)) (param $closure (ref null any)) (result (ref any))
+    (struct.new $FnInst
+      (struct.get $Type $id (ref.cast (ref $Type) (local.get $type)))
+      (ref.as_non_null (local.get $closure))))
+
   ;; is_generic_type(t) -> i32 -- read the `$generic` flag. 1 once type_set_new
   ;; has made the type generic (applying it binds params -> a concrete type),
   ;; else 0. Lets other modules (protocols.wat) allow a generic rec-type to be

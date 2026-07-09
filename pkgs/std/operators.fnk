@@ -1,146 +1,149 @@
 {
-  rt_set_type_OpPlus, rt_set_type_OpMinus, rt_set_type_OpMul
-  rt_set_type_OpDiv, rt_set_type_OpIntDiv, rt_set_type_OpRem
-  rt_set_type_OpIntMod, rt_set_type_OpDivMod, rt_set_type_OpPow
-  rt_set_type_OpEq, rt_set_type_OpNeq, rt_set_type_OpLt
-  rt_set_type_OpLte, rt_set_type_OpGt, rt_set_type_OpGte
-  rt_set_type_OpDisjoint, rt_set_type_OpAnd, rt_set_type_OpOr
-  rt_set_type_OpXor, rt_set_type_OpShl, rt_set_type_OpShr
-  rt_set_type_OpRotL, rt_set_type_OpRotR, rt_set_type_OpIn
-  rt_set_type_OpNotIn, rt_set_type_OpNot, rt_set_type_OpDot
-  rt_set_type_OpRngExcl, rt_set_type_OpRngIncl, rt_set_type_OpRngFrom
-  rt_set_type_OpEmpty
+  set_protocol_OpPlus, set_protocol_OpMinus, set_protocol_OpMul
+  set_protocol_OpDiv, set_protocol_OpIntDiv, set_protocol_OpRem
+  set_protocol_OpIntMod, set_protocol_OpDivMod, set_protocol_OpPow
+  set_protocol_OpEq, set_protocol_OpNeq, set_protocol_OpLt
+  set_protocol_OpLte, set_protocol_OpGt, set_protocol_OpGte
+  set_protocol_OpDisjoint, set_protocol_OpAnd, set_protocol_OpOr
+  set_protocol_OpXor, set_protocol_OpShl, set_protocol_OpShr
+  set_protocol_OpRotL, set_protocol_OpRotR, set_protocol_OpIn
+  set_protocol_OpNotIn, set_protocol_OpNot, set_protocol_OpDot
+  set_protocol_OpRngExcl, set_protocol_OpRngIncl, set_protocol_OpRngFrom
+  set_protocol_OpEmpty
 } = import 'rt/operators.wat'
 
 {bool} = import 'std/bool.fnk'
+{protocol} = import 'std/protocols.fnk'
 
 
-OpPlus = type T1, T2:
+op_plus = protocol type T1, T2:
   fn T1, T2: _
 
-OpMinus = type T1, T2:
+op_minus = protocol type T1, T2:
   fn T1, T2: _
 
-OpMul = type T1, T2:
+op_mul = protocol type T1, T2:
   fn T1, T2: _
 
-OpDiv = type T1, T2:
+op_div = protocol type T1, T2:
   fn T1, T2: _
 
-OpIntDiv = type T1, T2:
+op_int_div = protocol type T1, T2:
   fn T1, T2: _
 
-OpRem = type T1, T2:
+op_rem = protocol type T1, T2:
   fn T1, T2: _
 
-OpIntMod = type T1, T2:
+op_int_mod = protocol type T1, T2:
   fn T1, T2: _
 
-OpDivMod = type T1, T2:
+op_div_mod = protocol type T1, T2:
   fn T1, T2: _
 
-OpPow = type T1, T2:
+op_pow = protocol type T1, T2:
   fn T1, T2: _
 
-OpEq = type T1, T2:
+op_eq = protocol type T1, T2:
   fn T1, T2: bool
 
-OpNeq = type T1, T2:
+op_neq = protocol type T1, T2:
   fn T1, T2: bool
 
-OpLt = type T1, T2:
+op_lt = protocol type T1, T2:
   fn T1, T2: bool
 
-OpLte = type T1, T2:
+op_lte = protocol type T1, T2:
   fn T1, T2: bool
 
-OpGt = type T1, T2:
+op_gt = protocol type T1, T2:
   fn T1, T2: bool
 
-OpGte = type T1, T2:
+op_gte = protocol type T1, T2:
   fn T1, T2: bool
 
-OpDisjoint = type T1, T2:
+op_disjoint = protocol type T1, T2:
   fn T1, T2: bool
 
-OpAnd = type T1, T2:
+op_and = protocol type T1, T2:
   fn T1, T2: _
 
-OpOr = type T1, T2:
+op_or = protocol type T1, T2:
   fn T1, T2: _
 
-OpXor = type T1, T2:
+op_xor = protocol type T1, T2:
   fn T1, T2: _
 
-OpShl = type T1, T2:
+op_shl = protocol type T1, T2:
   fn T1, T2: _
 
-OpShr = type T1, T2:
+op_shr = protocol type T1, T2:
   fn T1, T2: _
 
-OpRotL = type T1, T2:
+op_rot_l = protocol type T1, T2:
   fn T1, T2: _
 
-OpRotR = type T1, T2:
+op_rot_r = protocol type T1, T2:
   fn T1, T2: _
 
-OpIn = type T1, T2:
+op_in = protocol type T1, T2:
   fn T1, T2: bool
 
-OpNotIn = type T1, T2:
+op_not_in = protocol type T1, T2:
   fn T1, T2: bool
 
-OpNot = type T1:
+op_not = protocol type T1:
   fn T1: _
 
-OpDot = type T1, T2:
+op_dot = protocol type T1, T2:
   fn T1, T2: _
 
 # `..` exclusive range, `...` inclusive range (both binary).
-OpRngExcl = type T1, T2:
+op_rng_excl = protocol type T1, T2:
   fn T1, T2: _
 
-OpRngIncl = type T1, T2:
+op_rng_incl = protocol type T1, T2:
   fn T1, T2: _
 
 # `a..` open-from range (unary).
-OpRngFrom = type T1:
+op_rng_from = protocol type T1:
   fn T1: _
 
 # `empty x` -- iteration predicate (unary). Compiler-internal today
 # (emitted by match lowering); the keystone for a future iter protocol
 # that `[..]`/destructuring resolves against.
-OpEmpty = type T1:
+
+op_empty = protocol type T1:
   fn T1: bool
 
-rt_set_type_OpPlus OpPlus
-rt_set_type_OpMinus OpMinus
-rt_set_type_OpMul OpMul
-rt_set_type_OpDiv OpDiv
-rt_set_type_OpIntDiv OpIntDiv
-rt_set_type_OpRem OpRem
-rt_set_type_OpIntMod OpIntMod
-rt_set_type_OpDivMod OpDivMod
-rt_set_type_OpPow OpPow
-rt_set_type_OpEq OpEq
-rt_set_type_OpNeq OpNeq
-rt_set_type_OpLt OpLt
-rt_set_type_OpLte OpLte
-rt_set_type_OpGt OpGt
-rt_set_type_OpGte OpGte
-rt_set_type_OpDisjoint OpDisjoint
-rt_set_type_OpAnd OpAnd
-rt_set_type_OpOr OpOr
-rt_set_type_OpXor OpXor
-rt_set_type_OpShl OpShl
-rt_set_type_OpShr OpShr
-rt_set_type_OpRotL OpRotL
-rt_set_type_OpRotR OpRotR
-rt_set_type_OpIn OpIn
-rt_set_type_OpNotIn OpNotIn
-rt_set_type_OpNot OpNot
-rt_set_type_OpDot OpDot
-rt_set_type_OpRngExcl OpRngExcl
-rt_set_type_OpRngIncl OpRngIncl
-rt_set_type_OpRngFrom OpRngFrom
-rt_set_type_OpEmpty OpEmpty
+
+set_protocol_OpPlus op_plus
+set_protocol_OpMinus op_minus
+set_protocol_OpMul op_mul
+set_protocol_OpDiv op_div
+set_protocol_OpIntDiv op_int_div
+set_protocol_OpRem op_rem
+set_protocol_OpIntMod op_int_mod
+set_protocol_OpDivMod op_div_mod
+set_protocol_OpPow op_pow
+set_protocol_OpEq op_eq
+set_protocol_OpNeq op_neq
+set_protocol_OpLt op_lt
+set_protocol_OpLte op_lte
+set_protocol_OpGt op_gt
+set_protocol_OpGte op_gte
+set_protocol_OpDisjoint op_disjoint
+set_protocol_OpAnd op_and
+set_protocol_OpOr op_or
+set_protocol_OpXor op_xor
+set_protocol_OpShl op_shl
+set_protocol_OpShr op_shr
+set_protocol_OpRotL op_rot_l
+set_protocol_OpRotR op_rot_r
+set_protocol_OpIn op_in
+set_protocol_OpNotIn op_not_in
+set_protocol_OpNot op_not
+set_protocol_OpDot op_dot
+set_protocol_OpRngExcl op_rng_excl
+set_protocol_OpRngIncl op_rng_incl
+set_protocol_OpRngFrom op_rng_from
+set_protocol_OpEmpty op_empty

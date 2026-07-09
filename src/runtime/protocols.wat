@@ -119,6 +119,7 @@
   (import "rt/types.wat" "type_id_of" (func $type_id_of (param (ref null any)) (result i32)))
   (import "rt/types.wat" "get_type" (func $get_type (param (ref null any)) (result (ref null any))))
   (import "rt/types.wat" "fn_param_type_id" (func $fn_param_type_id (param (ref null any)) (param i32) (result i32)))
+  (import "rt/types.wat" "tag_fn" (func $tag_fn (param (ref null any)) (param (ref null any)) (result (ref any))))
   (import "rt/int.wat" "_box_i64" (func $box_i64 (param i64) (result (ref $I64))))
   (import "rt/dict.wat" "get" (func $dict_get (param (ref $Dict)) (param (ref eq)) (result (ref null eq))))
   (import "rt/dict.wat" "get_any" (func $dict_get_any (param (ref null any)) (param (ref null any)) (result (ref null any))))
@@ -1876,6 +1877,14 @@
           (i64.shl (i64.extend_i32_u (local.get $t2))    (i64.const 16))
           (i64.extend_i32_u (local.get $t3))))))
 
+  ;; proto_id(x) -> the dense arena id keying the registry. A protocol is always
+  ;; named by its dispatcher -- a $FnInst tagged with the protocol type's id
+  ;; ($proto_dispatcher). register (via impl), resolve (inside the dispatcher),
+  ;; and lookup_op_key (the operator cascade-miss, reading the stored dispatcher)
+  ;; all pass the dispatcher, so its tagged type-id is the key.
+  (func $proto_id (param $x (ref null any)) (result i32)
+    (call $type_id_of (local.get $x)))
+
   ;; register(reg, proto, arg_types, impl) -> reg'
   ;; CPS args = [cont, reg, proto, arg_types, impl]. `arg_types` is a fink
   ;; list of the dispatch types, in declared order ([T1, T2]); their arena
@@ -1908,7 +1917,7 @@
       (call $rec_set_any
         (local.get $reg)
         (call $proto_key
-          (call $type_arena_id (local.get $proto))
+          (call $proto_id (local.get $proto))
           (call $type_id_at (local.get $arg_types) (i32.const 0))
           (call $type_id_at (local.get $arg_types) (i32.const 1))
           (call $type_id_at (local.get $arg_types) (i32.const 2)))
@@ -1945,7 +1954,7 @@
       (call $dict_get
         (ref.cast (ref $Dict) (local.get $reg))
         (call $proto_key
-          (call $type_arena_id (local.get $proto))
+          (call $proto_id (local.get $proto))
           (call $args_type_id_at (local.get $args) (i32.const 0))
           (call $args_type_id_at (local.get $args) (i32.const 1))
           (call $args_type_id_at (local.get $args) (i32.const 2))))
@@ -1956,6 +1965,37 @@
 
   (func $resolve (@pub) (result (ref any))
     (global.get $resolve_closure))
+
+
+  ;; proto_dispatcher(proto, f) -> $FnInst -- tag the dispatcher closure `f`
+  ;; with the protocol type `proto`, making `protocol P`'s result a genuine
+  ;; typed function (a `P` guard recognizes it) rather than a bare closure.
+  ;; CPS args = [cont, proto, f]. Arity/shape are not enforced yet: resolve
+  ;; keys on runtime arg types, impl passes types explicitly, so tagging by
+  ;; type-id alone is all the current model needs.
+  (elem declare func $proto_dispatcher_apply)
+  (func $proto_dispatcher_apply (type $Fn3)
+    (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (local $cont (ref null any))
+    (local $proto (ref null any))
+    (local $f (ref null any))
+
+    (local.set $cont  (call $args_head (local.get $args)))
+    (local.set $args  (call $args_tail (local.get $args)))
+    (local.set $proto (call $args_head (local.get $args)))
+    (local.set $args  (call $args_tail (local.get $args)))
+    (local.set $f     (call $args_head (local.get $args)))
+
+    (return_call $apply_1
+      (local.get $ctx)
+      (call $tag_fn (local.get $proto) (local.get $f))
+      (local.get $cont)))
+
+  (global $proto_dispatcher_closure (ref $Closure)
+    (struct.new $Closure (ref.func $proto_dispatcher_apply) (ref.null $Captures)))
+
+  (func $proto_dispatcher (@pub) (result (ref any))
+    (global.get $proto_dispatcher_closure))
 
 
   ;; =========================================================================
@@ -2013,7 +2053,7 @@
       (call $dict_get
         (ref.cast (ref $Dict) (local.get $reg))
         (call $proto_key
-          (call $type_arena_id (local.get $proto))
+          (call $proto_id (local.get $proto))
           (local.get $t1) (local.get $t2) (local.get $t3)))))
 
   ;; lookup_op_impl(ctx, proto, a, b) -> impl or null. Binary miss-path.
