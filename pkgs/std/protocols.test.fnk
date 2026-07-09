@@ -35,3 +35,40 @@ test 'register and resolve a binary protocol impl', fn:
     ni bar, foo
     'bar_foo: 42'
 
+
+# Unary user protocol.
+UnOp = type T1:
+  fn T1: _
+
+un = protocol UnOp
+
+show_foo = fn Foo _:
+  'foo!'
+
+test 'unary user protocol dispatches', fn:
+  impl UnOp, [Foo], show_foo
+  equals
+    un Foo 1
+    'foo!'
+
+
+# Ternary user protocol.
+TriOp = type T1, T2, T3:
+  fn T1, T2, T3: _
+
+tri = protocol TriOp
+
+pick_mid = fn Foo _; Bar b; Foo _:
+  'mid: ${b}'
+
+
+test 'ternary user protocol dispatches', fn:
+  impl TriOp, [Foo, Bar, Foo], pick_mid
+
+  equals
+    tri
+      Foo 1
+      Bar 9
+      Foo 3
+    'mid: 9'
+

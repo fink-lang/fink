@@ -272,7 +272,11 @@
   ;; HAMT copy-on-write).
   (type $TypeTable (array (mut (ref null $Type))))
   (global $type_table (mut (ref null $TypeTable)) (ref.null none))
-  (global $type_count (mut i32) (i32.const 0))
+  ;; Type-ids start at 1: id 0 is RESERVED as the "no type" sentinel. The
+  ;; protocol-dispatch key packs up to three type-ids into one i64 (16 bits
+  ;; each) and uses 0 in a slot to mean "no arg of this arity", so a real
+  ;; type must never carry id 0. Slot 0 of the arena stays null.
+  (global $type_count (mut i32) (i32.const 1))
 
   ;; register_type(t) -> t. Append `t` to the table (growing if full), stamp its
   ;; `$id`, bump the count. Returns `t` (now carrying its id) for chaining.

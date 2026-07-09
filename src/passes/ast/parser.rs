@@ -651,17 +651,22 @@ impl<'src> Parser<'src> {
       }
       if self.at(TokenKind::Semicolon) {
         if inside_nested { break; }
-        let semi = self.bump();
-        if self.at(TokenKind::BlockEnd) && has_block_tok {
-          return Err(ParseError {
-            message: "unexpected ; followed by dedent".into(),
-            loc: semi.loc,
-          });
-        }
-        seps.push(semi);
-        if self.is_arg_start() {
-          let grouped = self.parse_apply_no_block()?;
-          params.push(self.maybe_field_arg(grouped)?);
+        // Each `;` introduces one more strong-grouped arg; loop so
+        // `f a; b; c` collects every group, not just the first extra.
+        loop {
+          let semi = self.bump();
+          if self.at(TokenKind::BlockEnd) && has_block_tok {
+            return Err(ParseError {
+              message: "unexpected ; followed by dedent".into(),
+              loc: semi.loc,
+            });
+          }
+          seps.push(semi);
+          if self.is_arg_start() {
+            let grouped = self.parse_apply_no_block()?;
+            params.push(self.maybe_field_arg(grouped)?);
+          }
+          if !self.at(TokenKind::Semicolon) { break; }
         }
         break;
       }
@@ -828,20 +833,24 @@ impl<'src> Parser<'src> {
           // Leave the semicolon for the outer function to handle
           break;
         }
-        let semi = self.bump();
-        if self.at(TokenKind::BlockEnd) && has_block {
-          return Err(ParseError {
-            message: "unexpected ; followed by dedent".into(),
-            loc: semi.loc,
-          });
-        }
-        // Outer function: semicolon is a strong boundary.
-        // Collect ONE more grouped arg from after the semicolon.
-        seps.push(semi);
-        if self.is_arg_start() {
-          let grouped = if no_block { self.parse_single_arg_no_block()? } else { self.parse_single_arg()? };
-          let grouped = self.maybe_field_arg(grouped)?;
-          args.push(grouped);
+        // Outer function: each `;` is a strong boundary introducing one more
+        // grouped arg. Loop so `f a; b; c` collects all groups (a, b, c), not
+        // just the first two.
+        loop {
+          let semi = self.bump();
+          if self.at(TokenKind::BlockEnd) && has_block {
+            return Err(ParseError {
+              message: "unexpected ; followed by dedent".into(),
+              loc: semi.loc,
+            });
+          }
+          seps.push(semi);
+          if self.is_arg_start() {
+            let grouped = if no_block { self.parse_single_arg_no_block()? } else { self.parse_single_arg()? };
+            let grouped = self.maybe_field_arg(grouped)?;
+            args.push(grouped);
+          }
+          if !self.at(TokenKind::Semicolon) { break; }
         }
         break;
       }

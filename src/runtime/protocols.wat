@@ -124,8 +124,10 @@
   (import "rt/dict.wat" "get_any" (func $dict_get_any (param (ref null any)) (param (ref null any)) (result (ref null any))))
   (import "rt/list.wat" "list_head" (func $list_head (param (ref $List)) (result (ref any))))
   (import "rt/list.wat" "list_tail" (func $list_tail (param (ref $List)) (result (ref $List))))
+  (import "rt/list.wat" "is_empty" (func $list_is_empty (param (ref $List)) (result i32)))
   (import "rt/apply.wat" "ctx_user" (func $ctx_user (param (ref null any)) (result (ref null any))))
   (import "rt/operators.wat" "OpPlus" (func $OpPlus (result (ref null any))))
+  (import "rt/operators.wat" "OpNot" (func $OpNot (result (ref null any))))
   (import "rt/dict.wat" "_rec_set_any" (func $rec_set_any (param (ref null any)) (param (ref eq)) (param (ref eq)) (result (ref $Dict))))
 
   ;; Func imports — set ops
@@ -1055,6 +1057,7 @@
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
+    (local $impl (ref null any))
 
     ;; Try $Num → delegate to int_op_not
     (block $not_num
@@ -1068,7 +1071,26 @@
         (call $num_op_not (local.get $a_num))
         (local.get $cont)))
 
-    ;; Fallback: i31ref boolean not
+    ;; i31ref boolean not (the built-in bool fast path).
+    (if (ref.test (ref i31) (local.get $a))
+      (then
+        (return_call $apply_1
+          (local.get $ctx)
+          (ref.i31 (i32.eqz (i31.get_s (ref.cast (ref i31) (local.get $a)))))
+          (local.get $cont))))
+
+    ;; Cascade miss (a user type): dispatch through the OpNot registry.
+    (local.set $impl (call $lookup_op_impl_unary
+      (local.get $ctx) (call $OpNot) (local.get $a)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then
+        (return_call $apply_3
+          (call $args_prepend (ref.as_non_null (local.get $cont))
+            (call $args_prepend (ref.as_non_null (local.get $a)) (call $args_empty)))
+          (local.get $ctx)
+          (local.get $impl))))
+
+    ;; No impl: fall through to the i31 cast (traps with a type error).
     (return_call $apply_1
       (local.get $ctx)
       (ref.i31 (i32.eqz (i31.get_s (ref.cast (ref i31) (local.get $a)))))
@@ -1796,14 +1818,63 @@
   ;; LAST declared param (t2) and idx 1 is the first (t1). resolve keys the
   ;; first value's type as t1 and the second as t2, matching.
 
-  ;; pack(proto_id, t1, t2) -> boxed i64 key.
-  (func $proto_key (param $proto i32) (param $t1 i32) (param $t2 i32) (result (ref $I64))
+  ;; pack(proto_id, t1, t2, t3) -> boxed i64 key. Four 16-bit fields:
+  ;; proto | t1 | t2 | t3. Unused arg slots pass 0 (the reserved "no type"
+  ;; sentinel), so unary keys as (proto, t1, 0, 0), binary as
+  ;; (proto, t1, t2, 0), ternary fills all three -- arity self-describing by
+  ;; trailing zeros. Ids/protos are assumed < 2^16 (unguarded; no program
+  ;; comes close, and this path is erased by inference at monomorphic sites).
+  ;; type_id_at(list, idx) -> arena id of the idx-th element, or 0 if the
+  ;; list has fewer than idx+1 elements. Lets register pack a 1/2/3-element
+  ;; arg-types list into the fixed 3-slot key, zero-filling missing slots.
+  (func $type_id_at (param $list (ref null any)) (param $idx i32) (result i32)
+    (local $lst (ref $List))
+    (local $i i32)
+    (local.set $lst (ref.cast (ref $List) (local.get $list)))
+    (local.set $i (local.get $idx))
+    (block $done
+      (loop $walk
+        (br_if $done (i32.eqz (local.get $i)))
+        (if (call $list_is_empty (local.get $lst))
+          (then (return (i32.const 0))))
+        (local.set $lst (call $list_tail (local.get $lst)))
+        (local.set $i (i32.sub (local.get $i) (i32.const 1)))
+        (br $walk)))
+    (if (call $list_is_empty (local.get $lst))
+      (then (return (i32.const 0))))
+    (return (call $type_arena_id (call $list_head (local.get $lst)))))
+
+  ;; args_type_id_at(args, idx) -> runtime type-id of the idx-th arg value in
+  ;; a CPS args list, or 0 if the list is shorter. Lets resolve key on any
+  ;; 1-3 args (the arity-agnostic `protocol` dispatcher spreads its args in).
+  (func $args_type_id_at (param $args (ref null any)) (param $idx i32) (result i32)
+    (local $lst (ref $List))
+    (local $i i32)
+    (local.set $lst (ref.cast (ref $List) (local.get $args)))
+    (local.set $i (local.get $idx))
+    (block $done
+      (loop $walk
+        (br_if $done (i32.eqz (local.get $i)))
+        (if (call $list_is_empty (local.get $lst))
+          (then (return (i32.const 0))))
+        (local.set $lst (call $list_tail (local.get $lst)))
+        (local.set $i (i32.sub (local.get $i) (i32.const 1)))
+        (br $walk)))
+    (if (call $list_is_empty (local.get $lst))
+      (then (return (i32.const 0))))
+    (return (call $type_id_of (call $list_head (local.get $lst)))))
+
+  (func $proto_key
+    (param $proto i32) (param $t1 i32) (param $t2 i32) (param $t3 i32)
+    (result (ref $I64))
     (call $box_i64
       (i64.or
         (i64.or
           (i64.shl (i64.extend_i32_u (local.get $proto)) (i64.const 48))
-          (i64.shl (i64.extend_i32_u (local.get $t1))    (i64.const 24)))
-        (i64.extend_i32_u (local.get $t2)))))
+          (i64.shl (i64.extend_i32_u (local.get $t1))    (i64.const 32)))
+        (i64.or
+          (i64.shl (i64.extend_i32_u (local.get $t2))    (i64.const 16))
+          (i64.extend_i32_u (local.get $t3))))))
 
   ;; register(reg, proto, arg_types, impl) -> reg'
   ;; CPS args = [cont, reg, proto, arg_types, impl]. `arg_types` is a fink
@@ -1838,8 +1909,9 @@
         (local.get $reg)
         (call $proto_key
           (call $type_arena_id (local.get $proto))
-          (call $type_arena_id (call $list_head (local.get $arg_types)))
-          (call $type_arena_id (call $list_head (call $list_tail (local.get $arg_types)))))
+          (call $type_id_at (local.get $arg_types) (i32.const 0))
+          (call $type_id_at (local.get $arg_types) (i32.const 1))
+          (call $type_id_at (local.get $arg_types) (i32.const 2)))
         (ref.cast (ref eq) (local.get $impl)))
       (local.get $cont)))
 
@@ -1849,16 +1921,17 @@
   (func $register (@pub) (result (ref any))
     (global.get $register_closure))
 
-  ;; resolve(reg, proto, a, b) -> impl
-  ;; CPS args = [cont, reg, proto, a, b]. Keys on the runtime types of a, b.
+  ;; resolve(reg, proto, ..args) -> impl
+  ;; CPS args = [cont, reg, proto, arg0, arg1, ...]. After cont/reg/proto,
+  ;; the remaining list is the dispatch args (1-3), spread in by the
+  ;; arity-agnostic `protocol` dispatcher. Keys on their runtime types,
+  ;; zero-filling unused slots.
   (elem declare func $resolve_apply)
   (func $resolve_apply (type $Fn3)
     (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
     (local $cont (ref null any))
     (local $reg (ref null any))
     (local $proto (ref null any))
-    (local $a (ref null any))
-    (local $b (ref null any))
 
     (local.set $cont  (call $args_head (local.get $args)))
     (local.set $args  (call $args_tail (local.get $args)))
@@ -1866,9 +1939,6 @@
     (local.set $args  (call $args_tail (local.get $args)))
     (local.set $proto (call $args_head (local.get $args)))
     (local.set $args  (call $args_tail (local.get $args)))
-    (local.set $a     (call $args_head (local.get $args)))
-    (local.set $args  (call $args_tail (local.get $args)))
-    (local.set $b     (call $args_head (local.get $args)))
 
     (return_call $apply_1
       (local.get $ctx)
@@ -1876,8 +1946,9 @@
         (ref.cast (ref $Dict) (local.get $reg))
         (call $proto_key
           (call $type_arena_id (local.get $proto))
-          (call $type_id_of (local.get $a))
-          (call $type_id_of (local.get $b))))
+          (call $args_type_id_at (local.get $args) (i32.const 0))
+          (call $args_type_id_at (local.get $args) (i32.const 1))
+          (call $args_type_id_at (local.get $args) (i32.const 2))))
       (local.get $cont)))
 
   (global $resolve_closure (ref $Closure)
@@ -1921,17 +1992,18 @@
   (func $set_protocols_key (@pub) (result (ref any))
     (global.get $set_protocols_key_closure))
 
-  ;; lookup_op_impl(ctx, proto, a, b) -> the impl closure, or null if the
-  ;; registry/key/proto isn't set or no impl is registered for (proto,ta,tb).
-  (func $lookup_op_impl
+  ;; lookup_op_key(ctx, proto, t1, t2, t3) -> the impl closure or null.
+  ;; Core of the cascade-miss lookup: reads the registry from the ctx slot
+  ;; and probes it with the packed (proto, t1, t2, t3) key. Callers supply
+  ;; the arg type-ids (0 for unused slots), so the same lookup serves unary,
+  ;; binary and ternary operators.
+  (func $lookup_op_key
     (param $ctx (ref null any)) (param $proto (ref null any))
-    (param $a (ref null any)) (param $b (ref null any))
+    (param $t1 i32) (param $t2 i32) (param $t3 i32)
     (result (ref null any))
     (local $reg (ref null any))
-    ;; No key set yet, or no protocol type -> no impl.
     (if (ref.is_null (global.get $protocols_key)) (then (return (ref.null any))))
     (if (ref.is_null (local.get $proto)) (then (return (ref.null any))))
-    ;; reg = ctx.user.(protocols_key)
     (local.set $reg
       (call $dict_get_any
         (call $ctx_user (local.get $ctx))
@@ -1942,8 +2014,28 @@
         (ref.cast (ref $Dict) (local.get $reg))
         (call $proto_key
           (call $type_arena_id (local.get $proto))
-          (call $type_id_of (local.get $a))
-          (call $type_id_of (local.get $b))))))
+          (local.get $t1) (local.get $t2) (local.get $t3)))))
+
+  ;; lookup_op_impl(ctx, proto, a, b) -> impl or null. Binary miss-path.
+  (func $lookup_op_impl
+    (param $ctx (ref null any)) (param $proto (ref null any))
+    (param $a (ref null any)) (param $b (ref null any))
+    (result (ref null any))
+    (return_call $lookup_op_key
+      (local.get $ctx) (local.get $proto)
+      (call $type_id_of (local.get $a))
+      (call $type_id_of (local.get $b))
+      (i32.const 0)))
+
+  ;; lookup_op_impl_unary(ctx, proto, a) -> impl or null. Unary miss-path.
+  (func $lookup_op_impl_unary
+    (param $ctx (ref null any)) (param $proto (ref null any))
+    (param $a (ref null any))
+    (result (ref null any))
+    (return_call $lookup_op_key
+      (local.get $ctx) (local.get $proto)
+      (call $type_id_of (local.get $a))
+      (i32.const 0) (i32.const 0)))
 
 
 )

@@ -3,7 +3,7 @@
 {int} = import './int.fnk'
 
 {impl} = import './protocols.fnk'
-{OpPlus} = import './operators.fnk'
+{OpPlus, OpNot} = import './operators.fnk'
 
 
 
@@ -25,7 +25,7 @@ add_vec = fn v1, v2:
 impl OpPlus, [Vec3, Vec3], add_vec
 
 
-test 'override OpPlus', fn:
+test 'override OpPlus for a user type', fn:
   v1 = Vec3 1, 2, 3
   v2 = Vec3 4, 5, 6
 
@@ -33,3 +33,24 @@ test 'override OpPlus', fn:
     v1 + v2
     Vec3 5, 7, 9
 
+
+test 'built-in + is unaffected by the overload', fn:
+  equals 1 + 2, 3
+
+
+
+# Unary operator overloading via the OpNot cascade-miss path.
+Flag = type: int
+
+
+not_flag = fn Flag n:
+  Flag (100 - n)
+
+impl OpNot, [Flag], not_flag
+
+
+test 'override unary not for a user type', fn:
+  # Values the built-in bool `not` (i31 0/1) could never produce, so a pass
+  # proves dispatch reached not_flag rather than the fallback path.
+  equals (not (Flag 30)), Flag 70
+  equals (not (Flag 42)), Flag 58

@@ -11,10 +11,10 @@ upd_ctx = init_ctx protocols, {}
 set_protocols_key protocols
 
 
-protocol = fn ProtocolType: fn a, b:
+protocol = fn ProtocolType: fn ..args:
   reg = get_ctx_for protocols
-  impl_fn = resolve reg, ProtocolType, a, b
-  impl_fn a, b
+  impl_fn = resolve reg, ProtocolType, ..args
+  impl_fn ..args
 
 
 
