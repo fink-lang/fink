@@ -1,5 +1,18 @@
 {SetType} = import 'rt/set.wat'
 
+{fmt2} = import 'std/fmt.fnk'
+{impl} = import 'std/protocols.fnk'
+
+
 set = SetType
 
 
+fmt_set = fn items:
+  match items:
+    []: '_'
+    [item]: '${fmt2 item}'
+    [item, ..rest]: '${fmt2 item}, ${fmt_set rest}'
+
+
+impl fmt2, [set], fn val:
+  'set ${fmt_set val}'

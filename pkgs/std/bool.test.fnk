@@ -3,6 +3,9 @@
 {bool} = import 'std/bool.fnk'
 
 
+{fmt2} = import 'std/fmt.fnk'
+
+
 # Bool literals.
 
 test 'bool literal true', fn:
@@ -104,3 +107,17 @@ test 'chain with bool', fn:
   equals
     x and true
     true
+
+
+
+
+# ----------------fmt------------------
+
+test 'fmt2 formats a bool', fn:
+  equals
+    fmt2 true
+    'true'
+
+  equals
+    fmt2 false
+    'false'

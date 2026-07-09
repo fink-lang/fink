@@ -1,0 +1,9 @@
+# The standard prelude: imported for effect by the synthesized entry so the
+# protocol impls (fmt2, ...) for intrinsic LITERALS are always registered.
+# int/float/bool have literal forms (42, 3.5, true) usable with no import, so
+# their impls must exist unconditionally -- each import here runs the module's
+# top-level `impl` registrations. Types that require an import to use (set,
+# etc.) register their own impls via that import and do not belong here.
+import 'std/int.fnk'
+import 'std/float.fnk'
+import 'std/bool.fnk'

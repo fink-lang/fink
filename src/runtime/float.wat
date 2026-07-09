@@ -17,6 +17,16 @@
   (import "rt/types.wat" "new_unit_type"
     (func $new_unit_type (param (ref i31)) (result (ref $Type))))
 
+  ;; Fn3 machinery -- to expose float_to_str as a fink-callable closure. Only
+  ;; the digit-conversion can't be expressed in userland; this is the plumbing
+  ;; that lets a fink `impl fmt2, [float], ...` reach it.
+  (import "rt/apply.wat" "Fn3" (type $Fn3 (func (param (ref null any) (ref null any) (ref null any)))))
+  (import "rt/apply.wat" "Closure" (type $Closure (sub any)))
+  (import "rt/apply.wat" "Captures" (type $Captures (array (mut (ref null any)))))
+  (import "rt/apply.wat" "args_head" (func $args_head (param (ref null any)) (result (ref any))))
+  (import "rt/apply.wat" "args_tail" (func $args_tail (param (ref null any)) (result (ref null any))))
+  (import "rt/apply.wat" "apply_1" (func $apply_1 (param (ref null any)) (param (ref null any)) (param (ref null any))))
+
   ;; $F64 — IEEE 754 binary64. Subtype of $Num; for now shares $Num's
   ;; `f64 $val` slot.
   (type $F64 (@pub) (sub final $Num (struct (field $val f64))))
@@ -208,6 +218,27 @@
 
   (func $fmt (@pub) (@impl "std/str.fnk:fmt" $F64) (param $v (ref $F64)) (result (ref $Str))
     (return_call $from_f64 (struct.get $F64 $val (local.get $v))))
+
+  ;; float_to_str -- fink-callable float->string helper for userland formatters
+  ;; (the fmt2 protocol impl). Additive: reuses the same digit-conversion as the
+  ;; built-in fmt without touching its @impl registration. CPS args = [cont, v].
+  (elem declare func $float_to_str_apply)
+  (func $float_to_str_apply (type $Fn3)
+    (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (local $cont (ref null any))
+    (local $v (ref null any))
+    (local.set $cont (call $args_head (local.get $args)))
+    (local.set $v    (call $args_head (call $args_tail (local.get $args))))
+    (return_call $apply_1
+      (local.get $ctx)
+      (call $fmt (ref.cast (ref $F64) (local.get $v)))
+      (local.get $cont)))
+
+  (global $float_to_str_closure (ref $Closure)
+    (struct.new $Closure (ref.func $float_to_str_apply) (ref.null $Captures)))
+
+  (func $float_to_str (@pub) (result (ref any))
+    (global.get $float_to_str_closure))
 
   ;; repr — same as fmt for floats.
   (func $repr (@pub) (@impl "std/repr.fnk:repr" $F64)

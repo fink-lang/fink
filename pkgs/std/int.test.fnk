@@ -1,5 +1,7 @@
 {test, skip, equals, not_equals} = import 'std/testing.fnk'
 {int} = import 'std/int.fnk'
+{fmt2} = import 'std/fmt.fnk'
+
 
 
 test 'int type guard matches an integer', fn:
@@ -189,3 +191,11 @@ test 'rotate right', fn:
   equals
     0x10 >>> 4
     0x1
+
+
+# ----------------fmt------------------
+
+test 'fmt2 formats an int via the userland impl', fn:
+  equals
+    fmt2 42
+    '42'

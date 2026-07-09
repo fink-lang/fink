@@ -1,4 +1,12 @@
 {fmt: rt_fmt} = import 'rt/str.wat'
 
+{protocol} = import 'std/protocols.fnk'
+{str} = import 'std/str.fnk'
 
 fmt = rt_fmt
+
+
+# TODO: may need to register fmt2 in wat so internal can use protocol
+fmt2 = protocol type T:
+  fn T: str
+

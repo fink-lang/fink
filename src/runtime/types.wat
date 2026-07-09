@@ -1075,14 +1075,41 @@
 
   ;; -- get_type --------------------------------------------------------
   ;;
-  ;; The single accessor for an instance's nominal `$Type`. Every reader goes
-  ;; through here instead of reading `$Inst.$type` directly, so the storage can
-  ;; later move (to an id + arena table) without touching call sites.
+  ;; The single accessor for a value's nominal `$Type`. A user-declared-type
+  ;; value is an $Inst carrying its type-id; every reader goes through here
+  ;; instead of reading `$Inst.$type` directly, so the storage can later move
+  ;; without touching call sites.
+  ;;
+  ;; Intrinsics (str/int/float/set/bool) keep a native WASM rep with no $Inst
+  ;; wrapper, so their type is recovered by testing the rep and returning the
+  ;; registered singleton -- the value->type inverse of is_instance's
+  ;; type->value cascade (same intrinsic set, same singletons). This lets
+  ;; value->type-id dispatch (protocol registry keying) work on scalars, not
+  ;; just $Inst values.
   (func $get_type (@pub)
     (param $val (ref null any)) (result (ref $Type))
-    (ref.as_non_null
-      (call $type_table_get
-        (struct.get $Inst $type_id (ref.cast (ref $Inst) (local.get $val))))))
+    (if (ref.test (ref $Inst) (local.get $val))
+      (then
+        (return
+          (ref.as_non_null
+            (call $type_table_get
+              (struct.get $Inst $type_id (ref.cast (ref $Inst) (local.get $val))))))))
+    (if (ref.test (ref $Str) (local.get $val))
+      (then (return (call $StrType))))
+    (if (ref.test (ref $Int) (local.get $val))
+      (then (return (call $IntType))))
+    (if (ref.test (ref $F64) (local.get $val))
+      (then (return (call $FloatType))))
+    (if (ref.test (ref $Set) (local.get $val))
+      (then (return (call $SetType))))
+    ;; bool: an i31 whose word is 0/1 (a symbol is an i31 with word >= 2).
+    (if (ref.test (ref i31) (local.get $val))
+      (then
+        (if (i32.le_u (i31.get_u (ref.cast (ref i31) (local.get $val))) (i32.const 1))
+          (then (return (call $BoolType))))))
+    ;; Not an $Inst and not a known intrinsic: no nominal type (traps the
+    ;; non-null cast, as before).
+    (ref.as_non_null (ref.null $Type)))
 
   ;; type_id_eq(a, b) -> 1 if two types are the same, by their dense arena $id.
   ;; Replaces ref.eq for type identity: every $Type has a unique registered id,

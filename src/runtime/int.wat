@@ -22,6 +22,16 @@
   (import "rt/types.wat" "new_unit_type"
     (func $new_unit_type (param (ref i31)) (result (ref $Type))))
 
+  ;; Fn3 machinery -- to expose int_to_str as a fink-callable closure. Only
+  ;; the digit-loop can't be expressed in userland; this is the plumbing that
+  ;; lets a fink `impl fmt2, [int], ...` reach it.
+  (import "rt/apply.wat" "Fn3" (type $Fn3 (func (param (ref null any) (ref null any) (ref null any)))))
+  (import "rt/apply.wat" "Closure" (type $Closure (sub any)))
+  (import "rt/apply.wat" "Captures" (type $Captures (array (mut (ref null any)))))
+  (import "rt/apply.wat" "args_head" (func $args_head (param (ref null any)) (result (ref any))))
+  (import "rt/apply.wat" "args_tail" (func $args_tail (param (ref null any)) (result (ref null any))))
+  (import "rt/apply.wat" "apply_1" (func $apply_1 (param (ref null any)) (param (ref null any)) (param (ref null any))))
+
   ;; $Int — abstract, nominal-only supertype. No fields. Storage
   ;; (`$ival i64`) lives on the leaves $I64/$U64. They differ only in
   ;; nominal type; signedness is interpreted by the operations, not
@@ -500,6 +510,27 @@
     (if (result (ref $Str)) (ref.test (ref $U64) (local.get $n))
       (then (call $_fmt_u64 (struct.get $U64 $ival (ref.cast (ref $U64) (local.get $n)))))
       (else (call $_fmt_i64 (struct.get $I64 $ival (ref.cast (ref $I64) (local.get $n)))))))
+
+  ;; int_to_str -- fink-callable int->string helper for userland formatters
+  ;; (the fmt2 protocol impl). Additive: reuses the same digit-conversion as the
+  ;; built-in fmt without touching its @impl registration. CPS args = [cont, n].
+  (elem declare func $int_to_str_apply)
+  (func $int_to_str_apply (type $Fn3)
+    (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (local $cont (ref null any))
+    (local $n (ref null any))
+    (local.set $cont (call $args_head (local.get $args)))
+    (local.set $n    (call $args_head (call $args_tail (local.get $args))))
+    (return_call $apply_1
+      (local.get $ctx)
+      (call $fmt (ref.cast (ref $Int) (local.get $n)))
+      (local.get $cont)))
+
+  (global $int_to_str_closure (ref $Closure)
+    (struct.new $Closure (ref.func $int_to_str_apply) (ref.null $Captures)))
+
+  (func $int_to_str (@pub) (result (ref any))
+    (global.get $int_to_str_closure))
 
   ;; repr — same as fmt for ints (no quoting/escaping needed).
   (func $repr (@pub) (@impl "std/repr.fnk:repr" $Int)

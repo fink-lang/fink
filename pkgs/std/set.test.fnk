@@ -1,4 +1,5 @@
 {test, equals, not_equals} = import 'std/testing.fnk'
+{fmt2} = import 'std/fmt.fnk'
 
 {set} = import 'std/set.fnk'
 
@@ -242,3 +243,30 @@ test 'set typed destructure', fn:
 
   equals a, 2
 
+
+
+#  -------------- fmt -------------------
+
+
+test 'fmt2 formats an empty set', fn:
+  equals
+    fmt2 set _
+    'set _'
+
+
+test 'fmt2 formats a single-element set', fn:
+  equals
+    fmt2 set 1
+    'set 1'
+
+
+test 'fmt2 formats a two-element set', fn:
+  equals
+    fmt2 set 1, 2
+    'set 1, 2'
+
+
+test 'fmt2 formats a three-element set', fn:
+  equals
+    fmt2 set 1, 2, 3
+    'set 1, 2, 3'
