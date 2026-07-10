@@ -17,6 +17,7 @@
   (import "rt/bool.wat"  "register_BoolType"  (func $register_BoolType))
   (import "rt/set.wat"   "register_SetType"   (func $register_SetType))
   (import "rt/types.wat" "register_RecType"   (func $register_RecType))
+  (import "rt/types.wat" "register_TupleType" (func $register_TupleType))
 
   (func $:bootstrap
     (call $register_StrType)
@@ -24,7 +25,8 @@
     (call $register_FloatType)
     (call $register_BoolType)
     (call $register_SetType)
-    (call $register_RecType))
+    (call $register_RecType)
+    (call $register_TupleType))
 
   (start $:bootstrap)
 )

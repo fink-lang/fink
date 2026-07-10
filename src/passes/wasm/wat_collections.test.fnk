@@ -14,6 +14,7 @@ test 'list with spread at tail', fn:
     [..xs, 3]
   | equals ?, snapshot wat":
     (module
+      (type $rt/dict.wat:Fn_rec_new (func (result (ref null any))))
       (type $test::Fn_host_wrapper (func (param (ref null any))))
       (func $test::v_55 (type $rt/apply.wat:Fn3) (param $:caps_param (ref null any)) (param $:ctx_param (ref null any)) (param $:params (ref null any))
         (local $:v_12 (ref null any))
@@ -56,7 +57,7 @@ test 'list with spread at tail', fn:
         (local.set $:caps_arg (array.new_fixed $rt/apply.wat:Captures 2 (local.get $:slot_58) (local.get $:ret_59)))
         (local.set $:v_39 (struct.new $rt/apply.wat:Closure (ref.func $test::v_55) (local.get $:caps_arg)))
         (local.set $:lit_10 (struct.new $rt/int.wat:I64 (i64.const 3)))
-        (local.set $:lit_11 (call $rt/apply.wat:args_empty))
+        (local.set $:lit_11 (call $rt/list.wat:_tuple_new))
         (return_call $rt/protocols.wat:seq_prepend (local.get $:ctx_param) (local.get $:lit_10) (local.get $:lit_11) (local.get $:v_39))
       )
       (func $test::v_75 (type $rt/apply.wat:Fn3) (param $:caps_param (ref null any)) (param $:ctx_param (ref null any)) (param $:params (ref null any))
@@ -99,7 +100,7 @@ test 'list with spread at tail', fn:
         (local.set $:caps_arg (array.new_fixed $rt/apply.wat:Captures 2 (global.get $test:xs) (local.get $:ret_1)))
         (local.set $:v_45 (struct.new $rt/apply.wat:Closure (ref.func $test::v_75) (local.get $:caps_arg)))
         (local.set $:lit_3 (struct.new $rt/int.wat:I64 (i64.const 2)))
-        (local.set $:lit_4 (call $rt/apply.wat:args_empty))
+        (local.set $:lit_4 (call $rt/list.wat:_tuple_new))
         (return_call $rt/protocols.wat:seq_prepend (local.get $:ctx_param) (local.get $:lit_3) (local.get $:lit_4) (local.get $:v_45))
       )
       (func $test::host_wrapper (export "test") (type $test::Fn_host_wrapper) (param $:cont (ref null any))
@@ -118,7 +119,7 @@ test 'list with spread at tail', fn:
       (data $d_0 "test")
       (data $d_1 "xs")
     )
-    ;; sm:MMAHAJYBALoBAM4BALoBAMQBAK4BARoEpAwAlAEAugEAzgEAugEAxAEAnAEApgEAkgEAdADQAQDiAQDQAQEMAYgBAQ0JcgEOAeQJAJQBALoBAM4BALoBAMQBAOIBANABARkBhgEBAAGkCgCcAQByAMIBAJoBAKYBAJgBAJYBAGQA4AEA0AEBBgGGAQEHBnABCAHeBQB6AOYBAIoBAA
+    ;; sm:MMAIAJYBALoBAM4BALoBAMQBAK4BARoEpAwAlAEAugEAzgEAugEAxAEAnAEApgEAkgEAdADQAQDiAQDQAQEMAYgBAQ0JcAEOAeQJAJQBALoBAM4BALoBAMQBAOIBANABARkBhgEBAAGkCgCcAQByAMIBAJoBAKYBAJgBAJYBAGQA4AEA0AEBBgGGAQEHBm4BCAHeBQB6AOYBAIoBAA
 
 
 test 'list with spread at head', fn:
@@ -127,6 +128,7 @@ test 'list with spread at head', fn:
     [1, ..xs]
   | equals ?, snapshot wat":
     (module
+      (type $rt/dict.wat:Fn_rec_new (func (result (ref null any))))
       (type $test::Fn_host_wrapper (func (param (ref null any))))
       (func $test::v_53 (type $rt/apply.wat:Fn3) (param $:caps_param (ref null any)) (param $:ctx_param (ref null any)) (param $:params (ref null any))
         (local $:v_12 (ref null any))
@@ -165,7 +167,7 @@ test 'list with spread at head', fn:
         (local.set $:caps_arg (array.new_fixed $rt/apply.wat:Captures 1 (local.get $:ret_57)))
         (local.set $:v_39 (struct.new $rt/apply.wat:Closure (ref.func $test::v_53) (local.get $:caps_arg)))
         (local.set $:unwrap_xs_56 (struct.get $rt/apply.wat:Cell 0 (local.get $:slot_56)))
-        (local.set $:lit_11 (call $rt/apply.wat:args_empty))
+        (local.set $:lit_11 (call $rt/list.wat:_tuple_new))
         (return_call $rt/protocols.wat:seq_concat (local.get $:ctx_param) (local.get $:unwrap_xs_56) (local.get $:lit_11) (local.get $:v_39))
       )
       (func $test::v_73 (type $rt/apply.wat:Fn3) (param $:caps_param (ref null any)) (param $:ctx_param (ref null any)) (param $:params (ref null any))
@@ -208,7 +210,7 @@ test 'list with spread at head', fn:
         (local.set $:caps_arg (array.new_fixed $rt/apply.wat:Captures 2 (global.get $test:xs) (local.get $:ret_1)))
         (local.set $:v_45 (struct.new $rt/apply.wat:Closure (ref.func $test::v_73) (local.get $:caps_arg)))
         (local.set $:lit_3 (struct.new $rt/int.wat:I64 (i64.const 3)))
-        (local.set $:lit_4 (call $rt/apply.wat:args_empty))
+        (local.set $:lit_4 (call $rt/list.wat:_tuple_new))
         (return_call $rt/protocols.wat:seq_prepend (local.get $:ctx_param) (local.get $:lit_3) (local.get $:lit_4) (local.get $:v_45))
       )
       (func $test::host_wrapper (export "test") (type $test::Fn_host_wrapper) (param $:cont (ref null any))
@@ -226,7 +228,7 @@ test 'list with spread at head', fn:
       (data $d_0 "test")
       (data $d_1 "xs")
     )
-    ;; sm:LvgFAJYBALoBAMQBARoBhgEBAAGkDACUAQC6AQDOAQC6AQDEAQCcAQCmAQCSAQB0ANABALYBANABAK4BAQEJcgEIBO4JAJQBALoBAM4BALoBAMQBAOIBANABARMBhgEBAAGkCgCcAQByAMIBAJoBAKYBAJgBAJYBAGQA4AEA0AEBBgGGAQEHBnABCAHeBQB6AOYBAIoBAA
+    ;; sm:LvgGAJYBALoBAMQBARoBhgEBAAGkDACUAQC6AQDOAQC6AQDEAQCcAQCmAQCSAQB0ANABALYBANABAK4BAQEJcAEIBO4JAJQBALoBAM4BALoBAMQBAOIBANABARMBhgEBAAGkCgCcAQByAMIBAJoBAKYBAJgBAJYBAGQA4AEA0AEBBgGGAQEHBm4BCAHeBQB6AOYBAIoBAA
 
 
 test 'list with two spreads', fn:
@@ -236,6 +238,7 @@ test 'list with two spreads', fn:
     [..a, ..b]
   | equals ?, snapshot wat":
     (module
+      (type $rt/dict.wat:Fn_rec_new (func (result (ref null any))))
       (type $test::Fn_host_wrapper (func (param (ref null any))))
       (func $test::v_83 (type $rt/apply.wat:Fn3) (param $:caps_param (ref null any)) (param $:ctx_param (ref null any)) (param $:params (ref null any))
         (local $:v_20 (ref null any))
@@ -282,7 +285,7 @@ test 'list with two spreads', fn:
         (local.set $:caps_arg (array.new_fixed $rt/apply.wat:Captures 2 (local.get $:slot_87) (local.get $:ret_88)))
         (local.set $:v_61 (struct.new $rt/apply.wat:Closure (ref.func $test::v_83) (local.get $:caps_arg)))
         (local.set $:unwrap_b_86 (struct.get $rt/apply.wat:Cell 0 (local.get $:slot_86)))
-        (local.set $:lit_19 (call $rt/apply.wat:args_empty))
+        (local.set $:lit_19 (call $rt/list.wat:_tuple_new))
         (return_call $rt/protocols.wat:seq_concat (local.get $:ctx_param) (local.get $:unwrap_b_86) (local.get $:lit_19) (local.get $:v_61))
       )
       (func $test::v_107 (type $rt/apply.wat:Fn3) (param $:caps_param (ref null any)) (param $:ctx_param (ref null any)) (param $:params (ref null any))
@@ -338,7 +341,7 @@ test 'list with two spreads', fn:
         (local.set $:caps_arg (array.new_fixed $rt/apply.wat:Captures 3 (local.get $:slot_111) (local.get $:slot_110) (local.get $:ret_112)))
         (local.set $:v_67 (struct.new $rt/apply.wat:Closure (ref.func $test::v_107) (local.get $:caps_arg)))
         (local.set $:lit_11 (struct.new $rt/int.wat:I64 (i64.const 4)))
-        (local.set $:lit_12 (call $rt/apply.wat:args_empty))
+        (local.set $:lit_12 (call $rt/list.wat:_tuple_new))
         (return_call $rt/protocols.wat:seq_prepend (local.get $:ctx_param) (local.get $:lit_11) (local.get $:lit_12) (local.get $:v_67))
       )
       (func $test::v_131 (type $rt/apply.wat:Fn3) (param $:caps_param (ref null any)) (param $:ctx_param (ref null any)) (param $:params (ref null any))
@@ -391,7 +394,7 @@ test 'list with two spreads', fn:
         (local.set $:caps_arg (array.new_fixed $rt/apply.wat:Captures 3 (global.get $test:a) (global.get $test:b) (local.get $:ret_2)))
         (local.set $:v_73 (struct.new $rt/apply.wat:Closure (ref.func $test::v_131) (local.get $:caps_arg)))
         (local.set $:lit_4 (struct.new $rt/int.wat:I64 (i64.const 2)))
-        (local.set $:lit_5 (call $rt/apply.wat:args_empty))
+        (local.set $:lit_5 (call $rt/list.wat:_tuple_new))
         (return_call $rt/protocols.wat:seq_prepend (local.get $:ctx_param) (local.get $:lit_4) (local.get $:lit_5) (local.get $:v_73))
       )
       (func $test::host_wrapper (export "test") (type $test::Fn_host_wrapper) (param $:cont (ref null any))
@@ -418,4 +421,4 @@ test 'list with two spreads', fn:
       (data $d_1 "a")
       (data $d_2 "b")
     )
-    ;; sm:Vb4HAJYBALoBAM4BALoBAMQBAKwBAS4D5A0AlgEAugEAzgEAugEAzgEAugEAxAEAngEAogEAkgEAcgDMAQDiAQDQAQCsAQEBCnIBDAOuCwCWAQC6AQDOAQC6AQDOAQC6AQDGAQCQAgDQAQEXAYgBAQAB2A0AlAEAugEA0AEAvgEA0AEAvgEAxgEAngEAogEAkgEAcgDMAQCUAgDSAQEGAYgBAQcGcgEIAaoLAJQBALoBANABAL4BANABAL4BAMYBAJQCANIBARsBhgEBAAGMCwCcAQByAMIBAJwBAHIAwgEAmgEApgEAmAEAlAEAYACUAQBgAIgCANIBAQYBhgEBBwZwAQgB3gUAegDmAQCKAQA
+    ;; sm:Vb4IAJYBALoBAM4BALoBAMQBAKwBAS4D5A0AlgEAugEAzgEAugEAzgEAugEAxAEAngEAogEAkgEAcgDMAQDiAQDQAQCsAQEBCnABDAOuCwCWAQC6AQDOAQC6AQDOAQC6AQDGAQCQAgDQAQEXAYgBAQAB2A0AlAEAugEA0AEAvgEA0AEAvgEAxgEAngEAogEAkgEAcgDMAQCUAgDSAQEGAYgBAQcGcAEIAaoLAJQBALoBANABAL4BANABAL4BAMYBAJQCANIBARsBhgEBAAGMCwCcAQByAMIBAJwBAHIAwgEAmgEApgEAmAEAlAEAYACUAQBgAIgCANIBAQYBhgEBBwZuAQgB3gUAegDmAQCKAQA

@@ -1,4 +1,6 @@
 {test, skip, equals, not_equals} = import 'std/testing.fnk'
+{fmt2} = import 'std/fmt.fnk'
+{tuple} = import 'std/tuple.fnk'
 
 
 # Functions are first-class values with a type (Fn). These cover function
@@ -95,6 +97,29 @@ test 'varargs identity', fn:
   equals
     identity 10, 20, 30
     [10, 20, 30]
+
+
+# `..args` names no type, so it binds a base tuple -- it matches `tuple _`,
+# equals its base-tuple shape, and formats like one.
+
+test 'varargs binds a base tuple', fn:
+  f = fn ..args:
+    match args:
+      tuple _: 'tuple'
+      _: 'other'
+
+  equals
+    f 1, 2, 3
+    'tuple'
+
+
+test 'varargs tuple formats as a tuple', fn:
+  f = fn ..args:
+    fmt2 args
+
+  equals
+    f 1, 2, 3
+    '[1, 2, 3]'
 
 # TODO bug: spread-application (`f ..xs`) inside a test body traps with
 # invoke_resume (works standalone). Same spread-under-suspend bug as the

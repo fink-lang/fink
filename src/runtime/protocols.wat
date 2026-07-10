@@ -69,6 +69,9 @@
   ;; wrapping a $Dict, so operator cascades that br_on_cast $Dict feed the value
   ;; through this first -- a $Rec yields its payload, a bare $Dict passes through.
   (import "rt/types.wat"     "rec_payload"  (func $rec_payload (param (ref null any)) (result (ref any))))
+  (import "rt/types.wat"     "tup_payload"  (func $tup_payload (param (ref null any)) (result (ref any))))
+  (import "rt/types.wat"     "project_base_rec"   (func $project_base_rec   (param (ref null any)) (result (ref null any))))
+  (import "rt/types.wat"     "project_base_tuple" (func $project_base_tuple (param (ref null any)) (result (ref null any))))
   (import "rt/types.wat"     "inst_eq"
     (func $inst_eq (param (ref $Inst)) (param (ref $Inst)) (result i32)))
   (import "rt/types.wat"     "inst_payload"
@@ -186,7 +189,7 @@
   (import "rt/dict.wat" "op_in"     (func $dict_op_in     (param (ref $Dict)) (param (ref eq)) (result i32)))
   (import "rt/dict.wat" "op_not_in" (func $dict_op_notin  (param (ref $Dict)) (param (ref eq)) (result i32)))
   (import "rt/dict.wat" "rec_deep_eq" (func $rec_deep_eq  (param (ref null any)) (param (ref null any)) (result i32)))
-  (import "rt/list.wat" "list_deep_eq" (func $list_deep_eq (param (ref $List)) (param (ref $List)) (result i32)))
+  (import "rt/list.wat" "list_deep_eq" (func $list_deep_eq (param (ref null any)) (param (ref null any)) (result i32)))
   (import "rt/range.wat" "range_deep_eq" (func $range_deep_eq (param (ref $Range)) (param (ref $Range)) (result i32)))
   (import "rt/dict.wat" "op_empty"  (func $dict_op_empty  (param (ref null any)) (result i32)))
   (import "rt/dict.wat" "op_dot"    (func $dict_op_dot    (param (ref null any)) (param (ref null any)) (param (ref null any)) (param (ref null any))))
@@ -433,18 +436,16 @@
           (then (return (i32.const 0))))
         (return (call $rec_deep_eq (local.get $a) (local.get $b)))))
 
-    ;; Try $List — structural compare. If b is not a $List, not equal.
-    (block $not_list
-      (block $is_list (result (ref $List))
-        (br $not_list
-          (br_on_cast $is_list (ref eq) (ref $List)
-            (local.get $a))))
-      (drop)
-      (if (i32.eqz (ref.test (ref $List) (local.get $b)))
-        (then (return (i32.const 0))))
-      (return (call $list_deep_eq
-        (ref.cast (ref $List) (local.get $a))
-        (ref.cast (ref $List) (local.get $b)))))
+    ;; Try $Tuple / $List — structural compare. A `[...]` is a $Tuple (new type
+    ;; system) wrapping a $List; list_deep_eq unwraps either operand. Both sides
+    ;; must be tuple-shaped (a $Tuple or a bare $List).
+    (if (i32.or (ref.test (ref $Tuple_inst) (local.get $a)) (ref.test (ref $List) (local.get $a)))
+      (then
+        (if (i32.eqz (i32.or
+              (ref.test (ref $Tuple_inst) (local.get $b))
+              (ref.test (ref $List) (local.get $b))))
+          (then (return (i32.const 0))))
+        (return (call $list_deep_eq (local.get $a) (local.get $b)))))
 
     ;; Try $Set — structural compare via set's own op_eq. If b is not a
     ;; $Set, not equal.
@@ -710,11 +711,13 @@
           (ref.cast (ref eq) (local.get $a))
           (ref.cast (ref eq) (local.get $b)))
       (then (return (i32.const 1))))
-    (if (i32.eqz (ref.test (ref $List) (local.get $b)))
+    ;; b must be tuple-shaped (a $Tuple `[...]` or a bare $List); list_deep_eq
+    ;; unwraps either operand.
+    (if (i32.eqz (i32.or
+          (ref.test (ref $Tuple_inst) (local.get $b))
+          (ref.test (ref $List) (local.get $b))))
       (then (return (i32.const 0))))
-    (call $list_deep_eq
-      (ref.cast (ref $List) (local.get $a))
-      (ref.cast (ref $List) (local.get $b))))
+    (call $list_deep_eq (local.get $a) (local.get $b)))
 
   ;; Range equality kernel shared by op_eq / op_neq.
   ;;   ref.eq      → identical allocation, equal
@@ -1230,16 +1233,19 @@
   ;; Type guards — is_seq_like / is_rec_like
   ;; =========================================================================
 
-  ;; is_seq_like(val, succ, fail): succ(val) if $List or $Set, else fail()
+  ;; is_seq_like(val, succ, fail): succ(val) if seq-shaped ($Tuple/$List/$Set),
+  ;; else fail(). A pure predicate: succeeds with `val` UNCHANGED -- the seq ops
+  ;; (seq_pop / op_dot / ...) unwrap a $Tuple to its $List payload as they read,
+  ;; so the guard must not strip the type here (else identity/pure-rest binds like
+  ;; `[..rest]` would leak a bare $List instead of the $Tuple).
   (func $is_seq_like (@pub) (@impl "std/operators.fnk:is_seq_like")
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $val (ref null any)) (param $succ (ref null any)) (param $fail (ref null any))
 
-    ;; A $Tuple instance IS seq-like -- unwrap to its bare $List payload and
-    ;; succeed with THAT (destructured value is bare; reads strip the type).
+    ;; A $Tuple instance IS seq-like -- succeed with the tuple itself.
     (if (ref.test (ref $Tuple_inst) (local.get $val))
       (then (return_call $apply_1
-        (local.get $ctx) (call $inst_payload (local.get $val)) (local.get $succ))))
+        (local.get $ctx) (local.get $val) (local.get $succ))))
 
     ;; $List
     (block $not_list
@@ -1265,15 +1271,17 @@
       (local.get $ctx) (local.get $fail)))
 
   ;; is_rec_like(val, succ, fail): succ(payload) if $Dict or a $Rec instance,
-  ;; else fail(). A $Rec instance IS rec-like -- unwrap to its bare $Dict
-  ;; payload and succeed with THAT (the destructured value is bare; reads strip
-  ;; the type). Plain $Dict succeeds with itself.
+  ;; else fail(). A pure predicate: a $Rec instance succeeds with the RECORD
+  ;; itself unchanged -- the dict ops (rec_pop / op_dot / ...) unwrap to the
+  ;; $Dict payload as they read (via as_impl), so the guard must not strip the
+  ;; type here (else `{..rest}` would leak a bare $Dict instead of the $Rec).
+  ;; Plain $Dict succeeds with itself; an $Enum unwraps to its case namespace.
   (func $is_rec_like (@pub) (@impl "std/operators.fnk:is_rec_like")
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $val (ref null any)) (param $succ (ref null any)) (param $fail (ref null any))
     (if (ref.test (ref $Rec_inst) (local.get $val))
       (then (return_call $apply_1
-        (local.get $ctx) (call $inst_payload (local.get $val)) (local.get $succ))))
+        (local.get $ctx) (local.get $val) (local.get $succ))))
     ;; An $Enum is rec-like over its cases: `{Some, None} = Opt` destructures the
     ;; case namespace. Unwrap to the $cases dict (name -> case-type) and succeed
     ;; with THAT, so rec_pop reads case types by name.
@@ -1305,14 +1313,21 @@
     (param $ctx (ref null any))
     (param $guard (ref null any)) (param $val (ref null any))
     (param $succ (ref null any)) (param $fail (ref null any))
-    ;; Protocol singletons: i31 sentinel (0 = rec-like, 1 = tuple-like).
+    ;; Protocol singletons: i31 sentinel (0 = rec-like, 1 = tuple-like). A bare
+    ;; `{...}`/`[...]` pattern names no type, so it PROJECTS the value to its
+    ;; anonymous base type (rec/tuple) on success -- the guard-level analogue of
+    ;; a named `Foo _` projecting to `Foo`. is_rec_like/is_seq_like stay pure
+    ;; predicates (membership only); the base projection lives here, so a bound
+    ;; rest (`{..r}`/`[..r]`) or the whole destructured value decays to base.
     (if (ref.test (ref i31) (local.get $guard))
       (then
         (if (i32.eqz (i31.get_s (ref.cast (ref i31) (local.get $guard))))
           (then (return_call $is_rec_like
-            (local.get $ctx) (local.get $val) (local.get $succ) (local.get $fail))))
+            (local.get $ctx) (call $project_base_rec (local.get $val))
+            (local.get $succ) (local.get $fail))))
         (return_call $is_seq_like
-          (local.get $ctx) (local.get $val) (local.get $succ) (local.get $fail))))
+          (local.get $ctx) (call $project_base_tuple (local.get $val))
+          (local.get $succ) (local.get $fail))))
     ;; Union guard: membership test against the member set. A union classifies
     ;; -- it has no fields of its own to project to -- so on match succ with
     ;; `val` UNCHANGED (the value keeps its concrete member type, so a further
@@ -1484,16 +1499,18 @@
           (ref.i31 (i32.const 1))
           (local.get $cont))))
 
-    ;; $List → list_op_empty
+    ;; $Tuple / $List → list_op_empty. A `[...]` is a $Tuple wrapping a $List;
+    ;; unwrap via tup_payload so the cast matches, and hand list_op_empty the
+    ;; bare payload (it walks cons cells).
     (block $not_list
       (block $is_list (result (ref $List))
         (br $not_list
           (br_on_cast $is_list (ref null any) (ref $List)
-            (local.get $val))))
+            (call $tup_payload (local.get $val)))))
       (drop)
       (return_call $apply_1
       (local.get $ctx)
-        (ref.i31 (call $list_op_empty (local.get $val)))
+        (ref.i31 (call $list_op_empty (call $tup_payload (local.get $val))))
         (local.get $cont)))
 
     ;; $Dict → rec_op_empty
@@ -1911,7 +1928,9 @@
     (local.set $args      (call $args_tail (local.get $args)))
     (local.set $proto     (call $args_head (local.get $args)))
     (local.set $args      (call $args_tail (local.get $args)))
-    (local.set $arg_types (ref.cast (ref $List) (call $args_head (local.get $args))))
+    ;; `[type, ...]` is a $Tuple (new type system) wrapping a $List -- unwrap to
+    ;; the bare $List the type_id_at walker reads.
+    (local.set $arg_types (ref.cast (ref $List) (call $tup_payload (call $args_head (local.get $args)))))
     (local.set $args      (call $args_tail (local.get $args)))
     (local.set $impl      (call $args_head (local.get $args)))
 

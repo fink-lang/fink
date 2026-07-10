@@ -4,6 +4,7 @@
 {int} = import 'std/int.fnk'
 {float} = import 'std/float.fnk'
 {rec} = import 'std/rec.fnk'
+{tuple} = import 'std/tuple.fnk'
 
 
 
@@ -404,6 +405,24 @@ test 'typed rec match selects by type', fn:
       classify Tpl 5
     ]
     ['foo' 'spam' 'rec', 'rec', 'other']
+
+
+test 'tuple guard matches plain and typed tuples', fn:
+  Tpl = type:
+    int
+
+  classify = fn val:
+    match val:
+      tuple _: 'tuple'
+      _: 'other'
+
+  equals
+    [
+      classify [1, 2]
+      classify Tpl 5
+      classify {a: 1}
+    ]
+    ['tuple' 'tuple', 'other']
 
 
 test 'typed rec match projects to base type', fn:

@@ -172,6 +172,14 @@ pub enum Sym {
   RecPut, RecPop,
   // Empty rec singleton — `() -> anyref`. Used for `{}`.
   RecEmpty,
+  // Empty tuple singleton — `() -> anyref`. Used for `[]`. Every `[...]`
+  // literal starts here so it is a $Tuple instance, not a bare $List.
+  TupleEmpty,
+  // Project a bare payload to a base instance — `(ref null any) -> (ref any)`.
+  // WrapTuple wraps a $List into a base $Tuple, WrapRec a $Dict into a base $Rec.
+  // Used where a positional/record value must decay to its anonymous base type:
+  // `fn ..args` (args is a base tuple) and `{..rest}`/`[..rest]` pure-rest binds.
+  WrapTuple, WrapRec,
   // Type construction — `(ctx, mid i32, cid i32, cont) -> ()`. Mints a `$Type`
   // for a `type _` declaration. Unlike the anyref-arg ops, the two i32s are
   // the introspection key (module_id, cps_id), supplied as `i32.const` by the
@@ -451,6 +459,9 @@ pub struct Runtime {
   rec_put:      Option<FuncSym>,
   rec_pop:      Option<FuncSym>,
   rec_empty:    Option<FuncSym>,
+  tuple_empty:  Option<FuncSym>,
+  wrap_tuple:   Option<FuncSym>,
+  wrap_rec:     Option<FuncSym>,
   rec_set_field: Option<FuncSym>,
   guard_apply:  Option<FuncSym>,
   guard_apply_rec: Option<FuncSym>,
@@ -515,6 +526,9 @@ impl Runtime {
   pub fn modules_init_module(&self) -> FuncSym { self.modules_init_module.expect("rt: modules_init_module not declared") }
   pub fn rec_pop(&self)      -> FuncSym { self.rec_pop.expect("rt: rec_pop not declared") }
   pub fn rec_empty(&self)    -> FuncSym { self.rec_empty.expect("rt: rec_empty not declared") }
+  pub fn tuple_empty(&self)  -> FuncSym { self.tuple_empty.expect("rt: tuple_empty not declared") }
+  pub fn wrap_tuple(&self)   -> FuncSym { self.wrap_tuple.expect("rt: wrap_tuple not declared") }
+  pub fn wrap_rec(&self)     -> FuncSym { self.wrap_rec.expect("rt: wrap_rec not declared") }
   pub fn rec_set_field(&self) -> FuncSym { self.rec_set_field.expect("rt: rec_set_field not declared") }
   pub fn guard_apply(&self)  -> FuncSym { self.guard_apply.expect("rt: guard_apply not declared") }
   pub fn guard_apply_rec(&self) -> FuncSym { self.guard_apply_rec.expect("rt: guard_apply_rec not declared") }
@@ -692,6 +706,9 @@ pub(super) fn import_key(sym: Sym) -> &'static str {
     Sym::RecPut          => "rt/dict.wat:rec_put",
     Sym::RecPop          => "rt/dict.wat:rec_pop",
     Sym::RecEmpty        => "rt/dict.wat:_rec_new",
+    Sym::TupleEmpty      => "rt/list.wat:_tuple_new",
+    Sym::WrapTuple       => "rt/types.wat:wrap_tuple",
+    Sym::WrapRec         => "rt/types.wat:wrap_rec",
     Sym::RecSetField     => "rt/dict.wat:_set_field",
 
     Sym::GuardApply      => "rt/protocols.wat:guard_apply",
@@ -862,6 +879,22 @@ if needed.contains(&Sym::RecPut)  { rt.rec_put = Some(FuncSym::Runtime(Sym::RecP
     }
     rt.rec_empty = Some(FuncSym::Runtime(Sym::RecEmpty));
   }
+
+  if needed.contains(&Sym::TupleEmpty) {
+    // `_tuple_new : () -> anyref` — same signature as rec_new; reuse the
+    // shared `() -> anyref` type so the emitter can type the call.
+    if rt.fn_nil_to_list.is_none() {
+      let s = ty_func(frag,
+        vec![],
+        vec![anyref_n.clone()],
+        "rt/dict.wat:Fn_rec_new");
+      rt.fn_nil_to_list = Some(s);
+    }
+    rt.tuple_empty = Some(FuncSym::Runtime(Sym::TupleEmpty));
+  }
+
+  if needed.contains(&Sym::WrapTuple) { rt.wrap_tuple = Some(FuncSym::Runtime(Sym::WrapTuple)); }
+  if needed.contains(&Sym::WrapRec)   { rt.wrap_rec   = Some(FuncSym::Runtime(Sym::WrapRec)); }
 
   if needed.contains(&Sym::RecSetField) { rt.rec_set_field  = Some(FuncSym::Runtime(Sym::RecSetField)); }
   if needed.contains(&Sym::GuardApply)  { rt.guard_apply    = Some(FuncSym::Runtime(Sym::GuardApply)); }
@@ -1168,6 +1201,11 @@ fn scan_expr(expr: &Expr, cps: &CpsResult, usage: &mut RuntimeUsage) {
       if unpack_count > 1 || has_spread {
         usage.mark(Sym::ArgsTail);
       }
+      // A spread param (`fn ..args`) binds a base tuple -- the prologue wraps
+      // the ABI args list via wrap_tuple.
+      if has_spread {
+        usage.mark(Sym::WrapTuple);
+      }
       // Any LetFn in the program means at least one $Closure value will
       // exist at runtime (either via `App(FnClosure)` or via a no-capture
       // `Ref→Closure` materialisation in `emit_val_into`). Mark both the
@@ -1247,9 +1285,9 @@ fn scan_val_kind(kind: &ValKind, usage: &mut RuntimeUsage) {
       usage.mark(Sym::Num);
     }
     ValKind::Lit(Lit::Seq) => {
-      // Empty seq `[]` reuses `args_empty` from std/list.wat (exported
-      // under both `args_empty` and `list_nil`).
-      usage.mark(Sym::ArgsEmpty);
+      // Empty seq `[]` mints an empty $Tuple (wrapping $Nil) so every `[...]`
+      // literal is a $Tuple instance, resolving through the uniform $Inst path.
+      usage.mark(Sym::TupleEmpty);
     }
     ValKind::Lit(Lit::Str(s)) => {
       if s.is_empty() { usage.mark(Sym::StrEmpty); }

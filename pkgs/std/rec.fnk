@@ -1,8 +1,10 @@
 # The built-in `rec` type, reified as a first-class value: usable as a
 # match/guard arm and for protocol dispatch. Stop-gap: every `{}` record
 # reports this single base type (anonymous structural types come with
-# inference). A `{}` literal is a $Dict at runtime; get_type maps it here.
+# inference). A `{}` literal is a $Rec instance at runtime; get_type resolves
+# it through the uniform $Inst path.
 {RecType} = import 'rt/types.wat'
+{entries: rt_entries} = import 'rt/dict.wat'
 
 {fmt2} = import 'std/fmt.fnk'
 {impl} = import 'std/protocols.fnk'
@@ -11,7 +13,16 @@
 rec = RecType
 
 
-# fmt a record: `{k: v, ...}`. Reads fields via the built-in fmt for now
-# (a fully-userland rec formatter needs key/value iteration exposed).
+
+fmt_rec = fn items:
+  match items:
+    []: ''
+    [[name, val]]:
+      '${name}: ${fmt2 val}'
+    [[name, val], ..rest]:
+      '${name}: ${fmt2 val}, ${fmt_rec rest}'
+
+
+
 impl fmt2, [rec], fn r:
-  '${r}'
+  '{${fmt_rec rt_entries r}}'

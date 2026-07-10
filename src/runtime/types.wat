@@ -412,6 +412,72 @@
       (struct.get $Inst $type_id (ref.cast (ref $Inst) (local.get $x)))
       (struct.get $Type $id (call $RecType))))
 
+  ;; -- Base tuple type (parallels the base rec type above) -------------
+  ;; Reserved `tuple` symbol -> word (21<<3)|0b010 = 170. Registered at bootstrap
+  ;; before any tuple is built. Stop-gap: every `[...]` literal is a $Tuple of
+  ;; this single base type; `list` (variable arity / statically-unknowable shape)
+  ;; is discriminated out later, once inference can decide it.
+  (global $type_TupleType (mut (ref null $Type)) (ref.null none))
+
+  (func $register_TupleType (@pub)
+    (if (ref.is_null (global.get $type_TupleType))
+      (then
+        (global.set $type_TupleType
+          (call $new_tuple_type (ref.i31 (i32.const 170))
+            (ref.null none) (ref.null none))))))
+
+  ;; TupleType() -> the base `tuple` type-singleton. Imported into std/tuple.fnk
+  ;; as `tuple`; every `[...]` literal is a $Tuple instance of it, so get_type/
+  ;; is_instance resolve tuples through the uniform $Inst path (no bare-$List
+  ;; special case).
+  (func $TupleType (@pub) (result (ref $Type))
+    (ref.as_non_null (global.get $type_TupleType)))
+
+  ;; wrap_tuple(list) -> a $Tuple instance of the base tuple type wrapping `list`.
+  ;; The single place a bare $List payload becomes a first-class tuple value;
+  ;; list.wat's seq ops call this so `[...]` enters the type system as an $Inst.
+  (func $wrap_tuple (@pub) (param $list (ref null any)) (result (ref any))
+    (struct.new $Tuple
+      (struct.get $Type $id (call $TupleType))
+      (ref.cast (ref $List) (local.get $list))))
+
+  ;; tup_payload(x) -> the $List backing a tuple. A $Tuple (userland `[...]`)
+  ;; yields its wrapped payload; a bare $List (internal runtime list) passes
+  ;; through. The unwrap list.wat ops use so they operate on the $List regardless.
+  (func $tup_payload (@pub) (param $x (ref null any)) (result (ref any))
+    (if (ref.test (ref $Tuple) (local.get $x))
+      (then (return
+        (ref.as_non_null (struct.get $Tuple $tup_payload (ref.cast (ref $Tuple) (local.get $x)))))))
+    (ref.as_non_null (local.get $x)))
+
+  ;; is_base_tuple(x) -> 1 if x is a $Tuple of the base tuple type -- a plain
+  ;; `[...]` literal, as opposed to a typed `Foo(..)` instance. Lets the
+  ;; formatter render `[...]` for base tuples but keep the nominal name for typed.
+  (func $is_base_tuple (@pub) (param $x (ref null any)) (result i32)
+    (if (i32.eqz (ref.test (ref $Tuple) (local.get $x)))
+      (then (return (i32.const 0))))
+    (i32.eq
+      (struct.get $Inst $type_id (ref.cast (ref $Inst) (local.get $x)))
+      (struct.get $Type $id (call $TupleType))))
+
+  ;; project_base_rec(x) -> x cast to the base rec type. A $Rec (typed `Foo{..}`
+  ;; or already-base `{}`) is re-wrapped as a base $Rec, dropping any nominal
+  ;; tag (the `{..}` pattern names no type, so it projects to base). Anything
+  ;; that is NOT a $Rec (a bare $Dict, an $Enum, ...) passes through unchanged,
+  ;; so is_rec_like still classifies those. Idempotent on a base rec.
+  (func $project_base_rec (@pub) (param $x (ref null any)) (result (ref null any))
+    (if (ref.test (ref $Rec) (local.get $x))
+      (then (return (call $wrap_rec (call $rec_payload (local.get $x))))))
+    (local.get $x))
+
+  ;; project_base_tuple(x) -> x cast to the base tuple type. Mirrors
+  ;; project_base_rec: a $Tuple is re-wrapped as a base $Tuple; a bare $List
+  ;; (or $Set, ...) passes through so is_seq_like still classifies it.
+  (func $project_base_tuple (@pub) (param $x (ref null any)) (result (ref null any))
+    (if (ref.test (ref $Tuple) (local.get $x))
+      (then (return (call $wrap_tuple (call $tup_payload (local.get $x))))))
+    (local.get $x))
+
   ;; new_tuple_type(name, base, positionals) -> a fresh registered $TupleType,
   ;; with its value-ctor closure ($_tuple_ctor over K) attached to `$new`.
   (func $new_tuple_type
@@ -544,7 +610,7 @@
       (local.get $ctx)
       (call $new_tuple_type
         (struct.get $Type $name (local.get $t))
-        (local.get $t)                   ;; $base
+        (call $TupleType)                ;; $base -- all tuple types derive from `tuple`
         (call $list_prepend (ref.cast (ref any) (local.get $val)) (call $list_empty)))
       (local.get $cont)))
 
@@ -1043,7 +1109,9 @@
           (i32.eqz (call $is_generic_type (local.get $callee))))
       (then (call $panic (i32.const 4))))         ;; NotATupleType
     (local.set $cont (call $args_head (local.get $args)))
-    (local.set $seq  (call $args_head (call $args_tail (local.get $args))))
+    ;; The spread `[...]` is a $Tuple wrapping a $List -- unwrap to the bare
+    ;; $List the args ABI prepends onto.
+    (local.set $seq  (call $tup_payload (call $args_head (call $args_tail (local.get $args)))))
     (return_call $apply_3
       (call $args_prepend
         (local.get $cont)

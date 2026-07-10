@@ -38,6 +38,18 @@
   (import "rt/protocols.wat" "deep_eq"
     (func $deep_eq (param (ref eq)) (param (ref eq)) (result i32)))
 
+  ;; A userland `[...]` literal is a $Tuple instance (new type system) wrapping a
+  ;; $List payload, so tuples resolve through get_type/is_instance's uniform $Inst
+  ;; path -- no bare-$List special case. The seq ops (seq_prepend / seq_concat,
+  ;; reached from `[...]` literals) produce and preserve $Tuple; internal runtime
+  ;; lists stay bare $List. $to_list unwraps either to the $List the cons logic
+  ;; works on.
+  (import "rt/types.wat" "Tuple" (type $Tuple (sub any)))
+  (import "rt/types.wat" "wrap_tuple"
+    (func $wrap_tuple (param (ref null any)) (result (ref any))))
+  (import "rt/types.wat" "tup_payload"
+    (func $tup_payload (param (ref null any)) (result (ref any))))
+
   ;; Range / I64 imports for $op_dot indexing & slicing.
   (import "rt/int.wat"   "I64"      (type $I64   (sub any) (struct (field $ival i64))))
   (import "rt/range.wat" "Range"    (type $Range (sub any)))
@@ -78,6 +90,17 @@
     (result (ref $List))
     (struct.new $Cons (local.get $head) (local.get $tail)))
 
+  ;; to_list(x) -> the $List backing a tuple. A $Tuple (userland `[...]`) yields
+  ;; its wrapped payload; a bare $List (internal runtime list) passes through.
+  ;; The single unwrap choke-point every seq op routes its tuple arg through.
+  (func $to_list (param $x (ref null any)) (result (ref $List))
+    (ref.cast (ref $List) (call $tup_payload (local.get $x))))
+
+  ;; _tuple_new() -> an empty $Tuple wrapping $Nil. The `[]` literal (EmptySeq)
+  ;; enters the type system here, so every `[...]` is a $Tuple instance.
+  (func $_tuple_new (@pub) (result (ref any))
+    (call $wrap_tuple (call $empty)))
+
 
   ;; -- Accessors -------------------------------------------------------
 
@@ -105,7 +128,7 @@
   ;; Polymorphic op_empty impl: dispatched from the operators protocol.
   (func $op_empty (@impl "std/operators.fnk:op_empty" $List)
     (param $val (ref null any)) (result i32)
-    (ref.test (ref $Nil) (local.get $val)))
+    (ref.test (ref $Nil) (call $to_list (local.get $val))))
 
 
   ;; -- Structural equality --------------------------------------------
@@ -123,9 +146,14 @@
   ;; combine records/sets use. Prefer lazy-memoized over eager-on-write.
   ;; See hashing.wat (the $Dict stub) for the shared design note.
   (func $list_deep_eq (@pub)
-    (param $a (ref $List)) (param $b (ref $List)) (result i32)
+    (param $pa (ref null any)) (param $pb (ref null any)) (result i32)
+    (local $a (ref $List))
+    (local $b (ref $List))
     (local $ca (ref $Cons))
     (local $cb (ref $Cons))
+
+    (local.set $a (call $to_list (local.get $pa)))
+    (local.set $b (call $to_list (local.get $pb)))
 
     (block $done
       (loop $walk
@@ -198,13 +226,13 @@
 
   ;; Count elements. O(n) walk.
   (func $size (@pub) (@impl "std/seq.fnk:size" $List)
-    (param $list (ref $List))
+    (param $list (ref null any))
     (result i32)
 
     (local $count i32)
     (local $cur (ref $List))
     (local.set $count (i32.const 0))
-    (local.set $cur (local.get $list))
+    (local.set $cur (call $to_list (local.get $list)))
 
     (block $done
       (loop $walk
@@ -437,7 +465,7 @@
     (local $len i64)
     (local $elem (ref null any))
 
-    (local.set $l (ref.cast (ref $List) (local.get $list)))
+    (local.set $l (call $to_list (local.get $list)))
 
     ;; Try $Range key — slice.
     (block $not_range
@@ -464,11 +492,12 @@
 
       (return_call $apply_1
       (local.get $ctx)
-        (call $_list_slice
-          (local.get $l)
-          (local.get $start_i)
-          (local.get $end_i)
-          (local.get $is_open))
+        (call $wrap_tuple
+          (call $_list_slice
+            (local.get $l)
+            (local.get $start_i)
+            (local.get $end_i)
+            (local.get $is_open)))
         (local.get $cont)))
 
     ;; Try $I64 key — element at index.
@@ -541,9 +570,10 @@
     (param $val (ref null any)) (param $list (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
       (local.get $ctx)
-      (call $prepend
-        (ref.cast (ref any) (local.get $val))
-        (ref.cast (ref $List) (local.get $list)))
+      (call $wrap_tuple
+        (call $prepend
+          (ref.cast (ref any) (local.get $val))
+          (call $to_list (local.get $list))))
       (local.get $cont)))
 
   ;; seq_concat(list_a, list_b, cont) — concatenate two lists, pass result to cont.
@@ -552,9 +582,10 @@
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
       (local.get $ctx)
-      (call $concat
-        (ref.cast (ref $List) (local.get $a))
-        (ref.cast (ref $List) (local.get $b)))
+      (call $wrap_tuple
+        (call $concat
+          (call $to_list (local.get $a))
+          (call $to_list (local.get $b))))
       (local.get $cont)))
 
   ;; seq_pop(cursor, fail, succ) — destructure [head, ..tail].
@@ -565,17 +596,21 @@
     (param $cursor (ref null any)) (param $fail (ref null any)) (param $succ (ref null any))
 
     (local $cons (ref $Cons))
+    (local $list (ref $List))
 
-    (if (ref.test (ref $Nil) (local.get $cursor))
+    (local.set $list (call $to_list (local.get $cursor)))
+
+    (if (ref.test (ref $Nil) (local.get $list))
       (then (return_call $apply_0
       (local.get $ctx) (local.get $fail))))
 
-    (local.set $cons (ref.cast (ref $Cons) (local.get $cursor)))
+    (local.set $cons (ref.cast (ref $Cons) (local.get $list)))
 
+    ;; Re-wrap the tail as a $Tuple so downstream `[head, ..tail]` binds a tuple.
     (return_call $apply_2_vals
       (local.get $ctx)
       (struct.get $Cons $head (local.get $cons))
-      (struct.get $Cons $tail (local.get $cons))
+      (call $wrap_tuple (struct.get $Cons $tail (local.get $cons)))
       (local.get $succ)))
 
 
@@ -622,17 +657,21 @@
     (local $init (ref $List))
     (local $last (ref any))
 
-    (if (ref.test (ref $Nil) (local.get $cursor))
+    (local $list (ref $List))
+    (local.set $list (call $to_list (local.get $cursor)))
+
+    (if (ref.test (ref $Nil) (local.get $list))
       (then (return_call $apply_0
       (local.get $ctx) (local.get $fail))))
 
-    (call $pop_back (ref.cast (ref $List) (local.get $cursor)))
+    (call $pop_back (local.get $list))
     (local.set $last)
     (local.set $init)
 
+    ;; Re-wrap init as a $Tuple so `[..init, last]` binds a tuple.
     (return_call $apply_2_vals
       (local.get $ctx)
-      (local.get $init)
+      (call $wrap_tuple (local.get $init))
       (local.get $last)
       (local.get $succ)))
 
@@ -670,13 +709,16 @@
 
   ;; Format a $List as "[a, b, c]". Calls back into str.wat:fmt_val
   ;; for each element. Empty list renders as "[]".
-  (func $fmt (@pub) (@impl "std/str.fnk:fmt" $List) (param $list (ref $List)) (result (ref $Str))
+  (func $fmt (@pub) (@impl "std/str.fnk:fmt" $List) (param $arg (ref null any)) (result (ref $Str))
+    (local $list (ref $List))
     (local $cur (ref null any))
     (local $total i32)
     (local $count i32)
     (local $buf (ref $ByteArray))
     (local $pos i32)
     (local $is_first i32)
+
+    (local.set $list (call $to_list (local.get $arg)))
 
     (if (call $op_empty (local.get $list))
       (then
@@ -744,7 +786,7 @@
 
   ;; repr — same as fmt for lists (their fmt already calls repr on elements).
   (func $repr (@pub) (@impl "std/repr.fnk:repr" $List)
-    (param $list (ref $List)) (result (ref $Str))
+    (param $list (ref null any)) (result (ref $Str))
     (return_call $fmt (local.get $list)))
 
 )

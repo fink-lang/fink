@@ -39,7 +39,7 @@
   (import "rt/str.wat"   "closure_repr" (func $closure_repr (param (ref $Closure)) (result (ref $Str))))
   (import "rt/num.wat"   "repr" (func $num_repr   (param (ref $Num))   (result (ref $Str))))
   (import "rt/range.wat" "repr" (func $range_repr (param (ref $Range)) (result (ref $Str))))
-  (import "rt/list.wat"  "repr" (func $list_repr  (param (ref $List))  (result (ref $Str))))
+  (import "rt/list.wat"  "repr" (func $list_repr  (param (ref null any))  (result (ref $Str))))
   (import "rt/dict.wat"  "repr" (func $rec_repr   (param (ref null any))   (result (ref $Str))))
   (import "rt/set.wat"   "repr" (func $set_repr   (param (ref $Set))   (result (ref $Str))))
 
@@ -60,6 +60,8 @@
   (import "rt/types.wat" "Inst" (type $Inst (sub any)))
   (import "rt/types.wat" "FnInst" (type $FnInst (sub $Inst)))
   (import "rt/types.wat" "is_base_rec" (func $is_base_rec (param (ref null any)) (result i32)))
+  (import "rt/types.wat" "is_base_tuple" (func $is_base_tuple (param (ref null any)) (result i32)))
+  (import "rt/types.wat" "tup_payload" (func $tup_payload (param (ref null any)) (result (ref any))))
   (import "rt/types.wat" "Type" (type $Type (sub any)))
   (import "rt/str.wat" "fn_inst_fmt"
     (func $fn_inst_fmt (param (ref null any)) (result (ref $Str))))
@@ -145,6 +147,12 @@
           (br_on_cast $is_rec (ref any) (ref $Dict)
             (local.get $val))))
       (return_call $rec_repr))
+
+    ;; A base tuple `[...]` ($Tuple of the anonymous base tuple type) reprs as
+    ;; `[...]` via list_repr on its payload; a typed `Foo(..)` keeps its name via
+    ;; the $Inst branch below.
+    (if (call $is_base_tuple (local.get $val))
+      (then (return_call $list_repr (call $tup_payload (local.get $val)))))
 
     ;; Try $List.
     (block $not_list

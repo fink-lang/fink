@@ -41,6 +41,9 @@
   (import "rt/types.wat"   "Inst"      (type $Inst (sub any)))
   (import "rt/types.wat"   "Rec"       (type $Rec (sub $Inst)))
   (import "rt/types.wat"   "is_base_rec" (func $is_base_rec (param (ref null any)) (result i32)))
+  (import "rt/types.wat"   "Tuple"     (type $Tuple (sub $Inst)))
+  (import "rt/types.wat"   "is_base_tuple" (func $is_base_tuple (param (ref null any)) (result i32)))
+  (import "rt/types.wat"   "tup_payload" (func $tup_payload (param (ref null any)) (result (ref any))))
   (import "rt/types.wat"   "FnInst"    (type $FnInst (sub $Inst)))
   (import "rt/types.wat"   "Type"      (type $Type (sub any)))
   (import "rt/types.wat"   "new_unit_type"
@@ -89,7 +92,7 @@
   (import "rt/list.wat" "prepend"
     (func $list_prepend (param (ref any)) (param (ref $List)) (result (ref $List))))
   (import "rt/list.wat" "fmt"
-    (func $list_fmt (param (ref $List)) (result (ref $Str))))
+    (func $list_fmt (param (ref null any)) (result (ref $Str))))
 
   ;; Continuation dispatch: $std/list.wat:apply_1 (defined in list.wat) wraps a single
   ;; result in a list and tail-calls $_apply (defined in dispatch.wat).
@@ -1706,6 +1709,12 @@
           (br_on_cast $is_rec (ref any) (ref $Dict)
             (local.get $val))))
       (return_call $rec_fmt))
+
+    ;; A base tuple `[...]` (a $Tuple of the anonymous base tuple type) renders
+    ;; as bare `[...]` via list_fmt on its payload. A typed tuple (`Foo(..)`)
+    ;; keeps its nominal name and falls through to the $Inst branch below.
+    (if (call $is_base_tuple (local.get $val))
+      (then (return_call $list_fmt (call $tup_payload (local.get $val)))))
 
     ;; Try $List — delegate to list.wat:fmt.
     (block $not_list

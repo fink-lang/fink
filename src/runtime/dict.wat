@@ -47,6 +47,22 @@
   (import "rt/str.wat" "Str"       (type $Str       (sub any) (struct)))
   (import "rt/str.wat" "ByteArray" (type $ByteArray (array (mut i8))))
   (import "rt/symbols.wat" "is_symbol" (func $is_symbol (param (ref null any)) (result i32)))
+  (import "rt/symbols.wat" "symbol_to_str"
+    (func $symbol_to_str (param $sym (ref eq)) (result (ref null any))))
+
+  ;; $List for rec_entries: a record reified as [[key, val], ...].
+  (import "rt/list.wat" "List" (type $List (sub any) (struct)))
+  (import "rt/list.wat" "empty" (func $list_empty (result (ref $List))))
+  (import "rt/list.wat" "prepend"
+    (func $list_prepend (param $head (ref any)) (param $tail (ref $List)) (result (ref $List))))
+
+  ;; Fn3 machinery -- to expose rec_entries as a fink-callable closure (the
+  ;; reflect stop-gap). Mirrors int_to_str / float_to_str.
+  (import "rt/apply.wat" "Fn3" (type $Fn3 (func (param (ref null any) (ref null any) (ref null any)))))
+  (import "rt/apply.wat" "Closure" (type $Closure (sub any)))
+  (import "rt/apply.wat" "Captures" (type $Captures (array (mut (ref null any)))))
+  (import "rt/apply.wat" "args_head" (func $args_head (param (ref null any)) (result (ref any))))
+  (import "rt/apply.wat" "args_tail" (func $args_tail (param (ref null any)) (result (ref null any))))
 
   ;; Func imports
   (import "rt/hashing.wat"  "hash_i31"
@@ -1454,6 +1470,131 @@
 
     (local.get $count)
   )
+
+
+  ;; rec_entries(rec) -> [[key, val], ...]. Reflection stop-gap: reify a record
+  ;; as a list of two-element [key, val] lists, keys rendered as $Str names
+  ;; (symbol keys via symbol_to_str; non-symbol keys pass through). Entry order
+  ;; is the record's HAMT storage order (same walk fmt uses) -- NOT insertion
+  ;; order, and not stable across builds (symbol ids are assigned at link time).
+  ;; Walks children high->low and prepends, so the O(1) prepend yields the same
+  ;; forward order fmt renders. The $entries getter fronts this as an Fn3 closure
+  ;; consumed only by std/rec.fnk's fmt2 impl -- NOT re-exported to userland: a
+  ;; record's fields are static once inference lands, so iterating one isn't a
+  ;; public rec operation. It becomes a dict API when dict and rec split.
+  (func $rec_entries
+    (param $rec (ref null any)) (result (ref $List))
+    (call $_entries_node
+      (struct.get $DictImpl $hamt (call $as_impl (local.get $rec)))
+      (call $list_empty)))
+
+  ;; Prepend this node's entries onto $acc (everything after them in forward
+  ;; order). Walks children descending so prepend reverses back to forward.
+  (func $_entries_node
+    (param $node (ref $HamtNode))
+    (param $acc (ref $List))
+    (result (ref $List))
+
+    (local $children (ref $HamtChildren))
+    (local $i i32)
+    (local $child (ref null struct))
+
+    (local.set $children
+      (struct.get $HamtNode $children (local.get $node)))
+    (local.set $i (array.len (local.get $children)))
+
+    (block $done
+      (loop $walk
+        (br_if $done (i32.eqz (local.get $i)))
+        (local.set $i (i32.sub (local.get $i) (i32.const 1)))
+
+        (local.set $child
+          (array.get $HamtChildren (local.get $children) (local.get $i)))
+
+        (if (ref.test (ref $HamtLeaf) (local.get $child))
+          (then
+            (local.set $acc
+              (call $list_prepend
+                (call $_entry_pair (ref.cast (ref $HamtLeaf) (local.get $child)))
+                (local.get $acc)))))
+
+        (if (ref.test (ref $HamtNode) (local.get $child))
+          (then
+            (local.set $acc
+              (call $_entries_node
+                (ref.cast (ref $HamtNode) (local.get $child))
+                (local.get $acc)))))
+
+        (if (ref.test (ref $HamtCollision) (local.get $child))
+          (then
+            (local.set $acc
+              (call $_entries_collision
+                (struct.get $HamtCollision $col_leaves
+                  (ref.cast (ref $HamtCollision) (local.get $child)))
+                (local.get $acc)))))
+
+        (br $walk)))
+
+    (local.get $acc))
+
+  ;; Prepend a collision node's leaves (descending) onto $acc.
+  (func $_entries_collision
+    (param $leaves (ref $HamtChildren))
+    (param $acc (ref $List))
+    (result (ref $List))
+
+    (local $i i32)
+
+    (local.set $i (array.len (local.get $leaves)))
+    (block $done
+      (loop $walk
+        (br_if $done (i32.eqz (local.get $i)))
+        (local.set $i (i32.sub (local.get $i) (i32.const 1)))
+        (local.set $acc
+          (call $list_prepend
+            (call $_entry_pair
+              (ref.cast (ref $HamtLeaf)
+                (array.get $HamtChildren (local.get $leaves) (local.get $i))))
+            (local.get $acc)))
+        (br $walk)))
+    (local.get $acc))
+
+  ;; A leaf -> the [key_str, val] two-element list. Symbol keys render to their
+  ;; source name; any other key value passes through unchanged.
+  (func $_entry_pair (param $leaf (ref $HamtLeaf)) (result (ref $List))
+    (local $key (ref eq))
+    (local $key_out (ref null any))
+
+    (local.set $key (struct.get $HamtLeaf $key (local.get $leaf)))
+    (if (call $is_symbol (local.get $key))
+      (then
+        (local.set $key_out (call $symbol_to_str (local.get $key))))
+      (else
+        (local.set $key_out (local.get $key))))
+
+    (call $list_prepend (ref.as_non_null (local.get $key_out))
+      (call $list_prepend
+        (struct.get $HamtLeaf $val (local.get $leaf))
+        (call $list_empty))))
+
+  ;; entries -- fink-callable rec -> [[key, val], ...] getter. CPS args = [cont, rec].
+  (elem declare func $entries_apply)
+  (func $entries_apply (type $Fn3)
+    (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (local $cont (ref null any))
+    (local $rec (ref null any))
+    (local.set $cont (call $args_head (local.get $args)))
+    (local.set $rec  (call $args_head (call $args_tail (local.get $args))))
+    (return_call $apply_1
+      (local.get $ctx)
+      (call $rec_entries (local.get $rec))
+      (local.get $cont)))
+
+  (global $entries_closure (ref $Closure)
+    (struct.new $Closure (ref.func $entries_apply) (ref.null $Captures)))
+
+  (func $entries (@pub) (result (ref any))
+    (global.get $entries_closure))
 
 
   ;; -- Record: direct-style API ------------------------------------------

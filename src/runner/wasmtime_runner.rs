@@ -905,6 +905,16 @@ fn read_cons_list(
   let mut cur = list;
   while let Some(r) = cur {
     let Ok(Some(st)) = r.as_struct(&*caller) else { break };
+    // A `[...]` value is a $Tuple { type_id: i32, tup_payload: $List } wrapping
+    // the cons list. Detect it (field 0 is the i32 type_id, not an anyref head)
+    // and descend into its payload so the walk sees the bare cons cells.
+    if let Ok(Val::I32(_)) = st.field(&mut *caller, 0) {
+      cur = match st.field(&mut *caller, 1) {
+        Ok(Val::AnyRef(payload)) => payload,
+        _ => break,
+      };
+      continue;
+    }
     // $Nil is an empty struct -> no field 0. $Cons has (head, tail).
     let Ok(head) = st.field(&mut *caller, 0) else { break };
     out.push(head);

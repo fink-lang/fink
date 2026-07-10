@@ -1,17 +1,7 @@
 {test, equals, not_equals} = import 'std/testing.fnk'
 {fmt2} = import 'std/fmt.fnk'
-
-
-test 'fmt2 dispatches on a record', fn:
-  equals
-    fmt2 {a: 1}
-    '{a: 1}'
-
-test 'fmt2 dispatches on an empty record', fn:
-  equals
-    fmt2 {}
-    '{}'
-
+{rec} = import 'std/rec.fnk'
+{int} = import 'std/int.fnk'
 
 
 # --- Destructure ---
@@ -313,3 +303,95 @@ test 'rec multiple left-hand substructure binds', fn:
   equals
     [x, m, y, n]
     [{m: 10}, 10, {n: 20}, 20]
+
+
+
+#  ----------------- fmt ---------------------
+
+test 'fmt2 dispatches on a record', fn:
+  equals
+    fmt2 {a: 1}
+    '{a: 1}'
+
+test 'fmt2 dispatches on an empty record', fn:
+  equals
+    fmt2 {}
+    '{}'
+
+test 'fmt2 recurses into a nested record', fn:
+  equals
+    fmt2 {a: {b: 1}}
+    '{a: {b: 1}}'
+
+
+# --- rest binding types ---
+#
+# `{..}` names no type, so it projects to the BASE rec: even a typed source
+# decays to an anonymous rec. It equals the base shape, and is NOT equal to
+# the typed instance it came from. Reads are structural; identity is nominal.
+
+test 'pop-then-rest is a base rec', fn:
+  {a, ..rest} = {a: 1, b: 2, c: 3}
+
+  equals
+    match rest:
+      rec _: 'rec'
+      _: 'other'
+    'rec'
+
+
+test 'pop-then-rest equals base shape', fn:
+  {a, ..rest} = {a: 1, b: 2, c: 3}
+
+  equals
+    rest
+    {b: 2, c: 3}
+
+
+test 'pure-rest of a plain rec is a base rec', fn:
+  {..rest} = {a: 1, b: 2}
+
+  equals
+    match rest:
+      rec _: 'rec'
+      _: 'other'
+    'rec'
+
+
+test 'pure-rest of a typed rec decays to a base rec', fn:
+  Foo = type:
+    foo: int
+
+  {..foo} = Foo{foo: 42}
+
+  equals
+    foo
+    {foo: 42}
+
+  not_equals
+    foo
+    Foo{foo: 42}
+
+
+test 'pure-rest of a typed rec matches rec _, not Foo _', fn:
+  Foo = type:
+    foo: int
+
+  {..foo} = Foo{foo: 42}
+
+  equals
+    match foo:
+      Foo _: 'foo'
+      rec _: 'rec'
+      _: 'other'
+    'rec'
+
+
+test 'a typed rec is not equal to its base shape', fn:
+  Foo = type:
+    foo: int
+
+  not_equals
+    Foo{foo: 42}
+    {foo: 42}
+

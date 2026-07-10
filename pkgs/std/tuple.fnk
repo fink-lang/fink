@@ -1,0 +1,30 @@
+# The built-in `tuple` type, reified as a first-class value: usable as a
+# match/guard arm and for protocol dispatch. Stop-gap: every `[...]` literal
+# reports this single base type; `list` (variable arity / statically-unknowable
+# shape) is discriminated out later, once inference can decide it. A `[...]`
+# literal is a $Tuple instance at runtime; get_type resolves it through the
+# uniform $Inst path.
+{TupleType} = import 'rt/types.wat'
+
+{fmt2} = import 'std/fmt.fnk'
+{impl} = import 'std/protocols.fnk'
+
+
+tuple = TupleType
+
+
+
+fmt_items = fn items:
+  match items:
+    []: ''
+    [val]:
+      '${fmt2 val}'
+    [val, ..rest]:
+      '${fmt2 val}, ${fmt_items rest}'
+
+
+
+# fmt a tuple: `[a, b, ...]`, formatting each element via fmt2 (so nested
+# tuples/records recurse).
+impl fmt2, [tuple], fn t:
+  '[${fmt_items t}]'

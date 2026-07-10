@@ -227,6 +227,7 @@ test 'str tagged template', fn:
     foo'1\n2'
   | equals ?, snapshot wat":
     (module
+      (type $rt/dict.wat:Fn_rec_new (func (result (ref null any))))
       (type $test::Fn_host_wrapper (func (param (ref null any))))
       (func $test::v_51 (type $rt/apply.wat:Fn3) (param $:caps_param (ref null any)) (param $:ctx_param (ref null any)) (param $:params (ref null any))
         (local $:ret_4 (ref null any))
@@ -234,7 +235,7 @@ test 'str tagged template', fn:
         (local $:args (ref any))
         (local.set $:ret_4 (call $rt/apply.wat:args_head (local.get $:params)))
         (local.set $:params (call $rt/apply.wat:args_tail (local.get $:params)))
-        (local.set $parts_1 (local.get $:params))
+        (local.set $parts_1 (call $rt/types.wat:wrap_tuple (local.get $:params)))
         (call $rt/trace.wat:trace_push (i32.const 0) (i32.const 51))
         (call $rt/trace.wat:trace_pop (i32.const 0) (i32.const 51))
         (local.set $:args (call $rt/apply.wat:args_empty))
@@ -294,7 +295,7 @@ test 'str tagged template', fn:
         (local.set $:caps_arg (array.new_fixed $rt/apply.wat:Captures 2 (global.get $test:foo) (local.get $:ret_2)))
         (local.set $:v_35 (struct.new $rt/apply.wat:Closure (ref.func $test::v_45) (local.get $:caps_arg)))
         (local.set $:lit_11 (call $rt/str.wat:from_data (data.ref $d_1 4)))
-        (local.set $:lit_10 (call $rt/apply.wat:args_empty))
+        (local.set $:lit_10 (call $rt/list.wat:_tuple_new))
         (return_call $rt/protocols.wat:seq_prepend (local.get $:ctx_param) (local.get $:lit_11) (local.get $:lit_10) (local.get $:v_35))
       )
       (func $test::host_wrapper (export "test") (type $test::Fn_host_wrapper) (param $:cont (ref null any))
@@ -312,7 +313,7 @@ test 'str tagged template', fn:
       (data $d_1 "1\\n2")
       (data $d_2 "foo")
     )
-    ;; sm:K4QFAJgBAJoBAFwAggEAgAEAbgDCAQC-CACWAQC6AQDOAQC6AQDEAQCwAQBuALwBAMIBAIIBAKoNAJwBAHIAwgEAmgEApgEAmAEAmAEAaAB6AM4BAJ4BAKoBAJIBAHYA1AEA4gEA0AEBOASQAQEHCXIBAAniBQB6AOYBAIoBAA
+    ;; sm:K4QGAJgBAJoBAJwBAIIBAIABAG4AwgEAvggAlgEAugEAzgEAugEAxAEAsAEAbgC8AQDCAQCCAQCqDQCcAQByAMIBAJoBAKYBAJgBAJgBAGgAegDOAQCeAQCqAQCSAQB2ANQBAOIBANABATgEkAEBBwlwAQAJ4gUAegDmAQCKAQA
 
 
 test 'str tagged template escape handling', fn:
@@ -322,6 +323,7 @@ test 'str tagged template escape handling', fn:
     foo'\n\r\t\f${bar}\b\v\$\'\\\xC3\xA9\u{8A_9E}'
   | equals ?, snapshot wat":
     (module
+      (type $rt/dict.wat:Fn_rec_new (func (result (ref null any))))
       (type $test::Fn_host_wrapper (func (param (ref null any))))
       (func $test::v_101 (type $rt/apply.wat:Fn3) (param $:caps_param (ref null any)) (param $:ctx_param (ref null any)) (param $:params (ref null any))
         (local $:ret_5 (ref null any))
@@ -329,7 +331,7 @@ test 'str tagged template escape handling', fn:
         (local $:args (ref any))
         (local.set $:ret_5 (call $rt/apply.wat:args_head (local.get $:params)))
         (local.set $:params (call $rt/apply.wat:args_tail (local.get $:params)))
-        (local.set $parts_2 (local.get $:params))
+        (local.set $parts_2 (call $rt/types.wat:wrap_tuple (local.get $:params)))
         (call $rt/trace.wat:trace_push (i32.const 0) (i32.const 101))
         (call $rt/trace.wat:trace_pop (i32.const 0) (i32.const 101))
         (local.set $:args (call $rt/apply.wat:args_empty))
@@ -447,7 +449,7 @@ test 'str tagged template escape handling', fn:
         (local.set $:caps_arg (array.new_fixed $rt/apply.wat:Captures 3 (global.get $test:foo) (local.get $:ret_3) (global.get $test:bar)))
         (local.set $:v_63 (struct.new $rt/apply.wat:Closure (ref.func $test::v_95) (local.get $:caps_arg)))
         (local.set $:lit_13 (call $rt/str.wat:from_data (data.ref $d_2 27)))
-        (local.set $:lit_12 (call $rt/apply.wat:args_empty))
+        (local.set $:lit_12 (call $rt/list.wat:_tuple_new))
         (return_call $rt/protocols.wat:seq_prepend (local.get $:ctx_param) (local.get $:lit_13) (local.get $:lit_12) (local.get $:v_63))
       )
       (func $test::host_wrapper (export "test") (type $test::Fn_host_wrapper) (param $:cont (ref null any))
@@ -471,7 +473,7 @@ test 'str tagged template escape handling', fn:
       (data $d_3 "bar")
       (data $d_4 "foo")
     )
-    ;; sm:SoYFAJgBAJoBAFwAhAEAggEAbgDCAQC-CACWAQC6AQDOAQC6AQDEAQCwAQBuALwBAMIBAIIBALwJAJYBALoBAM4BALoBAMQBAOIBANABAUgIkAEBBy6sCwCWAQC6AQDOAQC6AQDEAQDOAQC6AQDiAQDQAQCwAQEALoIRAJwBAHIAwgEAnAEAcgDCAQCaAQCmAQCYAQCYAQBoAJgBAGgAegDQAQCeAQCqAQCSAQB2ANQBAQ8DhAEAoAEAqgEAkgEAdgDUAQCQAgDQAQE0G5IBASMucgEALuIFAHoA5gEAigEA
+    ;; sm:SoYGAJgBAJoBAJwBAIQBAIIBAG4AwgEAvggAlgEAugEAzgEAugEAxAEAsAEAbgC8AQDCAQCCAQC8CQCWAQC6AQDOAQC6AQDEAQDiAQDQAQFICJABAQcurAsAlgEAugEAzgEAugEAxAEAzgEAugEA4gEA0AEAsAEBAC6CEQCcAQByAMIBAJwBAHIAwgEAmgEApgEAmAEAmAEAaACYAQBoAHoA0AEAngEAqgEAkgEAdgDUAQEPA4QBAKABAKoBAJIBAHYA1AEAkAIA0AEBNBuSAQEjLnABAC7iBQB6AOYBAIoBAA
 
 
 test 'str implicit formatting handling', fn:

@@ -242,7 +242,7 @@ test 'set spread', fn:
         (local.set $:caps_arg (array.new_fixed $rt/apply.wat:Captures 2 (local.get $set_0) (local.get $:ret_175)))
         (local.set $:v_92 (struct.new $rt/apply.wat:Closure (ref.func $test::v_134) (local.get $:caps_arg)))
         (local.set $:lit_31 (struct.new $rt/int.wat:I64 (i64.const 2)))
-        (local.set $:lit_32 (call $rt/apply.wat:args_empty))
+        (local.set $:lit_32 (call $rt/list.wat:_tuple_new))
         (return_call $rt/protocols.wat:seq_prepend (local.get $:ctx_param) (local.get $:lit_31) (local.get $:lit_32) (local.get $:v_92))
       )
       (func $test::v_142 (type $rt/apply.wat:Fn3) (param $:caps_param (ref null any)) (param $:ctx_param (ref null any)) (param $:params (ref null any))
@@ -374,7 +374,7 @@ test 'set spread', fn:
       (data $d_1 "test")
       (data $d_2 "set")
     )
-    ;; sm:YbgHAJYBALoBAMQBAMYBAG4AvAEAxAEAggEAwAgAlgEAugEAxAEAxgEA4gEA0gEBSAGIAQEAAfYIAJYBALoBAMQBAMYBAOIBANIBAQYBiAEBAAG6CQCWAQC6AQDGAQFLA1QA3gEA0gEBUgGIAQENCXIBDgG0BwCWAQCaAQCWAQC6AQDIAQBuAL4BAMoIAJYBALoBAMgBAMgBALoBANIBAVMcZgEAHMQGALoBAMgBAG4AkgkAmgEAmgEAmgEAmgEAlAEA4AEA0gEAtgEA1AEAZgEAHOIEAF4ApAkAlAEAugEAxgEAuAEA0gEAegDSAQB6ANIBAG4AvAEAvgEAvgEA0AsAnAEAcgDCAQCaAQCmAQCYAQC0AQDUAQCUAQCCAQCCAgDkBQB6AOYBAIoBAA
+    ;; sm:YbgHAJYBALoBAMQBAMYBAG4AvAEAxAEAggEAwAgAlgEAugEAxAEAxgEA4gEA0gEBSAGIAQEAAfYIAJYBALoBAMQBAMYBAOIBANIBAQYBiAEBAAG6CQCWAQC6AQDGAQFLA1QA3gEA0gEBUgGIAQENCXABDgG0BwCWAQCaAQCWAQC6AQDIAQBuAL4BAMoIAJYBALoBAMgBAMgBALoBANIBAVMcZgEAHMQGALoBAMgBAG4AkgkAmgEAmgEAmgEAmgEAlAEA4AEA0gEAtgEA1AEAZgEAHOIEAF4ApAkAlAEAugEAxgEAuAEA0gEAegDSAQB6ANIBAG4AvAEAvgEAvgEA0AsAnAEAcgDCAQCaAQCmAQCYAQC0AQDUAQCUAQCCAQCCAgDkBQB6AOYBAIoBAA
 
 
 test 'set destructure empty', fn:
