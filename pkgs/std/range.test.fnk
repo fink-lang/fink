@@ -1,4 +1,73 @@
 {test, equals, not_equals} = import 'std/testing.fnk'
+{fmt2} = import 'std/fmt.fnk'
+{range, RangeExcl, RangeIncl, RangeFrom} = import 'std/range.fnk'
+
+
+# --- Type ---
+#
+# A range is a first-class `$Inst` of the base `range` type: it matches a
+# `range _` guard and dispatches through the protocol registry.
+
+test 'a range is a range', fn:
+  r = 0..10
+
+  equals
+    match r:
+      range _: 'range'
+      _: 'other'
+    'range'
+
+
+# --- Flavour types & destructure ---
+#
+# Each flavour is a positional type: `RangeExcl`/`RangeIncl` carry (start, end),
+# `RangeFrom` carries (start). They destructure positionally like any typed tuple.
+
+test 'exclusive range destructures into start and end', fn:
+  (RangeExcl s, e) = 0..10
+
+  equals
+    [s, e]
+    [0, 10]
+
+
+test 'inclusive range destructures into start and end', fn:
+  (RangeIncl s, e) = 0...10
+
+  equals
+    [s, e]
+    [0, 10]
+
+
+test 'open range destructures into start', fn:
+  (RangeFrom s) = 5..
+
+  equals
+    s
+    5
+
+
+test 'flavour guards select the exclusive arm', fn:
+  r = 0..10
+
+  equals
+    match r:
+      RangeIncl _: 'incl'
+      RangeExcl _: 'excl'
+      _: 'other'
+    'excl'
+
+
+test 'fmt2 dispatches on a range', fn:
+  equals
+    fmt2 0..10
+    '0..10'
+
+
+test 'fmt2 dispatches on an inclusive range', fn:
+  equals
+    fmt2 0...10
+    '0...10'
 
 
 # --- Formatting ---

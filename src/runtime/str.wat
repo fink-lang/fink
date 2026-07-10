@@ -26,11 +26,10 @@
   (import "rt/num.wat"     "fmt"     (func $num_fmt   (param (ref $Num))   (result (ref $Str))))
   (import "rt/int.wat"     "Int"     (type $Int     (sub any) (struct)))
   (import "rt/int.wat"     "I64"     (type $I64     (sub $Int (struct (field $ival i64)))))
-  (import "rt/range.wat"   "fmt"      (func $range_fmt     (param (ref $Range)) (result (ref $Str))))
-  (import "rt/range.wat"   "start"    (func $range_start   (param (ref $Range)) (result (ref $I64))))
-  (import "rt/range.wat"   "end"      (func $range_end     (param (ref $Range)) (result (ref null $I64))))
-  (import "rt/range.wat"   "is_incl"  (func $range_is_incl (param (ref $Range)) (result i32)))
-  (import "rt/range.wat"  "Range"     (type $Range     (sub any)))
+  (import "rt/range.wat"   "fmt"      (func $range_fmt     (param (ref any)) (result (ref $Str))))
+  (import "rt/range.wat"   "start"    (func $range_start   (param (ref any)) (result (ref $I64))))
+  (import "rt/range.wat"   "end"      (func $range_end     (param (ref any)) (result (ref null $I64))))
+  (import "rt/range.wat"   "is_incl"  (func $range_is_incl (param (ref any)) (result i32)))
   (import "rt/dict.wat"   "Dict"       (type $Dict       (sub any)))
   (import "rt/set.wat"    "Set"       (type $Set       (sub any)))
   (import "rt/list.wat"   "List"      (type $List      (sub any)))
@@ -43,6 +42,7 @@
   (import "rt/types.wat"   "is_base_rec" (func $is_base_rec (param (ref null any)) (result i32)))
   (import "rt/types.wat"   "Tuple"     (type $Tuple (sub $Inst)))
   (import "rt/types.wat"   "is_base_tuple" (func $is_base_tuple (param (ref null any)) (result i32)))
+  (import "rt/types.wat"   "is_range" (func $is_range (param (ref null any)) (result i32)))
   (import "rt/types.wat"   "tup_payload" (func $tup_payload (param (ref null any)) (result (ref any))))
   (import "rt/types.wat"   "FnInst"    (type $FnInst (sub $Inst)))
   (import "rt/types.wat"   "Type"      (type $Type (sub any)))
@@ -1690,13 +1690,10 @@
             (local.get $val))))
       (return (call $_str_fmt_i31 (i31.get_s))))
 
-    ;; Try $Range — delegate to range.wat:fmt.
-    (block $not_range
-      (block $is_range (result (ref $Range))
-        (br $not_range
-          (br_on_cast $is_range (ref any) (ref $Range)
-            (local.get $val))))
-      (return_call $range_fmt))
+    ;; A range (a $Tuple of a Range flavour type) renders as `0..10` etc. via
+    ;; range.wat:fmt. Must precede the base tuple arm (a range IS a typed tuple).
+    (if (call $is_range (local.get $val))
+      (then (return_call $range_fmt (local.get $val))))
 
     ;; A base-rec `{}` (a $Rec of the anonymous base rec type) renders as bare
     ;; `{...}` via rec_fmt. A typed rec (`Foo{..}`, a $Rec of a named type) keeps
@@ -2163,20 +2160,17 @@
     (param $str (ref null any)) (param $key (ref null any)) (param $cont (ref null any))
 
     (local $s (ref $Str))
-    (local $range (ref $Range))
+    (local $range (ref any))
     (local $start_i i64)
     (local $end_i i64)
     (local $result (ref null $Str))
 
     (local.set $s (ref.cast (ref $Str) (local.get $str)))
 
-    ;; Try $Range key
+    ;; Try range key (a $Tuple of a Range flavour type -> byte slice).
     (block $not_range
-      (block $is_range (result (ref $Range))
-        (br $not_range
-          (br_on_cast $is_range (ref null any) (ref $Range)
-            (local.get $key))))
-      (local.set $range)
+      (br_if $not_range (i32.eqz (call $is_range (local.get $key))))
+      (local.set $range (ref.as_non_null (local.get $key)))
 
       ;; Range bounds are $I64 — read $ival directly.
       (local.set $start_i (struct.get $I64 $ival (call $range_start (local.get $range))))

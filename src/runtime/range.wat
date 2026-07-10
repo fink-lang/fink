@@ -1,20 +1,15 @@
 ;; Range — immutable numeric range
 ;;
-;; WASM GC implementation using struct types.
-;;
-;; Design:
-;;   - Stores start and end bounds as $I64 (signed 64-bit int).
-;;     Non-int bounds trap at construction. Float / decimal / user-typed
-;;     ranges become possible once range becomes a protocol-driven shape
-;;     (TODO).
-;;   - Inclusive flag distinguishes exclusive (..) from inclusive (...)
-;;   - Membership test: start <= val and (val < end or val <= end)
-;;   - Step field to be added later
-;;
-;; Type hierarchy:
-;;
-;;   $Range             ← opaque public type
-;;   └── $RangeImpl     ← start, end, inclusive flag (private)
+;; A range is a first-class instance (new type system): the $Range struct (a
+;; $Inst subtype defined in types.wat) holds start + nullable end as $I64.
+;; Exclusivity is the NOMINAL TYPE, not a stored flag -- three flavour types
+;; derive from a base `Range`:
+;;   RangeExcl  `start..end`   -- exclusive upper bound
+;;   RangeIncl  `start...end`  -- inclusive upper bound
+;;   RangeFrom  `start..`      -- open (null end)
+;; All exported to userland (std/range.fnk) so protocols can be impl'd per
+;; flavour. Membership: start <= val and (val < end | val <= end | open).
+;; Bounds are $I64; non-int operands trap at the cast. Step field: TODO.
 
 (module
 
@@ -23,6 +18,32 @@
   (import "rt/int.wat"  "I64"  (type $I64  (sub $Int (struct (field $ival i64)))))
   (import "rt/str.wat"  "Str"  (type $Str  (sub any) (struct)))
   (import "rt/str.wat"  "ByteArray" (type $ByteArray (array (mut i8))))
+  ;; A range is a first-class instance (new type system): $Range (defined in
+  ;; types.wat so its $Inst supertype precedes it in the type section) carries a
+  ;; $type_id, so get_type / is_instance / dispatch resolve ranges through the
+  ;; uniform $Inst path. types.wat owns the struct surface (new_range / accessors);
+  ;; this module imports $Range OPAQUELY and drives it through those helpers. The
+  ;; three flavours (excl / incl / from) are distinct nominal types over the one
+  ;; struct -- the $type_id carries the flavour, so there is no `incl` field.
+  (import "rt/types.wat" "Type" (type $Type (sub any)))
+  (import "rt/types.wat" "type_arena_id"
+    (func $type_arena_id (param (ref $Type)) (result i32)))
+  (import "rt/types.wat" "new_based_type"
+    (func $new_based_type (param (ref i31)) (param (ref null $Type)) (result (ref $Type))))
+  (import "rt/types.wat" "new_tuple_type"
+    (func $new_tuple_type (param (ref i31)) (param (ref null $Type)) (param (ref null $List)) (result (ref $Type))))
+  (import "rt/types.wat" "type_id_of"
+    (func $type_id_of (param (ref null any)) (result i32)))
+  (import "rt/types.wat" "new_range2"
+    (func $new_range2 (param i32) (param (ref any)) (param (ref any)) (result (ref any))))
+  (import "rt/types.wat" "new_range1"
+    (func $new_range1 (param i32) (param (ref any)) (result (ref any))))
+  (import "rt/types.wat" "range_start"
+    (func $ty_range_start (param (ref null any)) (result (ref any))))
+  (import "rt/types.wat" "range_end"
+    (func $ty_range_end (param (ref null any)) (result (ref null any))))
+  (import "rt/types.wat" "register_range_base"
+    (func $register_range_base (param i32)))
 
   ;; Func imports
   (import "rt/apply.wat" "apply_1" (func $apply_1 (;apply-ctx;) (param (ref null any)) (param $val (ref any)) (param $cont (ref null any))))
@@ -33,53 +54,79 @@
     (param (ref $Str)) (result (ref $ByteArray))))
 
 
-  ;; -- $Range type ----------------------------------------------------------
+  ;; A range VALUE is a $Tuple instance of a flavour type; $Range is an opaque
+  ;; handle for it (the tuple internals live in types.wat).
+  (import "rt/list.wat" "List" (type $List (sub any)))
+
+
+  ;; -- Flavour type singletons ----------------------------------------------
   ;;
-  ;; Opaque public type. Subtype $RangeImpl carries the actual fields.
+  ;; A base `Range` (reserved word 154) plus three flavour types deriving from
+  ;; it: RangeExcl / RangeIncl / RangeFrom. `Range _` matches any flavour via the
+  ;; is_instance base-chain walk; each flavour is a distinct nominal type so
+  ;; userland can impl protocols per flavour. Minted at bootstrap (register_*).
 
-  (type $Range (@pub) (sub (struct)))
+  (global $type_Range     (mut (ref null $Type)) (ref.null none))
+  (global $type_RangeExcl (mut (ref null $Type)) (ref.null none))
+  (global $type_RangeIncl (mut (ref null $Type)) (ref.null none))
+  (global $type_RangeFrom (mut (ref null $Type)) (ref.null none))
 
-  (type $RangeImpl (sub $Range (struct
-    (field $start (ref $I64))
-    (field $end   (ref null $I64))
-    (field $incl  i32)
-  )))
+  (func $register_RangeTypes (@pub)
+    (if (ref.is_null (global.get $type_Range))
+      (then
+        ;; Base `Range` (reserved word 154) is a plain nominal type for the
+        ;; `range _` guard. The three flavours are TUPLE types deriving from it,
+        ;; so their instances ($Tuple, payload [start, end] / [start]) destructure
+        ;; positionally -- `(RangeExcl s, e) = r`. Null $positionals: arity is not
+        ;; enforced at destructure. Flavours carry a null-name symbol (userland
+        ;; names come from std/range.fnk).
+        (global.set $type_Range
+          (call $new_based_type (ref.i31 (i32.const 154)) (ref.null none)))
+        (global.set $type_RangeExcl
+          (call $new_tuple_type (ref.i31 (i32.const 0)) (call $RangeType) (ref.null none)))
+        (global.set $type_RangeIncl
+          (call $new_tuple_type (ref.i31 (i32.const 0)) (call $RangeType) (ref.null none)))
+        (global.set $type_RangeFrom
+          (call $new_tuple_type (ref.i31 (i32.const 0)) (call $RangeType) (ref.null none)))
+        ;; tell types.wat the base Range id so is_range can base-chain-check.
+        (call $register_range_base (call $type_arena_id (call $RangeType))))))
+
+  (func $RangeType (@pub) (result (ref $Type)) (ref.as_non_null (global.get $type_Range)))
+  (func $RangeExcl (@pub) (result (ref $Type)) (ref.as_non_null (global.get $type_RangeExcl)))
+  (func $RangeIncl (@pub) (result (ref $Type)) (ref.as_non_null (global.get $type_RangeIncl)))
+  (func $RangeFrom (@pub) (result (ref $Type)) (ref.as_non_null (global.get $type_RangeFrom)))
 
 
   ;; -- Construction ---------------------------------------------------------
 
-  ;; range_excl(start, end) → exclusive range
+  ;; range_excl(start, end) → exclusive range (RangeExcl $Tuple, payload [s, e])
   (func $excl (@pub)
     (param $start (ref $I64)) (param $end (ref $I64))
-    (result (ref $Range))
-    (struct.new $RangeImpl
-      (local.get $start)
-      (local.get $end)
-      (i32.const 0)
-    )
-  )
+    (result (ref any))
+    (ref.cast (ref any)
+      (call $new_range2
+        (call $type_arena_id (call $RangeExcl))
+        (local.get $start)
+        (local.get $end))))
 
-  ;; range_incl(start, end) → inclusive range
+  ;; range_incl(start, end) → inclusive range (RangeIncl $Tuple, payload [s, e])
   (func $incl (@pub)
     (param $start (ref $I64)) (param $end (ref $I64))
-    (result (ref $Range))
-    (struct.new $RangeImpl
-      (local.get $start)
-      (local.get $end)
-      (i32.const 1)
-    )
-  )
+    (result (ref any))
+    (ref.cast (ref any)
+      (call $new_range2
+        (call $type_arena_id (call $RangeIncl))
+        (local.get $start)
+        (local.get $end))))
 
-  ;; range_from(start) → open-end range; end is null, incl irrelevant.
+  ;; range_from(start) → open-end range (RangeFrom $Tuple, payload [s])
   (func $from (@pub)
     (param $start (ref $I64))
-    (result (ref $Range))
-    (struct.new $RangeImpl
-      (local.get $start)
-      (ref.null $I64)
-      (i32.const 0)
-    )
-  )
+    (result (ref any))
+    (ref.cast (ref any)
+      (call $new_range1
+        (call $type_arena_id (call $RangeFrom))
+        (local.get $start))))
 
 
   ;; -- Membership -----------------------------------------------------------
@@ -91,34 +138,31 @@
   ;;
   ;; Both bounds and val are $I64 — non-int operands trap at the cast.
   (func $op_in (@impl "std/operators.fnk:op_in" $I64 $Range)
-    (param $val (ref $I64)) (param $range (ref $Range))
+    (param $val (ref $I64)) (param $range (ref any))
     (result i32)
-    (local $impl (ref $RangeImpl))
     (local $end_ref (ref null $I64))
     (local $v i64)
     (local $s i64)
     (local $e i64)
 
-    (local.set $impl (ref.cast (ref $RangeImpl) (local.get $range)))
-
     (local.set $v (struct.get $I64 $ival (local.get $val)))
-    (local.set $s (struct.get $I64 $ival (struct.get $RangeImpl $start (local.get $impl))))
+    (local.set $s (struct.get $I64 $ival (ref.cast (ref $I64) (call $ty_range_start (local.get $range)))))
 
     ;; start <= val
     (if (i32.eqz (i64.le_s (local.get $s) (local.get $v)))
       (then (return (i32.const 0)))
     )
 
-    ;; Open-end: end is null, no upper bound check.
-    (local.set $end_ref (struct.get $RangeImpl $end (local.get $impl)))
+    ;; Open-end (RangeFrom): end is null, no upper bound check.
+    (local.set $end_ref (ref.cast (ref null $I64) (call $ty_range_end (local.get $range))))
     (if (ref.is_null (local.get $end_ref))
       (then (return (i32.const 1)))
     )
 
     (local.set $e (struct.get $I64 $ival (ref.as_non_null (local.get $end_ref))))
 
-    ;; Exclusive: val < end.  Inclusive: val <= end.
-    (if (struct.get $RangeImpl $incl (local.get $impl))
+    ;; Inclusive (RangeIncl): val <= end. Exclusive (RangeExcl): val < end.
+    (if (call $is_incl (local.get $range))
       (then (return (i64.le_s (local.get $v) (local.get $e))))
     )
     (i64.lt_s (local.get $v) (local.get $e))
@@ -126,7 +170,7 @@
 
   ;; op_not_in(val, range) → 1 if val is NOT in range, 0 otherwise
   (func $op_not_in (@impl "std/operators.fnk:op_notin" $I64 $Range)
-    (param $val (ref $I64)) (param $range (ref $Range))
+    (param $val (ref $I64)) (param $range (ref any))
     (result i32)
     (i32.eqz (call $op_in (local.get $val) (local.get $range)))
   )
@@ -136,24 +180,24 @@
 
   ;; start(range) → start bound as $I64
   (func $start (@pub)
-    (param $range (ref $Range))
+    (param $range (ref any))
     (result (ref $I64))
-    (struct.get $RangeImpl $start
-      (ref.cast (ref $RangeImpl) (local.get $range))))
+    (ref.cast (ref $I64) (call $ty_range_start (local.get $range))))
 
   ;; end(range) → end bound as $I64, or null for open-end.
   (func $end (@pub)
-    (param $range (ref $Range))
+    (param $range (ref any))
     (result (ref null $I64))
-    (struct.get $RangeImpl $end
-      (ref.cast (ref $RangeImpl) (local.get $range))))
+    (ref.cast (ref null $I64) (call $ty_range_end (local.get $range))))
 
-  ;; is_incl(range) → 1 if inclusive, 0 if exclusive
+  ;; is_incl(range) → 1 if inclusive (a RangeIncl instance), else 0. Derived from
+  ;; the $type_id -- inclusivity is the flavour type, not a stored flag.
   (func $is_incl (@pub)
-    (param $range (ref $Range))
+    (param $range (ref any))
     (result i32)
-    (struct.get $RangeImpl $incl
-      (ref.cast (ref $RangeImpl) (local.get $range))))
+    (i32.eq
+      (call $type_id_of (local.get $range))
+      (call $type_arena_id (call $RangeIncl))))
 
 
   ;; -- Structural equality --------------------------------------------
@@ -163,30 +207,25 @@
   ;; compared on the raw i64 field. Direct-style — used by the == operator's
   ;; $Range arm and by deep_eq for ranges nested in collections.
   (func $range_deep_eq (@pub)
-    (param $a (ref $Range)) (param $b (ref $Range)) (result i32)
-    (local $ra (ref $RangeImpl))
-    (local $rb (ref $RangeImpl))
+    (param $a (ref any)) (param $b (ref any)) (result i32)
     (local $ea (ref null $I64))
     (local $eb (ref null $I64))
 
-    (local.set $ra (ref.cast (ref $RangeImpl) (local.get $a)))
-    (local.set $rb (ref.cast (ref $RangeImpl) (local.get $b)))
-
-    ;; inclusivity must match
+    ;; flavour (type) must match -- RangeExcl != RangeIncl != RangeFrom
     (if (i32.ne
-          (struct.get $RangeImpl $incl (local.get $ra))
-          (struct.get $RangeImpl $incl (local.get $rb)))
+          (call $type_id_of (local.get $a))
+          (call $type_id_of (local.get $b)))
       (then (return (i32.const 0))))
 
     ;; start bounds must match
     (if (i64.ne
-          (struct.get $I64 $ival (struct.get $RangeImpl $start (local.get $ra)))
-          (struct.get $I64 $ival (struct.get $RangeImpl $start (local.get $rb))))
+          (struct.get $I64 $ival (ref.cast (ref $I64) (call $ty_range_start (local.get $a))))
+          (struct.get $I64 $ival (ref.cast (ref $I64) (call $ty_range_start (local.get $b)))))
       (then (return (i32.const 0))))
 
     ;; end bounds: both open (null) or both closed with equal value
-    (local.set $ea (struct.get $RangeImpl $end (local.get $ra)))
-    (local.set $eb (struct.get $RangeImpl $end (local.get $rb)))
+    (local.set $ea (ref.cast (ref null $I64) (call $ty_range_end (local.get $a))))
+    (local.set $eb (ref.cast (ref null $I64) (call $ty_range_end (local.get $b))))
     (if (i32.ne
           (ref.is_null (local.get $ea))
           (ref.is_null (local.get $eb)))
@@ -239,7 +278,7 @@
   ;; Format a $Range as "start..end" (exclusive) or "start...end"
   ;; (inclusive). Bounds rendered via int.wat:fmt; bytes are
   ;; concatenated locally and wrapped via str.wat:from_bytes.
-  (func $fmt (@pub) (@impl "std/str.fnk:fmt" $Range) (param $range (ref $Range)) (result (ref $Str))
+  (func $fmt (@pub) (@impl "std/str.fnk:fmt" $Range) (param $range (ref any)) (result (ref $Str))
     (local $end_ref (ref null $I64))
     (local $start_str (ref $Str))
     (local $end_str (ref $Str))
@@ -315,7 +354,7 @@
 
   ;; repr — same as fmt for ranges.
   (func $repr (@pub) (@impl "std/repr.fnk:repr" $Range)
-    (param $range (ref $Range)) (result (ref $Str))
+    (param $range (ref any)) (result (ref $Str))
     (return_call $fmt (local.get $range)))
 
 )

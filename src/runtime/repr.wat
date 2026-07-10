@@ -25,7 +25,6 @@
 
   (import "rt/str.wat"   "Str"   (type $Str   (sub any)))
   (import "rt/num.wat"   "Num"   (type $Num   (sub any)))
-  (import "rt/range.wat" "Range" (type $Range (sub any)))
   (import "rt/list.wat"  "List"  (type $List  (sub any)))
   (import "rt/dict.wat"  "Dict"   (type $Dict   (sub any)))
   (import "rt/set.wat"   "Set"   (type $Set   (sub any)))
@@ -38,7 +37,7 @@
   (import "rt/str.wat"   "repr"         (func $str_repr     (param (ref $Str))     (result (ref $Str))))
   (import "rt/str.wat"   "closure_repr" (func $closure_repr (param (ref $Closure)) (result (ref $Str))))
   (import "rt/num.wat"   "repr" (func $num_repr   (param (ref $Num))   (result (ref $Str))))
-  (import "rt/range.wat" "repr" (func $range_repr (param (ref $Range)) (result (ref $Str))))
+  (import "rt/range.wat" "repr" (func $range_repr (param (ref any)) (result (ref $Str))))
   (import "rt/list.wat"  "repr" (func $list_repr  (param (ref null any))  (result (ref $Str))))
   (import "rt/dict.wat"  "repr" (func $rec_repr   (param (ref null any))   (result (ref $Str))))
   (import "rt/set.wat"   "repr" (func $set_repr   (param (ref $Set))   (result (ref $Str))))
@@ -61,6 +60,7 @@
   (import "rt/types.wat" "FnInst" (type $FnInst (sub $Inst)))
   (import "rt/types.wat" "is_base_rec" (func $is_base_rec (param (ref null any)) (result i32)))
   (import "rt/types.wat" "is_base_tuple" (func $is_base_tuple (param (ref null any)) (result i32)))
+  (import "rt/types.wat" "is_range" (func $is_range (param (ref null any)) (result i32)))
   (import "rt/types.wat" "tup_payload" (func $tup_payload (param (ref null any)) (result (ref any))))
   (import "rt/types.wat" "Type" (type $Type (sub any)))
   (import "rt/str.wat" "fn_inst_fmt"
@@ -128,13 +128,10 @@
             (local.get $val))))
       (return (call $_str_fmt_i31 (i31.get_s))))
 
-    ;; Try $Range.
-    (block $not_range
-      (block $is_range (result (ref $Range))
-        (br $not_range
-          (br_on_cast $is_range (ref any) (ref $Range)
-            (local.get $val))))
-      (return_call $range_repr))
+    ;; A range (a $Tuple of a Range flavour) reprs via range.wat:repr. Must
+    ;; precede the base tuple arm (a range IS a typed tuple).
+    (if (call $is_range (local.get $val))
+      (then (return_call $range_repr (local.get $val))))
 
     ;; A base-rec `{}` ($Rec of the anonymous base rec type) reprs as `{...}`;
     ;; a typed `Foo{..}` keeps its name via the $Inst branch below.

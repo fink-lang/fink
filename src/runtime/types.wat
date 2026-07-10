@@ -83,6 +83,7 @@
   (import "rt/list.wat" "empty" (func $list_empty (result (ref $List))))
   (import "rt/list.wat" "list_head" (func $list_head (param (ref $List)) (result (ref any))))
   (import "rt/list.wat" "list_tail" (func $list_tail (param (ref $List)) (result (ref $List))))
+  (import "rt/list.wat" "is_empty" (func $list_is_empty (param (ref $List)) (result i32)))
   (import "rt/list.wat" "prepend"
     (func $list_prepend (param (ref any)) (param (ref $List)) (result (ref $List))))
   (import "rt/list.wat" "concat"
@@ -334,6 +335,22 @@
       (call $make_ctor (ref.func $_tuple_ctor) (local.get $t)))
     (local.get $t))
 
+  ;; new_based_type(name, base) -> a fresh registered plain $Type deriving from
+  ;; `base` (null for a root). For nominal guard/dispatch-only intrinsics that
+  ;; are never applied to build a value (their instance is constructed by native
+  ;; syntax, e.g. the three range flavours built by `..`/`...`): `$new` stays
+  ;; inert. The $base link lets is_instance's chain-walk satisfy a base guard
+  ;; (a `Range _` matches any flavour), mirroring rec/tuple typed subtypes.
+  (func $new_based_type (@pub)
+    (param $name (ref i31)) (param $base (ref null $Type)) (result (ref $Type))
+    (call $register_type
+      (struct.new $Type
+        (local.get $name)
+        (i32.const 0)                    ;; $id (stamped by register_type)
+        (ref.null none) (ref.null none)  ;; $type, $new
+        (local.get $base)                ;; $base
+        (i32.const 0))))                 ;; $generic (0 = concrete)
+
   ;; -- flavour mint helpers --------------------------------------------
   ;;
   ;; Low-level minters for the three constructible flavours. Each owns the sole
@@ -449,6 +466,80 @@
       (then (return
         (ref.as_non_null (struct.get $Tuple $tup_payload (ref.cast (ref $Tuple) (local.get $x)))))))
     (ref.as_non_null (local.get $x)))
+
+  ;; -- $Range construction / accessors ---------------------------------
+  ;; types.wat owns the $Range struct surface (the struct is defined here for
+  ;; WasmGC supertype ordering), so range.wat drives ranges through these
+  ;; helpers and imports $Range only opaquely.
+
+  ;; A range is a $Tuple instance of a flavour tuple-type (RangeExcl / RangeIncl
+  ;; carry positionals [start, end]; RangeFrom carries [start]). So a range
+  ;; destructures positionally like any typed tuple -- `(RangeExcl s, e) = r`.
+  ;; These helpers build/read the payload $List; range.wat drives ranges through
+  ;; them without touching the tuple internals.
+
+  ;; new_range2(type_id, start, end) -> a $Tuple of flavour `type_id`, payload
+  ;; [start, end]. For RangeExcl / RangeIncl.
+  (func $new_range2 (@pub)
+    (param $type_id i32) (param $start (ref any)) (param $end (ref any))
+    (result (ref any))
+    (struct.new $Tuple
+      (local.get $type_id)
+      (call $list_prepend (local.get $start)
+        (call $list_prepend (local.get $end) (call $list_empty)))))
+
+  ;; new_range1(type_id, start) -> a $Tuple of flavour `type_id`, payload
+  ;; [start]. For RangeFrom (open).
+  (func $new_range1 (@pub)
+    (param $type_id i32) (param $start (ref any))
+    (result (ref any))
+    (struct.new $Tuple
+      (local.get $type_id)
+      (call $list_prepend (local.get $start) (call $list_empty))))
+
+  ;; is_range(x) -> 1 if x is a range value: a $Tuple whose flavour type derives
+  ;; from the base `Range`. (Ranges are typed tuples, so this is an instance/
+  ;; base-chain check, not a wasm-type test.) The base `Range` singleton is held
+  ;; by range.wat; types.wat learns its arena id via register_range_base.
+  (global $range_base_id (mut i32) (i32.const -1))
+  (func $register_range_base (@pub) (param $id i32)
+    (global.set $range_base_id (local.get $id)))
+  (func $is_range (@pub) (param $x (ref null any)) (result i32)
+    (if (i32.eqz (ref.test (ref $Tuple) (local.get $x)))
+      (then (return (i32.const 0))))
+    ;; walk the flavour type's base chain looking for the base Range id
+    (return (call $type_base_chain_has
+      (call $get_type (local.get $x))
+      (global.get $range_base_id))))
+
+  ;; type_base_chain_has(t, id) -> 1 if `t` or any of its $base ancestors has
+  ;; arena id `id`. Shared base-chain walk (is_instance uses the same shape).
+  (func $type_base_chain_has (param $t (ref null $Type)) (param $id i32) (result i32)
+    (local $cur (ref null $Type))
+    (local.set $cur (local.get $t))
+    (block $done
+      (loop $walk
+        (br_if $done (ref.is_null (local.get $cur)))
+        (if (i32.eq (call $type_arena_id (ref.as_non_null (local.get $cur))) (local.get $id))
+          (then (return (i32.const 1))))
+        (local.set $cur (struct.get $Type $base (ref.as_non_null (local.get $cur))))
+        (br $walk)))
+    (i32.const 0))
+
+  ;; range_start(r) / range_end(r) -> the bounds from the tuple payload. `end` is
+  ;; null for an open (RangeFrom) range (single-element payload).
+  (func $range_start (@pub) (param $r (ref null any)) (result (ref any))
+    (call $list_head
+      (ref.cast (ref $List) (struct.get $Tuple $tup_payload (ref.cast (ref $Tuple) (local.get $r))))))
+
+  (func $range_end (@pub) (param $r (ref null any)) (result (ref null any))
+    (local $tail (ref $List))
+    (local.set $tail
+      (call $list_tail
+        (ref.cast (ref $List) (struct.get $Tuple $tup_payload (ref.cast (ref $Tuple) (local.get $r))))))
+    (if (call $list_is_empty (local.get $tail))
+      (then (return (ref.null none))))
+    (call $list_head (local.get $tail)))
 
   ;; is_base_tuple(x) -> 1 if x is a $Tuple of the base tuple type -- a plain
   ;; `[...]` literal, as opposed to a typed `Foo(..)` instance. Lets the

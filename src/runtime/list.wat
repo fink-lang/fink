@@ -52,10 +52,10 @@
 
   ;; Range / I64 imports for $op_dot indexing & slicing.
   (import "rt/int.wat"   "I64"      (type $I64   (sub any) (struct (field $ival i64))))
-  (import "rt/range.wat" "Range"    (type $Range (sub any)))
-  (import "rt/range.wat" "start"    (func $range_start   (param (ref $Range)) (result (ref $I64))))
-  (import "rt/range.wat" "end"      (func $range_end     (param (ref $Range)) (result (ref null $I64))))
-  (import "rt/range.wat" "is_incl"  (func $range_is_incl (param (ref $Range)) (result i32)))
+  (import "rt/types.wat" "is_range" (func $is_range (param (ref null any)) (result i32)))
+  (import "rt/range.wat" "start"    (func $range_start   (param (ref any)) (result (ref $I64))))
+  (import "rt/range.wat" "end"      (func $range_end     (param (ref any)) (result (ref null $I64))))
+  (import "rt/range.wat" "is_incl"  (func $range_is_incl (param (ref any)) (result i32)))
 
 
   ;; -- Type definitions ------------------------------------------------
@@ -457,7 +457,7 @@
     (param $list (ref null any)) (param $key (ref null any)) (param $cont (ref null any))
 
     (local $l (ref $List))
-    (local $range (ref $Range))
+    (local $range (ref any))
     (local $start_i i64)
     (local $end_i i64)
     (local $is_open i32)
@@ -467,13 +467,10 @@
 
     (local.set $l (call $to_list (local.get $list)))
 
-    ;; Try $Range key — slice.
+    ;; Try range key (a $Tuple of a Range flavour type) — slice.
     (block $not_range
-      (block $is_range (result (ref $Range))
-        (br $not_range
-          (br_on_cast $is_range (ref null any) (ref $Range)
-            (local.get $key))))
-      (local.set $range)
+      (br_if $not_range (i32.eqz (call $is_range (local.get $key))))
+      (local.set $range (ref.as_non_null (local.get $key)))
 
       (local.set $start_i (struct.get $I64 $ival (call $range_start (local.get $range))))
 

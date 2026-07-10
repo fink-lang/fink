@@ -70,6 +70,7 @@
   ;; through this first -- a $Rec yields its payload, a bare $Dict passes through.
   (import "rt/types.wat"     "rec_payload"  (func $rec_payload (param (ref null any)) (result (ref any))))
   (import "rt/types.wat"     "tup_payload"  (func $tup_payload (param (ref null any)) (result (ref any))))
+  (import "rt/types.wat"     "is_range"     (func $is_range (param (ref null any)) (result i32)))
   (import "rt/types.wat"     "project_base_rec"   (func $project_base_rec   (param (ref null any)) (result (ref null any))))
   (import "rt/types.wat"     "project_base_tuple" (func $project_base_tuple (param (ref null any)) (result (ref null any))))
   (import "rt/types.wat"     "inst_eq"
@@ -84,7 +85,6 @@
     (func $project_inst (param (ref null any)) (param (ref null any)) (result (ref null any))))
   (import "rt/dict.wat"     "Dict"         (type $Dict         (sub any)))
   (import "rt/set.wat"      "Set"         (type $Set         (sub any)))
-  (import "rt/range.wat"    "Range"       (type $Range       (sub any)))
 
   ;; Func imports — list helpers
   (import "rt/apply.wat" "apply_0" (func $apply_0 (;apply-ctx;) (param (ref null any)) (param $cont (ref null any))))
@@ -190,14 +190,14 @@
   (import "rt/dict.wat" "op_not_in" (func $dict_op_notin  (param (ref $Dict)) (param (ref eq)) (result i32)))
   (import "rt/dict.wat" "rec_deep_eq" (func $rec_deep_eq  (param (ref null any)) (param (ref null any)) (result i32)))
   (import "rt/list.wat" "list_deep_eq" (func $list_deep_eq (param (ref null any)) (param (ref null any)) (result i32)))
-  (import "rt/range.wat" "range_deep_eq" (func $range_deep_eq (param (ref $Range)) (param (ref $Range)) (result i32)))
+  (import "rt/range.wat" "range_deep_eq" (func $range_deep_eq (param (ref any)) (param (ref any)) (result i32)))
   (import "rt/dict.wat" "op_empty"  (func $dict_op_empty  (param (ref null any)) (result i32)))
   (import "rt/dict.wat" "op_dot"    (func $dict_op_dot    (param (ref null any)) (param (ref null any)) (param (ref null any)) (param (ref null any))))
   (import "rt/list.wat" "op_dot"    (func $list_op_dot    (param (ref null any)) (param (ref null any)) (param (ref null any)) (param (ref null any))))
 
   ;; Func imports — range ops
-  (import "rt/range.wat" "op_in"     (func $range_op_in     (param (ref $I64)) (param (ref $Range)) (result i32)))
-  (import "rt/range.wat" "op_not_in" (func $range_op_not_in (param (ref $I64)) (param (ref $Range)) (result i32)))
+  (import "rt/range.wat" "op_in"     (func $range_op_in     (param (ref $I64)) (param (ref any)) (result i32)))
+  (import "rt/range.wat" "op_not_in" (func $range_op_not_in (param (ref $I64)) (param (ref any)) (result i32)))
 
   ;; Func imports — interop (host bridge)
   ;; ctx-aware: each leading (ref null any) is the caller's $Ctx.
@@ -436,6 +436,15 @@
           (then (return (i32.const 0))))
         (return (call $rec_deep_eq (local.get $a) (local.get $b)))))
 
+    ;; A range (a $Tuple of a Range flavour) -- structural compare per flavour.
+    ;; MUST precede the general $Tuple arm below (a range IS a typed tuple, but
+    ;; range equality is flavour-aware, not positional-list equality).
+    (if (call $is_range (local.get $a))
+      (then
+        (if (i32.eqz (call $is_range (local.get $b)))
+          (then (return (i32.const 0))))
+        (return (call $range_deep_eq (local.get $a) (local.get $b)))))
+
     ;; Try $Tuple / $List — structural compare. A `[...]` is a $Tuple (new type
     ;; system) wrapping a $List; list_deep_eq unwraps either operand. Both sides
     ;; must be tuple-shaped (a $Tuple or a bare $List).
@@ -460,19 +469,6 @@
       (return (call $set_op_eq
         (ref.cast (ref $Set) (local.get $a))
         (ref.cast (ref $Set) (local.get $b)))))
-
-    ;; Try $Range — structural compare. If b is not a $Range, not equal.
-    (block $not_range
-      (block $is_range (result (ref $Range))
-        (br $not_range
-          (br_on_cast $is_range (ref eq) (ref $Range)
-            (local.get $a))))
-      (drop)
-      (if (i32.eqz (ref.test (ref $Range) (local.get $b)))
-        (then (return (i32.const 0))))
-      (return (call $range_deep_eq
-        (ref.cast (ref $Range) (local.get $a))
-        (ref.cast (ref $Range) (local.get $b)))))
 
     ;; Fallback: ref.eq (i31ref, other GC types)
     (ref.eq (local.get $a) (local.get $b)))
@@ -614,17 +610,14 @@
         (ref.i31 (call $_list_eq (local.get $a) (local.get $b)))
         (local.get $cont)))
 
-    ;; Try $Range — structural. Same kernel shape as $Dict / $List.
-    (block $not_range
-      (drop
-        (block $is_range (result (ref $Range))
-          (br $not_range
-            (br_on_cast $is_range (ref null any) (ref $Range)
-              (local.get $a)))))
-      (return_call $apply_1
+    ;; A range (a $Tuple of a Range flavour) -- structural, flavour-aware. MUST
+    ;; precede the $Inst arm (a range IS a typed tuple, but range == is not the
+    ;; generic nominal inst_eq).
+    (if (call $is_range (local.get $a))
+      (then (return_call $apply_1
         (local.get $ctx)
         (ref.i31 (call $_range_eq (local.get $a) (local.get $b)))
-        (local.get $cont)))
+        (local.get $cont))))
 
     ;; Try $Inst (typed instances $Rec/$Tuple) — nominal + structural eq,
     ;; delegated to types.wat's inst_eq.
@@ -728,11 +721,12 @@
           (ref.cast (ref eq) (local.get $a))
           (ref.cast (ref eq) (local.get $b)))
       (then (return (i32.const 1))))
-    (if (i32.eqz (ref.test (ref $Range) (local.get $b)))
+    ;; b must also be a range (a $Tuple of a Range flavour), else not equal.
+    (if (i32.eqz (call $is_range (local.get $b)))
       (then (return (i32.const 0))))
     (call $range_deep_eq
-      (ref.cast (ref $Range) (local.get $a))
-      (ref.cast (ref $Range) (local.get $b))))
+      (ref.as_non_null (local.get $a))
+      (ref.as_non_null (local.get $b))))
 
   ;; Polymorphic !=: dispatch on $a's type.
   ;;   $Num    → f64.ne
@@ -859,17 +853,13 @@
         (ref.i31 (i32.eqz (call $_list_eq (local.get $a) (local.get $b))))
         (local.get $cont)))
 
-    ;; Try $Range — negation of the structural equality kernel.
-    (block $not_range
-      (drop
-        (block $is_range (result (ref $Range))
-          (br $not_range
-            (br_on_cast $is_range (ref null any) (ref $Range)
-              (local.get $a)))))
-      (return_call $apply_1
+    ;; A range (a $Tuple of a Range flavour) -- negation of the structural
+    ;; equality kernel. MUST precede the $Inst arm.
+    (if (call $is_range (local.get $a))
+      (then (return_call $apply_1
         (local.get $ctx)
         (ref.i31 (i32.eqz (call $_range_eq (local.get $a) (local.get $b))))
-        (local.get $cont)))
+        (local.get $cont))))
 
     ;; Try $Inst — negation of nominal+structural instance eq.
     (block $not_inst
@@ -1610,22 +1600,18 @@
   (func $op_in (@pub) (@impl "std/operators.fnk:op_in")
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
-    (local $range (ref $Range))
+    (local $range (ref any))
     (local $rec (ref $Dict))
     (local $set (ref $Set))
 
-    ;; Try $Range
+    ;; Range membership (b is a $Tuple of a Range flavour).
     (block $not_range
-      (block $is_range (result (ref $Range))
-        (br $not_range
-          (br_on_cast $is_range (ref null any) (ref $Range)
-            (local.get $b))))
-      (local.set $range)
+      (br_if $not_range (i32.eqz (call $is_range (local.get $b))))
       (return_call $apply_1
       (local.get $ctx)
         (ref.i31 (call $range_op_in
           (ref.cast (ref $I64) (local.get $a))
-          (local.get $range)))
+          (ref.as_non_null (local.get $b))))
         (local.get $cont)))
 
     ;; Try $Dict
@@ -1662,22 +1648,18 @@
   (func $op_notin (@pub) (@impl "std/operators.fnk:op_notin")
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
-    (local $range (ref $Range))
+    (local $range (ref any))
     (local $rec (ref $Dict))
     (local $set (ref $Set))
 
-    ;; Try $Range
+    ;; Range non-membership (b is a $Tuple of a Range flavour).
     (block $not_range
-      (block $is_range (result (ref $Range))
-        (br $not_range
-          (br_on_cast $is_range (ref null any) (ref $Range)
-            (local.get $b))))
-      (local.set $range)
+      (br_if $not_range (i32.eqz (call $is_range (local.get $b))))
       (return_call $apply_1
       (local.get $ctx)
         (ref.i31 (call $range_op_not_in
           (ref.cast (ref $I64) (local.get $a))
-          (local.get $range)))
+          (ref.as_non_null (local.get $b))))
         (local.get $cont)))
 
     ;; Try $Dict
