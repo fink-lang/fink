@@ -65,6 +65,10 @@
   (import "rt/types.wat"     "Inst"         (type $Inst         (sub any)))
   (import "rt/types.wat"     "Rec"          (type $Rec_inst     (sub $Inst)))
   (import "rt/types.wat"     "Tuple"        (type $Tuple_inst   (sub $Inst)))
+  ;; Normalize a record to its $Dict payload: a `{}` is a $Rec (new type system)
+  ;; wrapping a $Dict, so operator cascades that br_on_cast $Dict feed the value
+  ;; through this first -- a $Rec yields its payload, a bare $Dict passes through.
+  (import "rt/types.wat"     "rec_payload"  (func $rec_payload (param (ref null any)) (result (ref any))))
   (import "rt/types.wat"     "inst_eq"
     (func $inst_eq (param (ref $Inst)) (param (ref $Inst)) (result i32)))
   (import "rt/types.wat"     "inst_payload"
@@ -121,7 +125,7 @@
   (import "rt/types.wat" "fn_param_type_id" (func $fn_param_type_id (param (ref null any)) (param i32) (result i32)))
   (import "rt/types.wat" "tag_fn" (func $tag_fn (param (ref null any)) (param (ref null any)) (result (ref any))))
   (import "rt/int.wat" "_box_i64" (func $box_i64 (param i64) (result (ref $I64))))
-  (import "rt/dict.wat" "get" (func $dict_get (param (ref $Dict)) (param (ref eq)) (result (ref null eq))))
+  (import "rt/dict.wat" "get" (func $dict_get (param (ref null any)) (param (ref eq)) (result (ref null eq))))
   (import "rt/dict.wat" "get_any" (func $dict_get_any (param (ref null any)) (param (ref null any)) (result (ref null any))))
   (import "rt/list.wat" "list_head" (func $list_head (param (ref $List)) (result (ref any))))
   (import "rt/list.wat" "list_tail" (func $list_tail (param (ref $List)) (result (ref $List))))
@@ -181,7 +185,7 @@
   ;; Func imports — dict ops
   (import "rt/dict.wat" "op_in"     (func $dict_op_in     (param (ref $Dict)) (param (ref eq)) (result i32)))
   (import "rt/dict.wat" "op_not_in" (func $dict_op_notin  (param (ref $Dict)) (param (ref eq)) (result i32)))
-  (import "rt/dict.wat" "rec_deep_eq" (func $rec_deep_eq  (param (ref $Dict)) (param (ref $Dict)) (result i32)))
+  (import "rt/dict.wat" "rec_deep_eq" (func $rec_deep_eq  (param (ref null any)) (param (ref null any)) (result i32)))
   (import "rt/list.wat" "list_deep_eq" (func $list_deep_eq (param (ref $List)) (param (ref $List)) (result i32)))
   (import "rt/range.wat" "range_deep_eq" (func $range_deep_eq (param (ref $Range)) (param (ref $Range)) (result i32)))
   (import "rt/dict.wat" "op_empty"  (func $dict_op_empty  (param (ref null any)) (result i32)))
@@ -418,18 +422,16 @@
     ;; same word; a symbol never equals a bool, whose words are 0/1). Handled by
     ;; the ref.eq fallback below -- no symbol-specific arm.
 
-    ;; Try $Dict — structural compare. If b is not a $Dict, not equal.
-    (block $not_rec
-      (block $is_rec (result (ref $Dict))
-        (br $not_rec
-          (br_on_cast $is_rec (ref eq) (ref $Dict)
-            (local.get $a))))
-      (drop)
-      (if (i32.eqz (ref.test (ref $Dict) (local.get $b)))
-        (then (return (i32.const 0))))
-      (return (call $rec_deep_eq
-        (ref.cast (ref $Dict) (local.get $a))
-        (ref.cast (ref $Dict) (local.get $b)))))
+    ;; Try $Rec / $Dict — structural compare. A `{}` record is a $Rec (new type
+    ;; system) wrapping a $Dict; rec_deep_eq unwraps either operand. Both sides
+    ;; must be record-shaped (a $Rec or a bare $Dict).
+    (if (i32.or (ref.test (ref $Rec_inst) (local.get $a)) (ref.test (ref $Dict) (local.get $a)))
+      (then
+        (if (i32.eqz (i32.or
+              (ref.test (ref $Rec_inst) (local.get $b))
+              (ref.test (ref $Dict) (local.get $b))))
+          (then (return (i32.const 0))))
+        (return (call $rec_deep_eq (local.get $a) (local.get $b)))))
 
     ;; Try $List — structural compare. If b is not a $List, not equal.
     (block $not_list
@@ -692,11 +694,12 @@
           (ref.cast (ref eq) (local.get $a))
           (ref.cast (ref eq) (local.get $b)))
       (then (return (i32.const 1))))
-    (if (i32.eqz (ref.test (ref $Dict) (local.get $b)))
+    ;; b must be record-shaped ($Rec or bare $Dict); rec_deep_eq unwraps either.
+    (if (i32.eqz (i32.or
+          (ref.test (ref $Rec_inst) (local.get $b))
+          (ref.test (ref $Dict) (local.get $b))))
       (then (return (i32.const 0))))
-    (call $rec_deep_eq
-      (ref.cast (ref $Dict) (local.get $a))
-      (ref.cast (ref $Dict) (local.get $b))))
+    (call $rec_deep_eq (local.get $a) (local.get $b)))
 
   ;; List equality kernel shared by op_eq / op_neq.
   ;;   ref.eq     → identical allocation, equal
@@ -1281,7 +1284,7 @@
       (block $is_rec (result (ref $Dict))
         (br $not_rec
           (br_on_cast $is_rec (ref null any) (ref $Dict)
-            (local.get $val))))
+            (call $rec_payload (local.get $val)))))
       (drop)
       (return_call $apply_1
       (local.get $ctx) (local.get $val) (local.get $succ)))
@@ -1498,7 +1501,7 @@
       (block $is_rec (result (ref $Dict))
         (br $not_rec
           (br_on_cast $is_rec (ref null any) (ref $Dict)
-            (local.get $val))))
+            (call $rec_payload (local.get $val)))))
       (drop)
       (return_call $apply_1
       (local.get $ctx)
@@ -1613,7 +1616,7 @@
       (block $is_rec (result (ref $Dict))
         (br $not_rec
           (br_on_cast $is_rec (ref null any) (ref $Dict)
-            (local.get $b))))
+            (call $rec_payload (local.get $b)))))
       (local.set $rec)
       (return_call $apply_1
       (local.get $ctx)
@@ -1665,7 +1668,7 @@
       (block $is_rec (result (ref $Dict))
         (br $not_rec
           (br_on_cast $is_rec (ref null any) (ref $Dict)
-            (local.get $b))))
+            (call $rec_payload (local.get $b)))))
       (local.set $rec)
       (return_call $apply_1
       (local.get $ctx)
@@ -1741,7 +1744,7 @@
       (block $is_rec (result (ref $Dict))
         (br $not_rec
           (br_on_cast $is_rec (ref null any) (ref $Dict)
-            (local.get $container))))
+            (call $rec_payload (local.get $container)))))
       (drop)
       (return_call $dict_op_dot
         (local.get $ctx)
@@ -1952,7 +1955,7 @@
     (return_call $apply_1
       (local.get $ctx)
       (call $dict_get
-        (ref.cast (ref $Dict) (local.get $reg))
+        (local.get $reg)
         (call $proto_key
           (call $proto_id (local.get $proto))
           (call $args_type_id_at (local.get $args) (i32.const 0))
@@ -2051,7 +2054,7 @@
     (if (ref.is_null (local.get $reg)) (then (return (ref.null any))))
     (return
       (call $dict_get
-        (ref.cast (ref $Dict) (local.get $reg))
+        (local.get $reg)
         (call $proto_key
           (call $proto_id (local.get $proto))
           (local.get $t1) (local.get $t2) (local.get $t3)))))

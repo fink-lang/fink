@@ -28,6 +28,7 @@
   (import "rt/opaque.wat" "hash_i31"
     (func $opaque_hash_i31 (param (ref $Opaque)) (result i32)))
   (import "rt/types.wat" "Type" (type $Type (sub any)))
+  (import "rt/types.wat" "Rec"  (type $Rec_h (sub any)))
   (import "rt/types.wat" "hash_i31"
     (func $type_hash_i31 (param (ref $Type)) (result i32)))
 
@@ -99,6 +100,10 @@
     ;; hash(b): order-independent for records (commutative combine of
     ;; per-entry hashes). Only worth doing once records-as-keys are a
     ;; measured hot path. See list.wat / set.wat for the sibling TODOs.
+    ;; A `{}` record is a $Rec (new type system) wrapping a $Dict; both hash to
+    ;; 0 (stubbed, see above). Test $Rec before $Dict so record keys resolve.
+    (if (ref.test (ref $Rec_h) (local.get $key))
+      (then (return (i32.const 0))))
     (block $not_rec
       (block $is_rec (result (ref $Dict))
         (br $not_rec

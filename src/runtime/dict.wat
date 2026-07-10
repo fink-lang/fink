@@ -53,6 +53,17 @@
     (func $hash_i31 (param $key (ref eq)) (result i32)))
   (import "rt/protocols.wat" "deep_eq"
     (func $deep_eq (param $a (ref eq)) (param $b (ref eq)) (result i32)))
+  ;; A userland `{}` record is a $Rec instance (new type system) wrapping a $Dict
+  ;; payload, so records resolve through get_type/is_instance's uniform $Inst
+  ;; path -- no bare-$Dict special case. The CPS ops ($_rec_new / rec_put /
+  ;; rec_merge / rec_pop, reached from `{}` literals) produce and preserve $Rec;
+  ;; internal runtime dicts use the direct ops + $_dict_new and stay bare $Dict.
+  ;; $as_impl unwraps either to the $DictImpl the HAMT logic works on.
+  (import "rt/types.wat" "Rec" (type $Rec (sub any)))
+  (import "rt/types.wat" "wrap_rec"
+    (func $wrap_rec (param (ref null any)) (result (ref any))))
+  (import "rt/types.wat" "rec_payload"
+    (func $rec_payload (param (ref null any)) (result (ref any))))
   (import "rt/apply.wat" "apply_0" (func $apply_0 (;apply-ctx;) (param (ref null any)) (param $cont (ref null any))))
   (import "rt/apply.wat" "apply_1" (func $apply_1 (;apply-ctx;) (param (ref null any)) (param $val (ref null any)) (param $cont (ref null any))))
   (import "rt/apply.wat" "apply_2_vals" (func $apply_2_vals (;apply-ctx;) (param (ref null any)) (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))))
@@ -1373,8 +1384,8 @@
     (result (ref $Dict))
     (struct.new $DictImpl
       (call $hamt_copy_by_keys
-        (struct.get $DictImpl $hamt (ref.cast (ref $DictImpl) (local.get $keys)))
-        (struct.get $DictImpl $hamt (ref.cast (ref $DictImpl) (local.get $src))))))
+        (struct.get $DictImpl $hamt (call $as_impl (local.get $keys)))
+        (struct.get $DictImpl $hamt (call $as_impl (local.get $src))))))
 
 
   ;; -- Size -----------------------------------------------------------
@@ -1448,10 +1459,21 @@
   ;; -- Record: direct-style API ------------------------------------------
   ;; Typed functions for internal/runtime use. Keys/values are (ref eq).
 
-  ;; Returns the public $Dict type; the concrete $DictImpl wrapper stays
-  ;; private to this module.
-  (func $_rec_new (@pub) (@impl "std/rec.fnk:new") (result (ref $Dict))
-    (struct.new $DictImpl (global.get $empty_node))
+  ;; as_impl(x) -> the $DictImpl backing a record. `x` is a $Rec (userland `{}`,
+  ;; unwrap its payload) or already a bare $Dict (internal dict). The single
+  ;; unwrap choke-point every dict op routes its rec arg through.
+  (func $as_impl (param $x (ref null any)) (result (ref $DictImpl))
+    (ref.cast (ref $DictImpl) (call $rec_payload (local.get $x))))
+
+  ;; _dict_new() -> a bare empty $Dict, for internal runtime dicts (module
+  ;; registry, symbol tables, rec-type $fields) that are never user values.
+  (func $_dict_new (@pub) (result (ref $Dict))
+    (struct.new $DictImpl (global.get $empty_node)))
+
+  ;; _rec_new() -> an empty record: a $Rec instance of the base rec type wrapping
+  ;; an empty $Dict. The `{}` literal (RecEmpty) enters the type system here.
+  (func $_rec_new (@pub) (@impl "std/rec.fnk:new") (result (ref any))
+    (call $wrap_rec (struct.new $DictImpl (global.get $empty_node)))
   )
 
   ;; Public set on $Dict, keying by the value passed verbatim. Record field
@@ -1461,16 +1483,16 @@
     (param $rec (ref null any)) (param $key (ref eq)) (param $val (ref eq))
     (result (ref $Dict))
     (call $_rec_set
-      (ref.cast (ref $DictImpl) (local.get $rec))
+      (call $as_impl (local.get $rec))
       (local.get $key) (local.get $val)))
 
   ;; Takes the public $Dict and downcasts to the wrapper internally, so
   ;; cross-module callers never name $DictImpl.
   (func $get (@pub)
-    (param $rec (ref $Dict)) (param $key (ref eq))
+    (param $rec (ref null any)) (param $key (ref eq))
     (result (ref null eq))
     (call $hamt_get
-      (struct.get $DictImpl $hamt (ref.cast (ref $DictImpl) (local.get $rec)))
+      (struct.get $DictImpl $hamt (call $as_impl (local.get $rec)))
       (local.get $key))
   )
 
@@ -1484,7 +1506,7 @@
     (param $rec (ref null any)) (param $key (ref null any))
     (result (ref null any))
     (call $get
-      (ref.cast (ref $Dict) (local.get $rec))
+      (local.get $rec)
       (ref.cast (ref eq) (local.get $key))))
 
   ;; -- Structural equality --------------------------------------------
@@ -1496,14 +1518,14 @@
   ;; nesting is recursive. Direct-style — used by the == operator's $Dict
   ;; arm and by deep_eq for structural rec keys.
   (func $rec_deep_eq (@pub)
-    (param $a (ref $Dict)) (param $b (ref $Dict)) (result i32)
+    (param $a (ref null any)) (param $b (ref null any)) (result i32)
     (local $a_node (ref $HamtNode))
     (local $b_node (ref $HamtNode))
 
     (local.set $a_node
-      (struct.get $DictImpl $hamt (ref.cast (ref $DictImpl) (local.get $a))))
+      (struct.get $DictImpl $hamt (call $as_impl (local.get $a))))
     (local.set $b_node
-      (struct.get $DictImpl $hamt (ref.cast (ref $DictImpl) (local.get $b))))
+      (struct.get $DictImpl $hamt (call $as_impl (local.get $b))))
 
     ;; Differing sizes can't be equal.
     (if (i32.ne
@@ -1614,18 +1636,18 @@
     (i32.const 1))
 
   (func $op_in (@impl "std/operators.fnk:op_in" _ $Dict)
-    (param $rec (ref $Dict)) (param $key (ref eq))
+    (param $rec (ref null any)) (param $key (ref eq))
     (result i32)
     (ref.is_null
       (call $hamt_get
-        (struct.get $DictImpl $hamt (ref.cast (ref $DictImpl) (local.get $rec)))
+        (struct.get $DictImpl $hamt (call $as_impl (local.get $rec)))
         (local.get $key)))
     (i32.const 1)
     (i32.xor)
   )
 
   (func $op_not_in (@impl "std/operators.fnk:op_notin" _ $Dict)
-    (param $rec (ref $Dict)) (param $key (ref eq))
+    (param $rec (ref null any)) (param $key (ref eq))
     (result i32)
     (i32.eqz (call $op_in (local.get $rec) (local.get $key)))
   )
@@ -1668,15 +1690,15 @@
   )
 
   (func $size (@pub)
-    (param $rec (ref $Dict)) (result i32)
+    (param $rec (ref null any)) (result i32)
     (call $hamt_size
-      (struct.get $DictImpl $hamt (ref.cast (ref $DictImpl) (local.get $rec))))
+      (struct.get $DictImpl $hamt (call $as_impl (local.get $rec))))
   )
 
   ;; Predicate: is this record empty?
   (func $op_empty (@impl "std/operators.fnk:op_empty" $Dict)
     (param $val (ref null any)) (result i32)
-    (i32.eqz (call $size (ref.cast (ref $DictImpl) (local.get $val))))
+    (i32.eqz (call $size (local.get $val)))
   )
 
   ;; CPS wrappers — compiler-facing interface
@@ -1698,7 +1720,7 @@
     (param $rec (ref null any)) (param $key (ref null any)) (param $val (ref null any))
     (result (ref null any))
     (call $_rec_set
-      (ref.cast (ref $DictImpl) (local.get $rec))
+      (call $as_impl (local.get $rec))
       (ref.cast (ref eq) (local.get $key))
       (ref.cast (ref eq) (local.get $val))))
 
@@ -1708,10 +1730,11 @@
     (param $val (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
       (local.get $ctx)
-      (call $_rec_set
-        (ref.cast (ref $DictImpl) (local.get $rec))
-        (ref.cast (ref eq) (local.get $key))
-        (ref.cast (ref eq) (local.get $val)))
+      (call $wrap_rec
+        (call $_rec_set
+          (call $as_impl (local.get $rec))
+          (ref.cast (ref eq) (local.get $key))
+          (ref.cast (ref eq) (local.get $val))))
       (local.get $cont)))
 
   (func $rec_merge (@pub) (@impl "std/rec.fnk:merge")
@@ -1720,9 +1743,10 @@
     (param $cont (ref null any))
     (return_call $apply_1
       (local.get $ctx)
-      (call $_rec_merge
-        (ref.cast (ref $DictImpl) (local.get $dest))
-        (ref.cast (ref $DictImpl) (local.get $src)))
+      (call $wrap_rec
+        (call $_rec_merge
+          (call $as_impl (local.get $dest))
+          (call $as_impl (local.get $src))))
       (local.get $cont)))
 
   (func $rec_pop (@pub) (@impl "std/rec.fnk:pop")
@@ -1732,7 +1756,7 @@
     (local $val (ref null eq))
     (local $rest (ref $DictImpl))
     (call $_rec_pop
-      (ref.cast (ref $DictImpl) (local.get $rec))
+      (call $as_impl (local.get $rec))
       (ref.cast (ref eq) (local.get $key)))
     (local.set $rest)
     (local.set $val)
@@ -1740,11 +1764,11 @@
     (if (ref.is_null (local.get $val))
       (then (return_call $apply_0
       (local.get $ctx) (local.get $fail))))
-    ;; found → pass (value, rest) to succ
+    ;; found → pass (value, rest-as-record) to succ. Rest stays a record.
     (return_call $apply_2_vals
       (local.get $ctx)
       (local.get $val)
-      (local.get $rest)
+      (call $wrap_rec (local.get $rest))
       (local.get $succ)))
 
   (func $op_dot (@impl "std/operators.fnk:op_dot" $Dict _)
@@ -1753,7 +1777,7 @@
     (return_call $apply_1
       (local.get $ctx)
       (call $get
-        (ref.cast (ref $DictImpl) (local.get $rec))
+        (call $as_impl (local.get $rec))
         (ref.cast (ref eq) (local.get $key)))
       (local.get $cont)))
 
@@ -2148,7 +2172,7 @@
   ;; fmt : (ref $Dict) -> (ref $Str)
   ;; Format a record as "{key: val, key2: val2}". Empty record formats as "{}".
   ;; Two-pass: first compute total byte length, then copy into a single buffer.
-  (func $fmt (@pub) (@impl "std/str.fnk:fmt" $Dict) (param $rec (ref $Dict)) (result (ref $Str))
+  (func $fmt (@pub) (@impl "std/str.fnk:fmt" $Dict) (param $rec (ref null any)) (result (ref $Str))
     (local $node (ref $HamtNode))
     (local $total i32)
     (local $entry_count i32)
@@ -2157,10 +2181,10 @@
 
     (local.set $node
       (struct.get $DictImpl $hamt
-        (ref.cast (ref $DictImpl) (local.get $rec))))
+        (call $as_impl (local.get $rec))))
 
     (local.set $entry_count
-      (call $size (ref.cast (ref $Dict) (local.get $rec))))
+      (call $size (local.get $rec)))
 
     (if (i32.eqz (local.get $entry_count))
       (then
@@ -2196,7 +2220,7 @@
 
   ;; repr — same as fmt for records (their fmt already calls repr on values).
   (func $repr (@pub) (@impl "std/repr.fnk:repr" $Dict)
-    (param $rec (ref $Dict)) (result (ref $Str))
+    (param $rec (ref null any)) (result (ref $Str))
     (return_call $fmt (local.get $rec)))
 
 )

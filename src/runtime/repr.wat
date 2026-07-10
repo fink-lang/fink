@@ -40,7 +40,7 @@
   (import "rt/num.wat"   "repr" (func $num_repr   (param (ref $Num))   (result (ref $Str))))
   (import "rt/range.wat" "repr" (func $range_repr (param (ref $Range)) (result (ref $Str))))
   (import "rt/list.wat"  "repr" (func $list_repr  (param (ref $List))  (result (ref $Str))))
-  (import "rt/dict.wat"  "repr" (func $rec_repr   (param (ref $Dict))   (result (ref $Str))))
+  (import "rt/dict.wat"  "repr" (func $rec_repr   (param (ref null any))   (result (ref $Str))))
   (import "rt/set.wat"   "repr" (func $set_repr   (param (ref $Set))   (result (ref $Str))))
 
 
@@ -59,6 +59,7 @@
     (type $Fn3 (sub any (func (param (ref null any) (ref null any) (ref null any))))))
   (import "rt/types.wat" "Inst" (type $Inst (sub any)))
   (import "rt/types.wat" "FnInst" (type $FnInst (sub $Inst)))
+  (import "rt/types.wat" "is_base_rec" (func $is_base_rec (param (ref null any)) (result i32)))
   (import "rt/types.wat" "Type" (type $Type (sub any)))
   (import "rt/str.wat" "fn_inst_fmt"
     (func $fn_inst_fmt (param (ref null any)) (result (ref $Str))))
@@ -133,6 +134,10 @@
             (local.get $val))))
       (return_call $range_repr))
 
+    ;; A base-rec `{}` ($Rec of the anonymous base rec type) reprs as `{...}`;
+    ;; a typed `Foo{..}` keeps its name via the $Inst branch below.
+    (if (call $is_base_rec (local.get $val))
+      (then (return_call $rec_repr (local.get $val))))
     ;; Try $Dict.
     (block $not_rec
       (block $is_rec (result (ref $Dict))

@@ -39,6 +39,8 @@
   (import "rt/apply.wat"   "Captures"  (type $Captures  (sub any)))
   (import "rt/opaque.wat"  "Opaque"    (type $Opaque (sub (struct (field $inner (ref eq))))))
   (import "rt/types.wat"   "Inst"      (type $Inst (sub any)))
+  (import "rt/types.wat"   "Rec"       (type $Rec (sub $Inst)))
+  (import "rt/types.wat"   "is_base_rec" (func $is_base_rec (param (ref null any)) (result i32)))
   (import "rt/types.wat"   "FnInst"    (type $FnInst (sub $Inst)))
   (import "rt/types.wat"   "Type"      (type $Type (sub any)))
   (import "rt/types.wat"   "new_unit_type"
@@ -71,7 +73,7 @@
     (func $set_fmt (param (ref $Set)) (result (ref $Str))))
 
   (import "rt/dict.wat" "fmt"
-    (func $rec_fmt (param (ref $Dict)) (result (ref $Str))))
+    (func $rec_fmt (param (ref null any)) (result (ref $Str))))
 
   (import "rt/list.wat" "size"
     (func $list_size (param $list (ref $List)) (result i32)))
@@ -1693,7 +1695,11 @@
             (local.get $val))))
       (return_call $range_fmt))
 
-    ;; Try $Dict — delegate to dict.wat:fmt.
+    ;; A base-rec `{}` (a $Rec of the anonymous base rec type) renders as bare
+    ;; `{...}` via rec_fmt. A typed rec (`Foo{..}`, a $Rec of a named type) keeps
+    ;; its nominal name and falls through to the $Inst branch below.
+    (if (call $is_base_rec (local.get $val))
+      (then (return_call $rec_fmt (local.get $val))))
     (block $not_rec
       (block $is_rec (result (ref $Dict))
         (br $not_rec

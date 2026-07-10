@@ -3,6 +3,7 @@
 
 {int} = import 'std/int.fnk'
 {float} = import 'std/float.fnk'
+{rec} = import 'std/rec.fnk'
 
 
 
@@ -381,15 +382,28 @@ test 'typed rec match selects by type', fn:
   Spam = type:
     ham: int
 
+  Shrub = type:
+    ni: int
+
+  Tpl = type:
+    int
+
   classify = fn val:
     match val:
       Foo _: 'foo'
       Spam _: 'spam'
+      rec _: 'rec'
       _: 'other'
 
   equals
-    [classify Foo{bar: 1}; classify Spam{ham: 2}; classify {x: 3}]
-    ['foo' 'spam' 'other']
+    [
+      classify Foo{bar: 1}
+      classify Spam{ham: 2}
+      classify Shrub{ni: 3}
+      classify {foo: 4}
+      classify Tpl 5
+    ]
+    ['foo' 'spam' 'rec', 'rec', 'other']
 
 
 test 'typed rec match projects to base type', fn:

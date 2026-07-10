@@ -1,4 +1,17 @@
 {test, equals, not_equals} = import 'std/testing.fnk'
+{fmt2} = import 'std/fmt.fnk'
+
+
+test 'fmt2 dispatches on a record', fn:
+  equals
+    fmt2 {a: 1}
+    '{a: 1}'
+
+test 'fmt2 dispatches on an empty record', fn:
+  equals
+    fmt2 {}
+    '{}'
+
 
 
 # --- Destructure ---

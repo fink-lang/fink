@@ -16,13 +16,15 @@
   (import "rt/float.wat" "register_FloatType" (func $register_FloatType))
   (import "rt/bool.wat"  "register_BoolType"  (func $register_BoolType))
   (import "rt/set.wat"   "register_SetType"   (func $register_SetType))
+  (import "rt/types.wat" "register_RecType"   (func $register_RecType))
 
   (func $:bootstrap
     (call $register_StrType)
     (call $register_IntType)
     (call $register_FloatType)
     (call $register_BoolType)
-    (call $register_SetType))
+    (call $register_SetType)
+    (call $register_RecType))
 
   (start $:bootstrap)
 )

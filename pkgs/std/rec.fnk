@@ -1,0 +1,17 @@
+# The built-in `rec` type, reified as a first-class value: usable as a
+# match/guard arm and for protocol dispatch. Stop-gap: every `{}` record
+# reports this single base type (anonymous structural types come with
+# inference). A `{}` literal is a $Dict at runtime; get_type maps it here.
+{RecType} = import 'rt/types.wat'
+
+{fmt2} = import 'std/fmt.fnk'
+{impl} = import 'std/protocols.fnk'
+
+
+rec = RecType
+
+
+# fmt a record: `{k: v, ...}`. Reads fields via the built-in fmt for now
+# (a fully-userland rec formatter needs key/value iteration exposed).
+impl fmt2, [rec], fn r:
+  '${r}'

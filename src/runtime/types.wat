@@ -71,7 +71,7 @@
   (import "rt/set.wat" "SetType" (func $SetType (result (ref $Type))))
   (import "rt/dict.wat" "Dict" (type $Dict (sub any)))
   ;; Direct-style dict helpers: build an empty fields dict and add entries.
-  (import "rt/dict.wat" "_rec_new"
+  (import "rt/dict.wat" "_dict_new"
     (func $dict_new (result (ref $Dict))))
   (import "rt/dict.wat" "_set_field"
     (func $dict_set_field (param (ref null any)) (param (ref null any)) (param (ref null any)) (result (ref null any))))
@@ -362,6 +362,56 @@
       (call $make_ctor (ref.func $_rec_ctor) (local.get $t)))
     (local.get $t))
 
+  ;; -- base Rec type singleton -----------------------------------------
+  ;;
+  ;; The `rec` type reifies the built-in record as a first-class $Type, so a
+  ;; `{}` literal is a $Rec instance of it (not a bare $Dict). Stop-gap: every
+  ;; rec shares this one base type; per-literal anonymous structural types
+  ;; (fields inferred) come with inference. NAME: reserved `rec` symbol -- id 20
+  ;; -> (20 << 3) | 0b010 = 162; MUST equal reserved_symbol_word("rec").
+  ;; Registered at start (rt/start.wat) before any rec is built.
+  (global $type_RecType (mut (ref null $Type)) (ref.null none))
+
+  (func $register_RecType (@pub)
+    (if (ref.is_null (global.get $type_RecType))
+      (then
+        (global.set $type_RecType
+          (call $new_rec_type (ref.i31 (i32.const 162))
+            (ref.null none) (ref.null none))))))
+
+  ;; RecType() -> the base `rec` type-singleton. Imported into std/rec.fnk as
+  ;; `rec`; every `{}` record is a $Rec instance of it, so get_type/is_instance
+  ;; resolve records through the uniform $Inst path (no bare-$Dict special case).
+  (func $RecType (@pub) (result (ref $Type))
+    (ref.as_non_null (global.get $type_RecType)))
+
+  ;; wrap_rec(dict) -> a $Rec instance of the base rec type wrapping `dict`.
+  ;; The single place a bare $Dict payload becomes a first-class record value;
+  ;; dict.wat's $_rec_new calls this so `{}` enters the type system as an $Inst.
+  (func $wrap_rec (@pub) (param $dict (ref null any)) (result (ref any))
+    (struct.new $Rec
+      (struct.get $Type $id (call $RecType))
+      (ref.cast (ref $Dict) (local.get $dict))))
+
+  ;; rec_payload(x) -> the $Dict backing a record. A $Rec (userland `{}`) yields
+  ;; its wrapped payload; a bare $Dict (internal runtime dict) passes through.
+  ;; The unwrap dict.wat ops use so they operate on the $Dict regardless.
+  (func $rec_payload (@pub) (param $x (ref null any)) (result (ref any))
+    (if (ref.test (ref $Rec) (local.get $x))
+      (then (return
+        (ref.as_non_null (struct.get $Rec $rec_payload (ref.cast (ref $Rec) (local.get $x)))))))
+    (ref.as_non_null (local.get $x)))
+
+  ;; is_base_rec(x) -> 1 if x is a $Rec of the base (anonymous) rec type -- a
+  ;; plain `{}` record, as opposed to a typed `Foo{..}` instance. Lets the
+  ;; formatter render `{...}` for base recs but keep the nominal name for typed.
+  (func $is_base_rec (@pub) (param $x (ref null any)) (result i32)
+    (if (i32.eqz (ref.test (ref $Rec) (local.get $x)))
+      (then (return (i32.const 0))))
+    (i32.eq
+      (struct.get $Inst $type_id (ref.cast (ref $Inst) (local.get $x)))
+      (struct.get $Type $id (call $RecType))))
+
   ;; new_tuple_type(name, base, positionals) -> a fresh registered $TupleType,
   ;; with its value-ctor closure ($_tuple_ctor over K) attached to `$new`.
   (func $new_tuple_type
@@ -452,13 +502,15 @@
               (struct.get $RecType $fields (local.get $rt))
               (local.get $key) (local.get $val))))
         (return_call $apply_1 (local.get $ctx) (local.get $rt) (local.get $cont))))
-    ;; Otherwise wrap: new $RecType based on current. Seed fields from current if
-    ;; it is a $RecType (it is not, here), else empty.
+    ;; Otherwise wrap: new $RecType based on the base rec type, so every record
+    ;; type IS-A `rec` (the guard's base-walk reaches RecType). The seed node
+    ;; (`type _`) is a bare classifier with no fields; the base rec type is the
+    ;; right structural parent.
     (return_call $apply_1
       (local.get $ctx)
       (call $new_rec_type
         (struct.get $Type $name (local.get $t))
-        (local.get $t)                   ;; $base
+        (call $RecType)                  ;; $base -- all rec types derive from `rec`
         (ref.cast (ref $Dict)
           (call $dict_set_field (call $dict_new) (local.get $key) (local.get $val))))
       (local.get $cont)))
@@ -868,7 +920,9 @@
       (local.get $ctx)
       (struct.new $Rec
         (struct.get $Type $id (call $ctor_type (local.get $caps)))
-        (ref.cast (ref $Dict) (call $args_head (call $args_tail (local.get $args)))))
+        ;; The `Foo{..}` payload is built by a `{}` literal, now a $Rec -- unwrap
+        ;; to its $Dict before re-tagging with the nominal type.
+        (ref.cast (ref $Dict) (call $rec_payload (call $args_head (call $args_tail (local.get $args))))))
       (call $args_head (local.get $args))))
 
   ;; $_tuple_ctor(caps=[K], ctx, args) -> $Tuple. The real-args list is the payload.
@@ -1146,12 +1200,18 @@
     (param $val (ref null any)) (param $target (ref null any))
     (result (ref null any))
     (if (ref.test (ref $RecType) (local.get $target))
-      (then (return
-        (struct.new $Rec
-          (struct.get $Type $id (ref.cast (ref $Type) (local.get $target)))
-          (call $dict_copy_by_keys
-            (struct.get $RecType $fields (ref.cast (ref $RecType) (local.get $target)))
-            (call $inst_payload (local.get $val)))))))
+      (then
+        ;; The base `rec` type has no field schema ($fields null): nothing to
+        ;; project to, so a `rec _` guard passes the value through unchanged.
+        (if (ref.is_null
+              (struct.get $RecType $fields (ref.cast (ref $RecType) (local.get $target))))
+          (then (return (local.get $val))))
+        (return
+          (struct.new $Rec
+            (struct.get $Type $id (ref.cast (ref $Type) (local.get $target)))
+            (call $dict_copy_by_keys
+              (struct.get $RecType $fields (ref.cast (ref $RecType) (local.get $target)))
+              (call $inst_payload (local.get $val)))))))
     (local.get $val))
 
 

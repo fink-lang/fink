@@ -30,7 +30,7 @@
   ;; dict.wat, which imports Symbol/repr back -- the linker resolves the cycle,
   ;; as with opaque<->hashing.)
   (import "rt/dict.wat" "Dict"    (type $Dict (sub any)))
-  (import "rt/dict.wat" "_rec_new"
+  (import "rt/dict.wat" "_dict_new"
     (func $rec_new (result (ref $Dict))))
   (import "rt/dict.wat" "_rec_set_any"
     (func $rec_set (param (ref null any)) (param (ref eq)) (param (ref eq)) (result (ref $Dict))))

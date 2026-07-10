@@ -52,7 +52,7 @@
       (param $callee (ref null any))))
   (import "rt/apply.wat"  "empty_ctx"
     (func $empty_ctx (result (ref any))))
-  (import "rt/dict.wat"  "_rec_new"
+  (import "rt/dict.wat"  "_dict_new"
     (func $rec_new (result (ref $Dict))))
   (import "rt/dict.wat"  "get"
     (func $rec_get (param $rec (ref $Dict)) (param $key (ref eq)) (result (ref null eq))))

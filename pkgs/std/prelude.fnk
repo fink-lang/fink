@@ -7,3 +7,4 @@
 import 'std/int.fnk'
 import 'std/float.fnk'
 import 'std/bool.fnk'
+import 'std/rec.fnk'
