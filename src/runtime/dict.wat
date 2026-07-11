@@ -1479,7 +1479,7 @@
   ;; order, and not stable across builds (symbol ids are assigned at link time).
   ;; Walks children high->low and prepends, so the O(1) prepend yields the same
   ;; forward order fmt renders. The $entries getter fronts this as an Fn3 closure
-  ;; consumed only by std/rec.fnk's fmt2 impl -- NOT re-exported to userland: a
+  ;; consumed only by std/rec.fnk's fmt impl -- NOT re-exported to userland: a
   ;; record's fields are static once inference lands, so iterating one isn't a
   ;; public rec operation. It becomes a dict API when dict and rec split.
   (func $rec_entries

@@ -1,7 +1,19 @@
 {test, skip, equals, not_equals} = import 'std/testing.fnk'
 {ƒink} = import 'fink/blocks.fnk'
 
-{str} = import 'std/str.fnk'
+{str, concat} = import 'std/str.fnk'
+
+
+test 'concat two strings', fn:
+  equals
+    concat 'foo', 'bar'
+    'foobar'
+
+
+test 'concat with empty', fn:
+  equals
+    concat 'foo', ''
+    'foo'
 
 
 test 'string literal', fn:

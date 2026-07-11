@@ -1,18 +1,21 @@
 {SetType} = import 'rt/set.wat'
 
-{fmt2} = import 'std/fmt.fnk'
+{fmt} = import 'std/fmt.fnk'
+{repr} = import 'std/repr.fnk'
 {impl} = import 'std/protocols.fnk'
 
 
 set = SetType
 
 
+# Elements render via `repr` (strings quoted/escaped) -- how a collection
+# shows its contents.
 fmt_set = fn items:
   match items:
     []: '_'
-    [item]: '${fmt2 item}'
-    [item, ..rest]: '${fmt2 item}, ${fmt_set rest}'
+    [item]: '${repr item}'
+    [item, ..rest]: '${repr item}, ${fmt_set rest}'
 
 
-impl fmt2, [set], fn val:
+impl fmt, [set], fn val:
   'set ${fmt_set val}'

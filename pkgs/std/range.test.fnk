@@ -1,5 +1,5 @@
 {test, equals, not_equals} = import 'std/testing.fnk'
-{fmt2} = import 'std/fmt.fnk'
+{fmt} = import 'std/fmt.fnk'
 {range, RangeExcl, RangeIncl, RangeFrom} = import 'std/range.fnk'
 
 
@@ -58,15 +58,15 @@ test 'flavour guards select the exclusive arm', fn:
     'excl'
 
 
-test 'fmt2 dispatches on a range', fn:
+test 'fmt dispatches on a range', fn:
   equals
-    fmt2 0..10
+    fmt 0..10
     '0..10'
 
 
-test 'fmt2 dispatches on an inclusive range', fn:
+test 'fmt dispatches on an inclusive range', fn:
   equals
-    fmt2 0...10
+    fmt 0...10
     '0...10'
 
 

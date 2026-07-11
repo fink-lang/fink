@@ -189,7 +189,6 @@ fn linked_runtime(interop: Interop) -> &'static LinkedRuntime {
       ("rt/interop.wat",   interop_src),
       ("rt/apply.wat",     include_str!("../../runtime/apply.wat")),
       ("rt/trace.wat",     include_str!("../../runtime/trace.wat")),
-      ("rt/opaque.wat",    include_str!("../../runtime/opaque.wat")),
       ("rt/symbols.wat",   include_str!("../../runtime/symbols.wat")),
       ("rt/modules.wat",   include_str!("../../runtime/modules.wat")),
       ("rt/protocols.wat", include_str!("../../runtime/protocols.wat")),

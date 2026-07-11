@@ -6,7 +6,8 @@
 {RecType} = import 'rt/types.wat'
 {entries: rt_entries} = import 'rt/dict.wat'
 
-{fmt2} = import 'std/fmt.fnk'
+{fmt} = import 'std/fmt.fnk'
+{repr} = import 'std/repr.fnk'
 {impl} = import 'std/protocols.fnk'
 
 
@@ -14,15 +15,17 @@ rec = RecType
 
 
 
+# Nested values render via `repr` (strings quoted/escaped), matching how a
+# collection shows its elements -- distinct from the bare `fmt` of the whole.
 fmt_rec = fn items:
   match items:
     []: ''
     [[name, val]]:
-      '${name}: ${fmt2 val}'
+      '${name}: ${repr val}'
     [[name, val], ..rest]:
-      '${name}: ${fmt2 val}, ${fmt_rec rest}'
+      '${name}: ${repr val}, ${fmt_rec rest}'
 
 
 
-impl fmt2, [rec], fn r:
+impl fmt, [rec], fn r:
   '{${fmt_rec rt_entries r}}'

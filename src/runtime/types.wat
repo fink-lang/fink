@@ -3,8 +3,7 @@
 ;; A `type:`/`enum:`/`union:` declaration mints a `$Type` value at runtime
 ;; (types are first-class, runtime-first; comptime erasure is the end-state, not
 ;; iteration 1). `$Type` is the reified type-value the design calls for: the same
-;; nominal-wrapper shape as $Opaque (rt/opaque.wat), extended with an
-;; introspection key.
+;; nominal single-field wrapper shape, extended with an introspection key.
 ;;
 ;; Name: a `$Type` carries a `$name` symbol (a tagged i31, rt/symbols.wat) --
 ;; the interned id of its declared ident (`Foo` in `Foo = type: ...`). The

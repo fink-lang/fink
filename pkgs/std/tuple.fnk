@@ -6,7 +6,8 @@
 # uniform $Inst path.
 {TupleType} = import 'rt/types.wat'
 
-{fmt2} = import 'std/fmt.fnk'
+{fmt} = import 'std/fmt.fnk'
+{repr} = import 'std/repr.fnk'
 {impl} = import 'std/protocols.fnk'
 
 
@@ -14,17 +15,19 @@ tuple = TupleType
 
 
 
+# Elements render via `repr` (strings quoted/escaped, nested collections
+# recurse) -- how a collection shows its contents.
 fmt_items = fn items:
   match items:
     []: ''
     [val]:
-      '${fmt2 val}'
+      '${repr val}'
     [val, ..rest]:
-      '${fmt2 val}, ${fmt_items rest}'
+      '${repr val}, ${fmt_items rest}'
 
 
 
-# fmt a tuple: `[a, b, ...]`, formatting each element via fmt2 (so nested
+# fmt a tuple: `[a, b, ...]`, reprs each element (so nested
 # tuples/records recurse).
-impl fmt2, [tuple], fn t:
+impl fmt, [tuple], fn t:
   '[${fmt_items t}]'

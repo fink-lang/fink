@@ -1,5 +1,5 @@
 {test, equals, not_equals} = import 'std/testing.fnk'
-{fmt2} = import 'std/fmt.fnk'
+{fmt} = import 'std/fmt.fnk'
 {tuple} = import 'std/tuple.fnk'
 {int} = import 'std/int.fnk'
 
@@ -16,9 +16,9 @@ test 'a literal is a tuple', fn:
     'tuple'
 
 
-test 'fmt2 formats a tuple', fn:
+test 'fmt formats a tuple', fn:
   equals
-    fmt2 [1, 2, 3]
+    fmt [1, 2, 3]
     '[1, 2, 3]'
 
 

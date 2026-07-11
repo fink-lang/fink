@@ -19,7 +19,7 @@
 
   ;; Fn3 machinery -- to expose float_to_str as a fink-callable closure. Only
   ;; the digit-conversion can't be expressed in userland; this is the plumbing
-  ;; that lets a fink `impl fmt2, [float], ...` reach it.
+  ;; that lets a fink `impl fmt, [float], ...` reach it.
   (import "rt/apply.wat" "Fn3" (type $Fn3 (func (param (ref null any) (ref null any) (ref null any)))))
   (import "rt/apply.wat" "Closure" (type $Closure (sub any)))
   (import "rt/apply.wat" "Captures" (type $Captures (array (mut (ref null any)))))
@@ -220,7 +220,7 @@
     (return_call $from_f64 (struct.get $F64 $val (local.get $v))))
 
   ;; float_to_str -- fink-callable float->string helper for userland formatters
-  ;; (the fmt2 protocol impl). Additive: reuses the same digit-conversion as the
+  ;; (the fmt protocol impl). Additive: reuses the same digit-conversion as the
   ;; built-in fmt without touching its @impl registration. CPS args = [cont, v].
   (elem declare func $float_to_str_apply)
   (func $float_to_str_apply (type $Fn3)

@@ -2,13 +2,13 @@
 # match/guard arm (`match x: int i: ...`). Matches any integer ($I64 / $U64).
 {IntType, int_to_str} = import 'rt/int.wat'
 
-{fmt2} = import 'std/fmt.fnk'
+{fmt} = import 'std/fmt.fnk'
 {impl} = import 'std/protocols.fnk'
 
 
 int = IntType
 
 
-impl fmt2, [int], fn n:
+impl fmt, [int], fn n:
   int_to_str n
 

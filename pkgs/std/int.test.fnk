@@ -1,6 +1,6 @@
 {test, skip, equals, not_equals} = import 'std/testing.fnk'
 {int} = import 'std/int.fnk'
-{fmt2} = import 'std/fmt.fnk'
+{fmt} = import 'std/fmt.fnk'
 
 
 
@@ -195,7 +195,7 @@ test 'rotate right', fn:
 
 # ----------------fmt------------------
 
-test 'fmt2 formats an int via the userland impl', fn:
+test 'fmt formats an int via the userland impl', fn:
   equals
-    fmt2 42
+    fmt 42
     '42'

@@ -2,12 +2,12 @@
 # match/guard arm (`match x: float f: ...`).
 {FloatType, float_to_str} = import 'rt/float.wat'
 
-{fmt2} = import 'std/fmt.fnk'
+{fmt} = import 'std/fmt.fnk'
 {impl} = import 'std/protocols.fnk'
 
 
 float = FloatType
 
 
-impl fmt2, [float], fn v:
+impl fmt, [float], fn v:
   float_to_str v

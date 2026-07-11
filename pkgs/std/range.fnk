@@ -7,7 +7,7 @@
 # while each flavour stays a distinct type userland can impl protocols for.
 {RangeType, RangeExcl: rt_excl, RangeIncl: rt_incl, RangeFrom: rt_from} = import 'rt/range.wat'
 
-{fmt2} = import 'std/fmt.fnk'
+{fmt} = import 'std/fmt.fnk'
 {impl} = import 'std/protocols.fnk'
 
 
@@ -23,15 +23,15 @@ RangeFrom = rt_from
 
 # fmt a range per flavour by positionally destructuring it (each flavour is a
 # positional type: RangeExcl/RangeIncl carry (start, end); RangeFrom carries
-# (start)). A real userland formatter -- values render via fmt2 recursively.
-impl fmt2, [RangeExcl], fn r:
+# (start)). A real userland formatter -- values render via fmt recursively.
+impl fmt, [RangeExcl], fn r:
   (RangeExcl s, e) = r
   '${s}..${e}'
 
-impl fmt2, [RangeIncl], fn r:
+impl fmt, [RangeIncl], fn r:
   (RangeIncl s, e) = r
   '${s}...${e}'
 
-impl fmt2, [RangeFrom], fn r:
+impl fmt, [RangeFrom], fn r:
   (RangeFrom s) = r
   '${s}..'

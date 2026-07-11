@@ -24,7 +24,7 @@
 
   ;; Fn3 machinery -- to expose int_to_str as a fink-callable closure. Only
   ;; the digit-loop can't be expressed in userland; this is the plumbing that
-  ;; lets a fink `impl fmt2, [int], ...` reach it.
+  ;; lets a fink `impl fmt, [int], ...` reach it.
   (import "rt/apply.wat" "Fn3" (type $Fn3 (func (param (ref null any) (ref null any) (ref null any)))))
   (import "rt/apply.wat" "Closure" (type $Closure (sub any)))
   (import "rt/apply.wat" "Captures" (type $Captures (array (mut (ref null any)))))
@@ -512,7 +512,7 @@
       (else (call $_fmt_i64 (struct.get $I64 $ival (ref.cast (ref $I64) (local.get $n)))))))
 
   ;; int_to_str -- fink-callable int->string helper for userland formatters
-  ;; (the fmt2 protocol impl). Additive: reuses the same digit-conversion as the
+  ;; (the fmt protocol impl). Additive: reuses the same digit-conversion as the
   ;; built-in fmt without touching its @impl registration. CPS args = [cont, n].
   (elem declare func $int_to_str_apply)
   (func $int_to_str_apply (type $Fn3)

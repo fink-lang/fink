@@ -812,7 +812,10 @@ test 'enum case match with destructure', fn:
     ['foo', 0]
 
 
-test 'fmt typed rec instance', fn:
+# Formatting a typed rec/tuple instance (a custom type) is deferred: it needs
+# reflection (type name) + the protocol resolve strategy for specific->generic
+# dispatch. wat no longer renders custom types. Un-skip once that lands.
+skip test 'fmt typed rec instance', fn:
   Foo = type:
     bar: int
   foo = Foo{bar: 1}

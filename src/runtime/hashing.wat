@@ -16,7 +16,6 @@
   (import "rt/num.wat" "Num" (type $Num (sub any)))
   (import "rt/str.wat" "Str" (type $Str (sub any)))
   (import "rt/apply.wat" "Closure" (type $Closure (sub any)))
-  (import "rt/opaque.wat" "Opaque" (type $Opaque (sub any)))
   (import "rt/dict.wat" "Dict" (type $Dict (sub any)))
 
   (import "rt/num.wat" "hash_i31"
@@ -25,8 +24,6 @@
     (func $str_hash_i31 (param (ref $Str)) (result i32)))
   (import "rt/apply.wat" "hash_i31"
     (func $clos_hash_i31 (param (ref $Closure)) (result i32)))
-  (import "rt/opaque.wat" "hash_i31"
-    (func $opaque_hash_i31 (param (ref $Opaque)) (result i32)))
   (import "rt/types.wat" "Type" (type $Type (sub any)))
   (import "rt/types.wat" "Rec"  (type $Rec_h (sub any)))
   (import "rt/types.wat" "hash_i31"
@@ -76,14 +73,6 @@
           (br_on_cast $is_clos (ref eq) (ref $Closure)
             (local.get $key))))
       (return (call $clos_hash_i31)))
-
-    ;; Try $Opaque -- delegate to opaque.wat (owns the opaque hash policy).
-    (block $not_opaque
-      (block $is_opaque (result (ref $Opaque))
-        (br $not_opaque
-          (br_on_cast $is_opaque (ref eq) (ref $Opaque)
-            (local.get $key))))
-      (return (call $opaque_hash_i31)))
 
     ;; Symbols are tagged i31 words -- handled by the i31 arm above (the word
     ;; is its own hash), no symbol-specific arm needed.
