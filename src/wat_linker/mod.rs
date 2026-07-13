@@ -30,15 +30,10 @@ use std::collections::HashMap;
 
 use wast::lexer::{Lexer, TokenKind};
 
-/// Output of [`link`]. `wat` is the merged module text; `impls` maps
-/// every bare `(@impl "fqn")` annotation found in the linked sources
-/// to the qualified `$<url>:<name>` id of its enclosing func, so the
-/// emitter can resolve protocol fqns to runtime func indices via the
-/// wasm name section after `wat_crate::parse_str`.
+/// Output of [`link`]. `wat` is the merged module text.
 #[derive(Debug, Default)]
 pub struct LinkResult {
     pub wat: String,
-    pub impls: HashMap<String, String>,
 }
 
 /// Link a set of `.wat` modules into a single merged `(module ...)`.
@@ -62,8 +57,6 @@ pub struct LinkResult {
 ///    canonical name.
 /// 5. Concatenates remaining bodies in DFS post-order, wraps in
 ///    `(module ...)`.
-/// 6. Collects every bare `(@impl "fqn")` annotation into the result's
-///    `impls` map, keyed by fqn → qualified func id.
 pub fn link(modules: &[(&str, &str)]) -> LinkResult {
     let url_to_index: HashMap<&str, usize> = modules
         .iter()
@@ -101,7 +94,6 @@ pub fn link(modules: &[(&str, &str)]) -> LinkResult {
     // in url's source). On second sight of the same name, panic with
     // both file:line:col locations.
     let mut host_export_sites: HashMap<String, (&str, usize)> = HashMap::new();
-    let mut impls: HashMap<String, String> = HashMap::new();
     for &i in &visit.order {
         let (url, src) = modules[i];
         let plan = collect_plan(url, src);
@@ -115,17 +107,6 @@ pub fn link(modules: &[(&str, &str)]) -> LinkResult {
                 );
             }
             host_export_sites.insert(he.name.clone(), (url, he.offset));
-        }
-        for bi in &plan.bare_impls {
-            // Qualified func id is `$<url>:<func_name>` — same scheme
-            // as the linker's id rename pass, minus the `$`.
-            let qualified = format!("${url}:{}", bi.func_name);
-            if let Some(prev) = impls.insert(bi.fqn.clone(), qualified) {
-                panic!(
-                    "wat-linker: duplicate bare @impl \"{}\":\n  first at {}\n  redefined in {}",
-                    bi.fqn, prev, url
-                );
-            }
         }
 
         let renamed = apply_plan(src, &plan);
@@ -194,7 +175,7 @@ pub fn link(modules: &[(&str, &str)]) -> LinkResult {
     // Only `(export "env:...")` forms reach the merged output (inter-wat
     // exports were dropped); plain string-replace is safe.
     let wat = out.replace("(export \"env:", "(export \"");
-    LinkResult { wat, impls }
+    LinkResult { wat }
 }
 
 /// Re-indent a multi-line type form for placement inside the merged
@@ -763,26 +744,12 @@ struct Plan {
     /// the export string. Used to detect duplicate host exports across
     /// fragments at link time.
     host_exports: Vec<HostExport>,
-    /// Bare `(@impl "fqn")` annotations found on top-level funcs.
-    /// "Bare" = exactly one string after `@impl`; typed impls (with
-    /// trailing type args) are protocol entries dispatched via the
-    /// protocol table and not directly addressable by name.
-    bare_impls: Vec<BareImpl>,
 }
 
 #[derive(Clone)]
 struct HostExport {
     name: String,
     offset: usize,
-}
-
-#[derive(Clone)]
-struct BareImpl {
-    /// User-facing fqn from `(@impl "fqn")`, e.g. `std/operators.fnk:op_plus`.
-    fqn: String,
-    /// Local id (without `$`) of the enclosing func — already known at
-    /// detection time because we sit just past `consume_optional_id`.
-    func_name: String,
 }
 
 #[derive(Clone, Copy)]
@@ -860,8 +827,8 @@ fn handle_top_form<I>(
             }
         }
         "func" => {
-            let func_id = consume_optional_id(path, src, tokens, depth, plan);
-            walk_func_interior(path, src, tokens, depth, plan, func_id.as_deref());
+            consume_optional_id(path, src, tokens, depth, plan);
+            walk_func_interior(path, src, tokens, depth, plan);
         }
         "global" | "memory" | "table" | "data" => {
             consume_optional_id(path, src, tokens, depth, plan);
@@ -1085,19 +1052,14 @@ where
     last_close
 }
 
-/// Variant of [`walk_inline_exports`] for `(func ...)` forms: in
-/// addition to inline `(export ...)` rewrites, picks up bare
-/// `(@impl "fqn")` annotations sitting as immediate children of the
-/// func and records them in `plan.bare_impls` keyed by the func's id.
-/// Annotations on an anonymous func (`func_id == None`) are ignored —
-/// the linker has no qualified id to attach the fqn to.
+/// Variant of [`walk_inline_exports`] for `(func ...)` forms: rewrites
+/// inline `(export ...)` sites inside the func body.
 fn walk_func_interior<I>(
     path: &str,
     src: &str,
     tokens: &mut I,
     depth: &mut usize,
     plan: &mut Plan,
-    func_id: Option<&str>,
 ) -> Option<usize>
 where
     I: Iterator<Item = wast::lexer::Token>,
@@ -1108,7 +1070,7 @@ where
         match tok.kind {
             TokenKind::LParen => {
                 *depth += 1;
-                inspect_subform_for_export_or_impl(path, src, tokens, depth, plan, func_id);
+                inspect_func_subform_for_export(path, src, tokens, depth, plan);
             }
             TokenKind::RParen => {
                 last_close = Some(tok.offset);
@@ -1120,18 +1082,13 @@ where
     last_close
 }
 
-/// Variant of [`inspect_subform_for_export`]: also detects bare
-/// `(@impl "fqn")` annotations and records them when `func_id` is set.
-/// Bare = exactly one string after `@impl`; typed impls (with trailing
-/// type-args) are skipped — they index the protocol table and are not
-/// directly addressable by name.
-fn inspect_subform_for_export_or_impl<I>(
+/// Variant of [`inspect_subform_for_export`] for func-body sub-forms.
+fn inspect_func_subform_for_export<I>(
     path: &str,
     src: &str,
     tokens: &mut I,
     depth: &mut usize,
     plan: &mut Plan,
-    func_id: Option<&str>,
 ) where
     I: Iterator<Item = wast::lexer::Token>,
 {
@@ -1139,36 +1096,11 @@ fn inspect_subform_for_export_or_impl<I>(
         Some(t) => t,
         None => return,
     };
-    match head_tok.kind {
-        TokenKind::Keyword if slice(src, &head_tok) == "export" => {
-            if let Some(str_tok) = tokens.next()
-                && str_tok.kind == TokenKind::String
-            {
-                queue_export_rewrite(path, src, &str_tok, plan);
-            }
-        }
-        TokenKind::Annotation if slice(src, &head_tok) == "@impl" => {
-            if let Some(name) = func_id
-                && let Some(str_tok) = tokens.next()
-                && str_tok.kind == TokenKind::String
-            {
-                let raw = slice(src, &str_tok);
-                let fqn = raw.trim_matches('"').to_string();
-                // Bare impl = next significant token closes the
-                // annotation (no type args after the fqn).
-                if let Some(next) = tokens.next()
-                    && next.kind == TokenKind::RParen
-                {
-                    *depth -= 1;
-                    plan.bare_impls.push(BareImpl {
-                        fqn,
-                        func_name: name.to_string(),
-                    });
-                    return;
-                }
-            }
-        }
-        _ => {}
+    if head_tok.kind == TokenKind::Keyword && slice(src, &head_tok) == "export"
+        && let Some(str_tok) = tokens.next()
+        && str_tok.kind == TokenKind::String
+    {
+        queue_export_rewrite(path, src, &str_tok, plan);
     }
     // Skip to end of this sub-form.
     let target = *depth - 1;
@@ -1541,116 +1473,4 @@ mod tests {
         let _ = link(&[("a.wat", a), ("b.wat", b)]);
     }
 
-    /// Bare `(@impl "fqn")` annotations populate `LinkResult.impls`
-    /// keyed by fqn → qualified `$<url>:<func>`. Typed impls (with
-    /// trailing type args) and anonymous funcs are skipped.
-    #[test]
-    fn bare_impls_collected() {
-        let a = r#"
-(module
-  (func $plus (@impl "std/operators.fnk:op_plus")
-    (param $x (ref null any)) (param $y (ref null any))
-    (param $cont (ref null any)))
-
-  ;; Typed impl — protocol entry, not directly addressable.
-  (func $list_op_eq (@impl "std/operators.fnk:op_eq" $List $List)
-    (param $a (ref null any)) (param $b (ref null any))
-    (param $cont (ref null any)))
-
-  ;; Bare impl on an anonymous func — ignored (no qualified id).
-  (func (@impl "std/oops.fnk:no_id")
-    (result i32) (i32.const 0))
-)
-"#;
-        let result = link(&[("a.wat", a)]);
-        assert_eq!(
-            result.impls.get("std/operators.fnk:op_plus").map(String::as_str),
-            Some("$a.wat:plus"),
-            "bare @impl should map fqn → $url:func"
-        );
-        assert!(
-            !result.impls.contains_key("std/operators.fnk:op_eq"),
-            "typed @impl must not be in the manifest"
-        );
-        assert!(
-            !result.impls.contains_key("std/oops.fnk:no_id"),
-            "anonymous-func @impl must not be in the manifest"
-        );
-    }
-
-    /// The qualified `$<url>:<name>` ids in `LinkResult.impls` must
-    /// survive into the wasm name section after `wat_crate::parse_str`,
-    /// so the emitter can resolve fqn → func index. Compile a small
-    /// linked module, walk its name section, and assert every fqn maps
-    /// to a func whose name in the binary matches the impls value.
-    #[test]
-    fn impls_resolve_through_wat_to_wasm() {
-        let a = r#"
-(module
-  (func $plus (@impl "std/operators.fnk:op_plus")
-    (param $x (ref null any)) (param $y (ref null any))
-    (param $cont (ref null any)))
-
-  (func $minus (@impl "std/operators.fnk:op_minus")
-    (param $x (ref null any)) (param $y (ref null any))
-    (param $cont (ref null any)))
-)
-"#;
-        let result = link(&[("a.wat", a)]);
-        let wasm = wat_crate::parse_str(&result.wat).expect("merged WAT failed to compile");
-
-        // Walk the name section, building func_index → name (with `$`).
-        let mut func_names: HashMap<u32, String> = HashMap::new();
-        for payload in wasmparser::Parser::new(0).parse_all(&wasm) {
-            if let Ok(wasmparser::Payload::CustomSection(c)) = payload
-                && c.name() == "name"
-            {
-                let br = wasmparser::BinaryReader::new(c.data(), c.data_offset());
-                let reader = wasmparser::NameSectionReader::new(br);
-                for sub in reader {
-                    if let Ok(wasmparser::Name::Function(map)) = sub {
-                        for entry in map {
-                            let entry = entry.expect("name entry");
-                            func_names.insert(entry.index, format!("${}", entry.name));
-                        }
-                    }
-                }
-            }
-        }
-
-        // Build reverse: name (with `$`) → index.
-        let name_to_idx: HashMap<&String, u32> =
-            func_names.iter().map(|(i, n)| (n, *i)).collect();
-
-        for (fqn, qualified_id) in &result.impls {
-            assert!(
-                name_to_idx.contains_key(qualified_id),
-                "fqn {:?} → {:?} not found in wasm name section. \
-                 Available func names: {:?}",
-                fqn,
-                qualified_id,
-                func_names.values().collect::<Vec<_>>()
-            );
-        }
-    }
-
-    /// Two bare `(@impl)` annotations sharing the same fqn panic with
-    /// both source locations — typed dispatchers belong in only one
-    /// place; collisions indicate a runtime layering bug.
-    #[test]
-    #[should_panic(expected = "duplicate bare @impl")]
-    fn duplicate_bare_impl_panics() {
-        let a = r#"
-(module
-  (func $first  (@impl "std/operators.fnk:op_plus") (param (ref null any)))
-)
-"#;
-        let b = r#"
-(module
-  (import "./a.wat" "first" (func $_first (param (ref null any))))
-  (func $second (@impl "std/operators.fnk:op_plus") (param (ref null any)))
-)
-"#;
-        let _ = link(&[("b.wat", b), ("a.wat", a)]);
-    }
 }

@@ -157,7 +157,6 @@ pub fn runtime_wasm_bytes() -> &'static [u8] {
 
 struct LinkedRuntime {
   bytes: Vec<u8>,
-  impls: HashMap<String, String>,
 }
 
 /// Which host-bridge implementation to splice in under the virtual
@@ -215,7 +214,7 @@ fn linked_runtime(interop: Interop) -> &'static LinkedRuntime {
     let bytes = parser.parse_bytes(None, result.wat.as_bytes())
       .unwrap_or_else(|e| panic!("runtime: merged WAT failed to compile to wasm:\n{e}"))
       .into_owned();
-    LinkedRuntime { bytes, impls: result.impls }
+    LinkedRuntime { bytes }
   })
 }
 
@@ -228,7 +227,7 @@ fn runtime(interop: Interop) -> &'static Runtime {
   };
   cell.get_or_init(|| {
     let lr = linked_runtime(interop);
-    parse_runtime(&lr.bytes, &lr.impls)
+    parse_runtime(&lr.bytes)
   })
 }
 
@@ -263,9 +262,7 @@ struct Runtime {
   /// Populated from the wasm name section's Function subsection. Keys
   /// are the qualified `<url>:<name>` ids the linker emits (the `$`
   /// prefix is stripped at insert time so callers can compose without
-  /// it). Bare `(@impl "fqn")` annotations also get inserted under
-  /// their fqn key, so emitter resolution accepts either qualified-id
-  /// or fnk-fqn lookups uniformly.
+  /// it).
   func_by_name: HashMap<String, u32>,
   /// Host-facing exports to forward verbatim into the merged module's
   /// export section. Pulled from the linker's export section (only
@@ -299,7 +296,7 @@ struct EnvImport {
   entity: wasm_encoder::EntityType,
 }
 
-fn parse_runtime(bytes: &[u8], impls: &HashMap<String, String>) -> Runtime {
+fn parse_runtime(bytes: &[u8]) -> Runtime {
   let mut type_groups: Vec<TypeGroup> = Vec::new();
   let mut type_count: u32 = 0;
   let mut type_by_name: HashMap<String, u32> = HashMap::new();
@@ -416,16 +413,6 @@ fn parse_runtime(bytes: &[u8], impls: &HashMap<String, String>) -> Runtime {
         start_func = Some(func);
       }
       _ => {}
-    }
-  }
-
-  // Alias every bare `(@impl "fqn")` annotation to its qualified
-  // func id, so emitter lookups by fnk fqn resolve to the same index
-  // as a lookup by `<url>:<func>`.
-  for (fqn, qualified) in impls {
-    let id = qualified.strip_prefix('$').unwrap_or(qualified);
-    if let Some(&idx) = func_by_name.get(id) {
-      func_by_name.insert(fqn.clone(), idx);
     }
   }
 
