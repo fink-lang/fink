@@ -23,14 +23,12 @@
 
   ;; Type imports
   (import "rt/num.wat"     "Num"     (type $Num     (sub any)))
-  (import "rt/num.wat"     "fmt"     (func $num_fmt   (param (ref $Num))   (result (ref $Str))))
   (import "rt/int.wat"     "Int"     (type $Int     (sub any) (struct)))
   (import "rt/int.wat"     "I64"     (type $I64     (sub $Int (struct (field $ival i64)))))
   (import "rt/float.wat"   "F64"     (type $F64     (sub $Num (struct (field $val f64)))))
   (import "rt/range.wat"   "start"    (func $range_start   (param (ref any)) (result (ref $I64))))
   (import "rt/range.wat"   "end"      (func $range_end     (param (ref any)) (result (ref null $I64))))
   (import "rt/range.wat"   "is_incl"  (func $range_is_incl (param (ref any)) (result i32)))
-  (import "rt/dict.wat"   "Dict"       (type $Dict       (sub any)))
   (import "rt/set.wat"    "Set"       (type $Set       (sub any)))
   (import "rt/list.wat"   "List"      (type $List      (sub any)))
   (import "rt/apply.wat"   "VarArgs"   (type $VarArgs   (sub any)))
@@ -42,23 +40,9 @@
   (import "rt/types.wat"   "Tuple"     (type $Tuple (sub $Inst)))
   (import "rt/types.wat"   "is_base_tuple" (func $is_base_tuple (param (ref null any)) (result i32)))
   (import "rt/types.wat"   "is_range" (func $is_range (param (ref null any)) (result i32)))
-  (import "rt/types.wat"   "tup_payload" (func $tup_payload (param (ref null any)) (result (ref any))))
-  (import "rt/types.wat"   "FnInst"    (type $FnInst (sub $Inst)))
   (import "rt/types.wat"   "Type"      (type $Type (sub any)))
   (import "rt/types.wat"   "new_unit_type"
     (func $new_unit_type (param (ref i31)) (result (ref $Type))))
-  (import "rt/types.wat"   "inst_type_name"
-    (func $inst_type_name (param (ref null any)) (result (ref i31))))
-  (import "rt/types.wat"   "type_name_sym"
-    (func $type_name_sym (param (ref null any)) (result (ref i31))))
-  (import "rt/types.wat"   "is_fn_type"
-    (func $is_fn_type (param (ref null any)) (result i32)))
-  (import "rt/types.wat"   "fn_type_params"
-    (func $fn_type_params (param (ref null any)) (result (ref null any))))
-  (import "rt/types.wat"   "fn_type_result_of"
-    (func $fn_type_result_of (param (ref null any)) (result (ref null any))))
-  (import "rt/symbols.wat" "repr"
-    (func $symbol_repr (param (ref i31)) (result (ref $Str))))
   (import "rt/apply.wat"   "Fn3"       (type $Fn3       (sub any)))
   (import "rt/apply.wat"   "args_head"
     (func $args_head (param (ref null any)) (result (ref null any))))
@@ -1652,206 +1636,6 @@
     (i32.add (local.get $pos) (local.get $length))
   )
 
-  ;; ---- Value formatting (direct-style) ----
-
-  ;; fmt_val : (ref any) -> (ref $Str)
-  ;; Fallback dispatcher for the types NOT yet migrated to the userland `fmt`
-  ;; protocol: decimal ($Num), closure, fn-instance, typed instance, and bare
-  ;; type values. Migrated types (int/float/bool/str/set/rec/tuple/range) are
-  ;; formatted by userland `fmt` and never reach here -- `fmt_part` (the
-  ;; template discriminator) hands them straight to userland. `list` is not
-  ;; handled at all yet (its formatting will be userland when lists land) --
-  ;; rendering one traps. This shrinks as coverage grows and disappears once
-  ;; every type has a `fmt`.
-  (func $fmt_val (@pub) (param $val (ref any)) (result (ref $Str))
-
-    ;; Try $Num — only decimal arrives (int/float are userland-migrated);
-    ;; num.wat's inner dispatch renders it.
-    (block $not_num
-      (block $is_num (result (ref $Num))
-        (br $not_num
-          (br_on_cast $is_num (ref any) (ref $Num)
-            (local.get $val))))
-      (return_call $num_fmt))
-
-    ;; Try $Closure -- placeholder "<closure>" fmt.
-    (block $not_clos
-      (block $is_clos (result (ref $Closure))
-        (br $not_clos
-          (br_on_cast $is_clos (ref any) (ref $Closure)
-            (local.get $val))))
-      (return_call $closure_fmt))
-
-    ;; Try $FnInst (function instance) BEFORE $Inst (it is a subtype): a fn has
-    ;; no renderable payload, so it shows `<type-name> fn:` -- the nominal type
-    ;; name plus the fn-flavour marker.
-    (if (ref.test (ref $FnInst) (local.get $val))
-      (then (return_call $fn_inst_fmt (local.get $val))))
-
-    ;; Try $Type (a bare type VALUE) — render its name, plus the fn signature
-    ;; for fn-types.
-    (if (ref.test (ref $Type) (local.get $val))
-      (then (return_call $type_fmt (local.get $val))))
-
-    ;; Typed rec/tuple instances (`Foo{..}` / `Foo(..)`, a $Inst with a
-    ;; payload) are deferred -- formatting a custom type needs reflection +
-    ;; the protocol resolve strategy for specific->generic dispatch. Until
-    ;; that lands, rendering one is unreachable (fail loud).
-    (unreachable)
-  )
-
-  ;; $type_fmt : (ref any $Type) -> (ref $Str)
-  ;; Render a bare type value. A plain type renders as its nominal name. A
-  ;; fn-type renders its full signature `<name> fn <p1>, <p2>: <result>`, each
-  ;; type position recursively via $type_fmt (so nested types render by name).
-  (func $type_fmt (@pub) (param $val (ref null any)) (result (ref $Str))
-    (local $name (ref $Str))
-    (local $params (ref null any))   ;; reverse-stored arg-type list
-    (local $ordered (ref $List))     ;; params in declaration order
-    (local $cur (ref null any))
-    (local $result_str (ref $Str))
-    (local $total i32)
-    (local $count i32)
-    (local $buf (ref $ByteArray))
-    (local $pos i32)
-    (local $is_first i32)
-    (local.set $name (call $symbol_repr (call $type_name_sym (local.get $val))))
-    ;; Non-fn type: just the name.
-    (if (i32.eqz (call $is_fn_type (local.get $val)))
-      (then (return (local.get $name))))
-
-    ;; fn-type: build `<name> fn <params>: <result>`.
-    ;; Reverse $params (cons-prepend stored) into declaration order.
-    (local.set $ordered (call $list_empty))
-    (local.set $params (call $fn_type_params (local.get $val)))
-    (local.set $cur (local.get $params))
-    (if (ref.is_null (local.get $cur)) (then) (else
-      (block $rev_done
-        (loop $rev
-          (br_if $rev_done (call $list_op_empty (local.get $cur)))
-          (local.set $ordered
-            (call $list_prepend
-              (ref.as_non_null (call $head_any (local.get $cur)))
-              (local.get $ordered)))
-          (local.set $cur (call $tail_any (local.get $cur)))
-          (br $rev)))))
-    (local.set $result_str
-      (call $type_fmt (ref.as_non_null (call $fn_type_result_of (local.get $val)))))
-
-    ;; Pass 1: total length.
-    ;;   name + " fn " (4) + sum(param_len) + (count-1)*2 (", ") + ": " (2) + result
-    (local.set $total
-      (i32.add (call $_str_len (local.get $name))
-        (i32.add (i32.const 6) (call $_str_len (local.get $result_str))))) ;; " fn " + ": "
-    (local.set $count (i32.const 0))
-    (local.set $cur (local.get $ordered))
-    (block $len_done
-      (loop $len
-        (br_if $len_done (call $list_op_empty (local.get $cur)))
-        (local.set $total
-          (i32.add (local.get $total)
-            (call $_str_len
-              (call $type_fmt (ref.as_non_null (call $head_any (local.get $cur)))))))
-        (local.set $count (i32.add (local.get $count) (i32.const 1)))
-        (local.set $cur (call $tail_any (local.get $cur)))
-        (br $len)))
-    (if (local.get $count)
-      (then
-        (local.set $total
-          (i32.add (local.get $total)
-            (i32.mul (i32.sub (local.get $count) (i32.const 1)) (i32.const 2))))))
-
-    (local.set $buf (array.new $ByteArray (i32.const 0) (local.get $total)))
-    ;; name
-    (local.set $pos (call $_str_copy_to (local.get $name) (local.get $buf) (i32.const 0)))
-    ;; " fn "
-    (array.set $ByteArray (local.get $buf) (local.get $pos) (i32.const 0x20))
-    (array.set $ByteArray (local.get $buf) (i32.add (local.get $pos) (i32.const 1)) (i32.const 0x66)) ;; f
-    (array.set $ByteArray (local.get $buf) (i32.add (local.get $pos) (i32.const 2)) (i32.const 0x6e)) ;; n
-    (array.set $ByteArray (local.get $buf) (i32.add (local.get $pos) (i32.const 3)) (i32.const 0x20))
-    (local.set $pos (i32.add (local.get $pos) (i32.const 4)))
-    ;; params joined ", "
-    (local.set $cur (local.get $ordered))
-    (local.set $is_first (i32.const 1))
-    (block $copy_done
-      (loop $copy
-        (br_if $copy_done (call $list_op_empty (local.get $cur)))
-        (if (i32.eqz (local.get $is_first))
-          (then
-            (array.set $ByteArray (local.get $buf) (local.get $pos) (i32.const 0x2c)) ;; ,
-            (array.set $ByteArray (local.get $buf) (i32.add (local.get $pos) (i32.const 1)) (i32.const 0x20))
-            (local.set $pos (i32.add (local.get $pos) (i32.const 2)))))
-        (local.set $is_first (i32.const 0))
-        (local.set $pos
-          (call $_str_copy_to
-            (call $type_fmt (ref.as_non_null (call $head_any (local.get $cur))))
-            (local.get $buf) (local.get $pos)))
-        (local.set $cur (call $tail_any (local.get $cur)))
-        (br $copy)))
-    ;; ": "
-    (array.set $ByteArray (local.get $buf) (local.get $pos) (i32.const 0x3a)) ;; :
-    (array.set $ByteArray (local.get $buf) (i32.add (local.get $pos) (i32.const 1)) (i32.const 0x20))
-    (local.set $pos (i32.add (local.get $pos) (i32.const 2)))
-    ;; result
-    (local.set $pos (call $_str_copy_to (local.get $result_str) (local.get $buf) (local.get $pos)))
-    (return_call $from_bytes (local.get $buf)))
-
-  ;; $fn_inst_fmt : (ref any $FnInst) -> (ref $Str)
-  ;; Render a function instance as `<type-name> fn:`. The closure payload is not
-  ;; renderable, so only the nominal type identity shows, followed by the `fn:`
-  ;; flavour marker (mirrors `Foo {bar: 1}` for records). An anonymous fn-type
-  ;; (null-name symbol) renders as bare `fn:`.
-  (func $fn_inst_fmt (@pub) (param $val (ref null any)) (result (ref $Str))
-    (local $name (ref $Str))
-    (local $name_len i32)
-    (local $buf (ref $ByteArray))
-    (local $pos i32)
-    (local.set $name (call $symbol_repr (call $inst_type_name (local.get $val))))
-    (local.set $name_len (call $_str_len (local.get $name)))
-    ;; Buffer = name + " fn:" (a leading space only when the name is non-empty).
-    (local.set $buf
-      (array.new $ByteArray (i32.const 0)
-        (i32.add (local.get $name_len)
-          (select (i32.const 4) (i32.const 3) (local.get $name_len)))))
-    (local.set $pos (call $_str_copy_to (local.get $name) (local.get $buf) (i32.const 0)))
-    (if (local.get $name_len)
-      (then
-        (array.set $ByteArray (local.get $buf) (local.get $pos) (i32.const 0x20)) ;; space
-        (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
-    (array.set $ByteArray (local.get $buf) (local.get $pos) (i32.const 0x66))       ;; 'f'
-    (array.set $ByteArray (local.get $buf) (i32.add (local.get $pos) (i32.const 1)) (i32.const 0x6e)) ;; 'n'
-    (array.set $ByteArray (local.get $buf) (i32.add (local.get $pos) (i32.const 2)) (i32.const 0x3a)) ;; ':'
-    (return_call $from_bytes (local.get $buf)))
-
-  ;; _str_fmt_i31 : i32 -> (ref $Str)
-  ;; Format an i31ref value as a boolean: 0 → "false", 1 → "true".
-  ;; i31ref is currently only used for booleans; integer i31 rendering
-  ;; will be added when i31ref is used for small integers.
-  (func $_str_fmt_i31 (@pub) (param $v i32) (result (ref $Str))
-
-    (local $buf (ref $ByteArray))
-
-    (if (i32.eqz (local.get $v))
-      (then
-        ;; "false" = 66 61 6C 73 65
-        (local.set $buf (array.new $ByteArray (i32.const 0) (i32.const 5)))
-        (array.set $ByteArray (local.get $buf) (i32.const 0) (i32.const 0x66))
-        (array.set $ByteArray (local.get $buf) (i32.const 1) (i32.const 0x61))
-        (array.set $ByteArray (local.get $buf) (i32.const 2) (i32.const 0x6C))
-        (array.set $ByteArray (local.get $buf) (i32.const 3) (i32.const 0x73))
-        (array.set $ByteArray (local.get $buf) (i32.const 4) (i32.const 0x65))
-        (return (struct.new $StrBytesImpl (local.get $buf)))))
-
-    ;; "true" = 74 72 75 65
-    (local.set $buf (array.new $ByteArray (i32.const 0) (i32.const 4)))
-    (array.set $ByteArray (local.get $buf) (i32.const 0) (i32.const 0x74))
-    (array.set $ByteArray (local.get $buf) (i32.const 1) (i32.const 0x72))
-    (array.set $ByteArray (local.get $buf) (i32.const 2) (i32.const 0x75))
-    (array.set $ByteArray (local.get $buf) (i32.const 3) (i32.const 0x65))
-    (struct.new $StrBytesImpl (local.get $buf))
-  )
-
-
 
   ;; _str_from_ascii_2 : (i32, i32) -> (ref $Str)
   ;; Build a 2-byte string from ASCII code points.
@@ -1867,38 +1651,20 @@
 
   ;; CPS wrappers — stripped by unit test harness (prepare_wat).
 
-  ;; str_fmt : (ctx, segments_any, cont) -> void
-  ;; CPS string formatter. First arg is the caller's ctx (forwarded to
-  ;; the cont). Second arg is a $VarArgs array of string segments.
-  ;; Third arg is the continuation. Formats each segment via _str_fmt_val,
-  ;; concatenates all results into a single $StrBytesImpl, and passes the
-  ;; result to the continuation via _apply.
-  ;;
-  ;; This is the direct-call CPS shape used by lower.rs's StrFmt sym
-  ;; path for template-string interpolation (`'foo ${x}'`). The
-  ;; user-importable `{fmt} = import 'std/str.fnk'` path goes through
-  ;; the closure accessor below ($fmt + $fmt_apply).
-  ;;
-  ;; TODO ctx: $ctx is forwarded to the cont but not consulted by
-  ;; dispatch. Per-type fmt impls are monomorphic kernels today, but the
-  ;; moment a user-defined `fmt` impl exists for a user type, this is
-  ;; the boundary where ctx-scoped fmt dispatch must thread ctx into
-  ;; the per-element fmt call.
   ;; fmt_part(val) -> (ref any) -- the covered/uncovered discriminator.
   ;;
   ;; A template part is handed to userland `fmt_tmpl`, which formats it via
   ;; `fmt`. Types with a userland `fmt` impl pass through RAW (userland
-  ;; formats them). Types with no impl would trap in `fmt`, so we pre-format
-  ;; them here with `fmt_val` and pass the resulting $Str (which `fmt str`
-  ;; renders as identity).
+  ;; formats them). Types with no userland `fmt` impl would trap there, so
+  ;; anything not in the covered set below fails loud here instead.
   ;;
-  ;; COVERED (pass raw): int ($Int), float ($F64), bool/small-int (i31),
-  ;; str, base-rec, base-tuple, set, range. UNCOVERED (pre-fmt): decimal,
-  ;; typed rec/tuple ($Inst), list, closure, fn-inst, type value.
+  ;; COVERED (pass raw to userland `fmt`): int ($Int), float ($F64),
+  ;; bool/small-int (i31), str, base-rec, base-tuple, set, range.
   ;;
-  ;; HARDCODED and transitional: as userland `fmt` coverage grows, move
-  ;; types from the uncovered set into the covered tests below. When the
-  ;; uncovered set empties, this helper and `fmt_val` both disappear.
+  ;; NOT covered (traps): decimal, list, closure, fn-instance, typed
+  ;; rec/tuple instance, bare type value -- their formatting is deferred to
+  ;; userland pending the protocol resolve strategy. HARDCODED and
+  ;; transitional: as userland `fmt` coverage grows, add covered tests here.
   (func $fmt_part (param $val (ref any)) (result (ref any))
     ;; str: already a string -- userland `fmt str` is identity.
     (if (ref.test (ref $Str) (local.get $val)) (then (return (local.get $val))))
@@ -1914,8 +1680,8 @@
     (if (call $is_base_tuple (local.get $val)) (then (return (local.get $val))))
     ;; set.
     (if (ref.test (ref $Set) (local.get $val)) (then (return (local.get $val))))
-    ;; Uncovered -- pre-format natively so userland sees a $Str.
-    (return_call $fmt_val (local.get $val)))
+    ;; Not covered -- fail loud (no wat fmt fallback).
+    (unreachable))
 
   ;; _fmt_inner : (ctx, segments, cont) -> void
   ;; Route a `${...}` template through userland `fmt_tmpl`. Each segment is
@@ -2347,29 +2113,5 @@
   (func $register_fmt_tmpl (@pub) (result (ref any))
     (global.get $register_fmt_tmpl_closure))
 
-
-  ;; Closure repr -- prints "<closure>". Useful when a list/rec/etc.
-  ;; contains a fn value and we want to format the container without
-  ;; tripping a missing-impl trap. Doesn't reveal anything about the
-  ;; closure (the funcref / captures are opaque to fink).
-  (func $closure_repr (@pub) (@impl "std/repr.fnk:repr" $Closure)
-    (param $_clos (ref $Closure)) (result (ref $Str))
-    (local $buf (ref $ByteArray))
-    (local.set $buf (array.new $ByteArray (i32.const 0) (i32.const 9)))
-    (array.set $ByteArray (local.get $buf) (i32.const 0) (i32.const 0x3C)) ;; <
-    (array.set $ByteArray (local.get $buf) (i32.const 1) (i32.const 0x63)) ;; c
-    (array.set $ByteArray (local.get $buf) (i32.const 2) (i32.const 0x6C)) ;; l
-    (array.set $ByteArray (local.get $buf) (i32.const 3) (i32.const 0x6F)) ;; o
-    (array.set $ByteArray (local.get $buf) (i32.const 4) (i32.const 0x73)) ;; s
-    (array.set $ByteArray (local.get $buf) (i32.const 5) (i32.const 0x75)) ;; u
-    (array.set $ByteArray (local.get $buf) (i32.const 6) (i32.const 0x72)) ;; r
-    (array.set $ByteArray (local.get $buf) (i32.const 7) (i32.const 0x65)) ;; e
-    (array.set $ByteArray (local.get $buf) (i32.const 8) (i32.const 0x3E)) ;; >
-    (return_call $from_bytes (local.get $buf)))
-
-  ;; Closure fmt -- same as repr.
-  (func $closure_fmt (@pub) (@impl "std/str.fnk:fmt" $Closure)
-    (param $clos (ref $Closure)) (result (ref $Str))
-    (return_call $closure_repr (local.get $clos)))
 
 )

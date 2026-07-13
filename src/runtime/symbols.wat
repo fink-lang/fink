@@ -36,10 +36,6 @@
   (import "rt/dict.wat" "get"
     (func $rec_get (param (ref $Dict)) (param (ref eq)) (result (ref null eq))))
   (import "rt/str.wat" "Str" (type $Str (sub any)))
-  (import "rt/str.wat" "str_empty" (func $str_empty (result (ref $Str))))
-  (import "rt/str.wat" "repr" (func $str_repr (param (ref $Str)) (result (ref $Str))))
-  (import "rt/dict.wat" "_is_key_ident"
-    (func $str_is_key_ident (param (ref $Str)) (result i32)))
 
   ;; apply machinery -- for the fink-callable wrappers (is_symbol / symbol_to_str)
   ;; exposed to userland repr for rec-key rendering.
@@ -141,24 +137,6 @@
     (if (ref.is_null (local.get $sym))
       (then (return (local.get $key))))
     (ref.as_non_null (local.get $sym)))
-
-  ;; -- repr ------------------------------------------------------------
-  ;;
-  ;; A symbol reprs as its source name: bare if a valid ident (`foo`), else
-  ;; quoted (`'foo bar'`) -- the same rule record keys used to special-case in
-  ;; the dict formatter, now owned here via the repr protocol. repr.wat's
-  ;; repr_val dispatches its symbol arm here (gated by is_symbol); the dict
-  ;; formatter just calls repr_val on keys like it does on values.
-  (func $repr (@pub) (@impl "std/repr.fnk:repr" $Symbol)
-    (param $sym (ref i31)) (result (ref $Str))
-    (local $name (ref null any))
-    (local.set $name (call $symbol_to_str (local.get $sym)))
-    (if (ref.is_null (local.get $name))
-      (then (return (call $str_empty))))
-    (if (call $str_is_key_ident (ref.cast (ref $Str) (local.get $name)))
-      (then (return (ref.cast (ref $Str) (local.get $name)))))
-    (return_call $str_repr (ref.cast (ref $Str) (local.get $name))))
-
 
   ;; -- fink-callable wrappers (stop-gap, for repr rec-key rendering) -------
   ;;

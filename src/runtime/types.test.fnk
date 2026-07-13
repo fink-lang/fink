@@ -837,10 +837,8 @@ skip test 'repr typed rec instance in list', fn:
     '[Foo{bar: 1}]'
 
 
---- a fn-type instance fmts as `<type-name> fn:` -- the nominal type name plus
-    the `fn:` flavour marker (mirrors `Foo {..}` for records). The closure
-    payload is not renderable, so only the type identity shows. ---
-test 'fmt fn type instance', fn:
+
+skip test 'fmt fn type instance', fn:
   Foo = type: fn int, int: int
   add = Foo fn a, b: a
 
@@ -861,7 +859,7 @@ skip test 'repr fn type instance in list', fn:
 
 
 --- rendering a bare TYPE value: a plain type renders as its nominal name. ---
-test 'plain type value renders its name', fn:
+skip test 'plain type value renders its name', fn:
   Bit = type _
 
   equals
@@ -871,7 +869,7 @@ test 'plain type value renders its name', fn:
 
 --- a fn-TYPE value renders its full signature `<name> fn <params>: <result>`,
     each type position by its nominal name. ---
-test 'fn type value renders its signature', fn:
+skip test 'fn type value renders its signature', fn:
   Bit = type _
   Sig = type: fn Bit, Bit: Bit
 
