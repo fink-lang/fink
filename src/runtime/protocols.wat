@@ -132,6 +132,32 @@
   (import "rt/list.wat" "is_empty" (func $list_is_empty (param (ref $List)) (result i32)))
   (import "rt/apply.wat" "ctx_user" (func $ctx_user (param (ref null any)) (result (ref null any))))
   (import "rt/operators.wat" "OpPlus" (func $OpPlus (result (ref null any))))
+  (import "rt/operators.wat" "OpMinus" (func $OpMinus (result (ref null any))))
+  (import "rt/operators.wat" "OpMul" (func $OpMul (result (ref null any))))
+  (import "rt/operators.wat" "OpDiv" (func $OpDiv (result (ref null any))))
+  (import "rt/operators.wat" "OpIntDiv" (func $OpIntDiv (result (ref null any))))
+  (import "rt/operators.wat" "OpRem" (func $OpRem (result (ref null any))))
+  (import "rt/operators.wat" "OpIntMod" (func $OpIntMod (result (ref null any))))
+  (import "rt/operators.wat" "OpPow" (func $OpPow (result (ref null any))))
+  (import "rt/operators.wat" "OpDivMod" (func $OpDivMod (result (ref null any))))
+  (import "rt/operators.wat" "OpRotL" (func $OpRotL (result (ref null any))))
+  (import "rt/operators.wat" "OpRotR" (func $OpRotR (result (ref null any))))
+  (import "rt/operators.wat" "OpShl" (func $OpShl (result (ref null any))))
+  (import "rt/operators.wat" "OpShr" (func $OpShr (result (ref null any))))
+  (import "rt/operators.wat" "OpAnd" (func $OpAnd (result (ref null any))))
+  (import "rt/operators.wat" "OpOr" (func $OpOr (result (ref null any))))
+  (import "rt/operators.wat" "OpXor" (func $OpXor (result (ref null any))))
+  (import "rt/operators.wat" "OpLt" (func $OpLt (result (ref null any))))
+  (import "rt/operators.wat" "OpLte" (func $OpLte (result (ref null any))))
+  (import "rt/operators.wat" "OpGt" (func $OpGt (result (ref null any))))
+  (import "rt/operators.wat" "OpGte" (func $OpGte (result (ref null any))))
+  (import "rt/operators.wat" "OpDisjoint" (func $OpDisjoint (result (ref null any))))
+  (import "rt/operators.wat" "OpEq" (func $OpEq (result (ref null any))))
+  (import "rt/operators.wat" "OpNeq" (func $OpNeq (result (ref null any))))
+  (import "rt/operators.wat" "OpIn" (func $OpIn (result (ref null any))))
+  (import "rt/operators.wat" "OpNotIn" (func $OpNotIn (result (ref null any))))
+  (import "rt/operators.wat" "OpDot" (func $OpDot (result (ref null any))))
+  (import "rt/operators.wat" "OpEmpty" (func $OpEmpty (result (ref null any))))
   (import "rt/operators.wat" "OpNot" (func $OpNot (result (ref null any))))
   (import "rt/dict.wat" "_rec_set_any" (func $rec_set_any (param (ref null any)) (param (ref eq)) (param (ref eq)) (result (ref $Dict))))
 
@@ -259,6 +285,7 @@
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
+    (local $impl (ref null any))
 
     ;; Try $Set — difference
     (block $not_set
@@ -274,6 +301,18 @@
           (ref.cast (ref $Set) (local.get $b)))
         (local.get $cont)))
 
+    ;; Cascade miss (a user type): dispatch through the OpMinus registry.
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpMinus) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then
+        (return_call $apply_3
+          (call $args_prepend (ref.as_non_null (local.get $cont))
+            (call $args_prepend (ref.as_non_null (local.get $a))
+              (call $args_prepend (ref.as_non_null (local.get $b)) (call $args_empty))))
+          (local.get $ctx)
+          (local.get $impl))))
+
     ;; Default: $Num sub
     (return_call $apply_1
       (local.get $ctx)
@@ -285,6 +324,13 @@
   (func $op_mul (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
+    (local $impl (ref null any))
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpMul) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
     (return_call $apply_1
       (local.get $ctx)
       (call $num_op_mul
@@ -295,6 +341,13 @@
   (func $op_div (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
+    (local $impl (ref null any))
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpDiv) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
     (return_call $apply_1
       (local.get $ctx)
       (call $num_op_div
@@ -309,6 +362,13 @@
   (func $op_intdiv (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
+    (local $impl (ref null any))
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpIntDiv) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
     (return_call $apply_1
       (local.get $ctx)
       (call $num_op_intdiv
@@ -319,6 +379,13 @@
   (func $op_rem (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
+    (local $impl (ref null any))
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpRem) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
     (return_call $apply_1
       (local.get $ctx)
       (call $num_op_rem
@@ -329,6 +396,13 @@
   (func $op_intmod (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
+    (local $impl (ref null any))
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpIntMod) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
     (return_call $apply_1
       (local.get $ctx)
       (call $num_op_intmod
@@ -339,6 +413,13 @@
   (func $op_pow (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
+    (local $impl (ref null any))
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpPow) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
     (return_call $apply_1
       (local.get $ctx)
       (call $num_op_pow
@@ -349,6 +430,13 @@
   (func $op_divmod (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
+    (local $impl (ref null any))
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpDivMod) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
     (return_call $apply_1
       (local.get $ctx)
       (call $num_op_divmod
@@ -359,6 +447,13 @@
   (func $op_rotl (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
+    (local $impl (ref null any))
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpRotL) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
     (return_call $apply_1
       (local.get $ctx)
       (call $num_op_rotl
@@ -369,6 +464,13 @@
   (func $op_rotr (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
+    (local $impl (ref null any))
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpRotR) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
     (return_call $apply_1
       (local.get $ctx)
       (call $num_op_rotr
@@ -491,6 +593,7 @@
     (local $a_num (ref $Num))
     (local $a_str (ref $Str))
     (local $a_set (ref $Set))
+    (local $impl (ref null any))
 
     ;; Try $Num
     (block $not_num
@@ -654,6 +757,14 @@
             (else (i32.const 0))))
         (local.get $cont)))
 
+    ;; Cascade miss (a user type): dispatch through the OpEq registry.
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpEq) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
+
     (unreachable))
 
   ;; Record equality kernel shared by op_eq / op_neq.
@@ -717,6 +828,7 @@
     (local $a_num (ref $Num))
     (local $a_str (ref $Str))
     (local $a_set (ref $Set))
+    (local $impl (ref null any))
 
     ;; Try $Num
     (block $not_num
@@ -876,6 +988,14 @@
               (else (i32.const 0)))))
         (local.get $cont)))
 
+    ;; Cascade miss (a user type): dispatch through the OpNeq registry.
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpNeq) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
+
     (unreachable))
 
   ;; Disjoint predicate: true iff a and b have no common elements.
@@ -886,6 +1006,7 @@
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
+    (local $impl (ref null any))
 
     ;; Try $Set
     (block $not_set
@@ -901,12 +1022,21 @@
           (ref.cast (ref $Set) (local.get $b))))
         (local.get $cont)))
 
+    ;; Cascade miss (a user type): dispatch through the OpDisjoint registry.
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpDisjoint) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
+
     (unreachable))
 
   (func $op_lt (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
+    (local $impl (ref null any))
 
     ;; Try $Set — strict subset
     (block $not_set
@@ -922,6 +1052,14 @@
           (ref.cast (ref $Set) (local.get $b))))
         (local.get $cont)))
 
+    ;; Cascade miss (a user type): dispatch through the OpLt registry.
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpLt) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
+
     (return_call $apply_1
       (local.get $ctx)
       (ref.i31 (call $num_op_lt
@@ -933,6 +1071,7 @@
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
+    (local $impl (ref null any))
 
     ;; Try $Set — subset
     (block $not_set
@@ -948,6 +1087,14 @@
           (ref.cast (ref $Set) (local.get $b))))
         (local.get $cont)))
 
+    ;; Cascade miss (a user type): dispatch through the OpLte registry.
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpLte) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
+
     (return_call $apply_1
       (local.get $ctx)
       (ref.i31 (call $num_op_lte
@@ -959,6 +1106,7 @@
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
+    (local $impl (ref null any))
 
     ;; Try $Set — strict superset
     (block $not_set
@@ -974,6 +1122,14 @@
           (ref.cast (ref $Set) (local.get $b))))
         (local.get $cont)))
 
+    ;; Cascade miss (a user type): dispatch through the OpGt registry.
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpGt) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
+
     (return_call $apply_1
       (local.get $ctx)
       (ref.i31 (call $num_op_gt
@@ -985,6 +1141,7 @@
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
+    (local $impl (ref null any))
 
     ;; Try $Set — superset
     (block $not_set
@@ -999,6 +1156,14 @@
           (local.get $a_set)
           (ref.cast (ref $Set) (local.get $b))))
         (local.get $cont)))
+
+    ;; Cascade miss (a user type): dispatch through the OpGte registry.
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpGte) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
 
     (return_call $apply_1
       (local.get $ctx)
@@ -1059,6 +1224,7 @@
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
     (local $a_set (ref $Set))
+    (local $impl (ref null any))
 
     ;; Try $Set — intersect
     (block $not_set
@@ -1088,6 +1254,14 @@
           (ref.cast (ref $Num) (local.get $b)))
         (local.get $cont)))
 
+    ;; Cascade miss (a user type): dispatch through the OpAnd registry.
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpAnd) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
+
     ;; Fallback: i31ref boolean and
     (return_call $apply_1
       (local.get $ctx)
@@ -1101,6 +1275,7 @@
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
     (local $a_set (ref $Set))
+    (local $impl (ref null any))
 
     ;; Try $Set — union
     (block $not_set
@@ -1130,6 +1305,14 @@
           (ref.cast (ref $Num) (local.get $b)))
         (local.get $cont)))
 
+    ;; Cascade miss (a user type): dispatch through the OpOr registry.
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpOr) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
+
     ;; Fallback: i31ref boolean or
     (return_call $apply_1
       (local.get $ctx)
@@ -1143,6 +1326,7 @@
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
     (local $a_set (ref $Set))
+    (local $impl (ref null any))
 
     ;; Try $Set — symmetric difference
     (block $not_set
@@ -1171,6 +1355,14 @@
           (local.get $a_num)
           (ref.cast (ref $Num) (local.get $b)))
         (local.get $cont)))
+
+    ;; Cascade miss (a user type): dispatch through the OpXor registry.
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpXor) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
 
     ;; Fallback: i31ref boolean xor
     (return_call $apply_1
@@ -1441,6 +1633,7 @@
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $val (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
+    (local $impl (ref null any))
 
     ;; null = empty
     (if (ref.is_null (local.get $val))
@@ -1487,6 +1680,14 @@
         (local.get $ctx)
         (ref.i31 (call $set_op_empty (local.get $a_set)))
         (local.get $cont)))
+
+    ;; Cascade miss (a user type): dispatch through the OpEmpty registry.
+    (local.set $impl (call $lookup_op_impl_unary
+      (local.get $ctx) (call $OpEmpty) (local.get $val)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_un_impl
+        (local.get $ctx) (local.get $val)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
 
     (unreachable))
 
@@ -1564,6 +1765,7 @@
     (local $range (ref any))
     (local $rec (ref $Dict))
     (local $set (ref $Set))
+    (local $impl (ref null any))
 
     ;; Range membership (b is a $Tuple of a Range flavour).
     (block $not_range
@@ -1603,6 +1805,14 @@
           (ref.cast (ref eq) (local.get $a))))
         (local.get $cont)))
 
+    ;; Cascade miss (a user type): dispatch through the OpIn registry.
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpIn) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
+
     (unreachable))
 
   ;; op_notin(val, container, cont) → bool
@@ -1612,6 +1822,7 @@
     (local $range (ref any))
     (local $rec (ref $Dict))
     (local $set (ref $Set))
+    (local $impl (ref null any))
 
     ;; Range non-membership (b is a $Tuple of a Range flavour).
     (block $not_range
@@ -1651,6 +1862,14 @@
           (ref.cast (ref eq) (local.get $a))))
         (local.get $cont)))
 
+    ;; Cascade miss (a user type): dispatch through the OpNotIn registry.
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpNotIn) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
+
     (unreachable))
 
   ;; =========================================================================
@@ -1664,6 +1883,7 @@
   (func $op_dot (@pub)
       (param $ctx (ref null any))
     (param $container (ref null any)) (param $key (ref null any)) (param $cont (ref null any))
+    (local $impl (ref null any))
 
     ;; Try $Enum — member access is case lookup: `Opt.Some` reads the `Some`
     ;; case type out of the enum's $cases dict. Delegate to dict op_dot on the
@@ -1725,6 +1945,14 @@
         (local.get $key)
         (local.get $cont)))
 
+    ;; Cascade miss (a user type): dispatch through the OpDot registry.
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpDot) (local.get $container) (local.get $key)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $container) (local.get $key)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
+
     (unreachable))
 
   ;; =========================================================================
@@ -1749,6 +1977,15 @@
   (func $op_shr (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
+    (local $impl (ref null any))
+
+    ;; Cascade miss (a user type): dispatch through the OpShr registry.
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpShr) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then (return_call $apply_bin_impl
+        (local.get $ctx) (local.get $a) (local.get $b)
+        (local.get $cont) (ref.as_non_null (local.get $impl)))))
 
     ;; Fallback: numeric shift right
     (return_call $apply_1
@@ -2041,6 +2278,31 @@
       (local.get $ctx) (local.get $proto)
       (call $type_id_of (local.get $a))
       (i32.const 0) (i32.const 0)))
+
+  ;; apply_bin_impl(ctx, a, b, cont, impl): tail-apply a resolved binary
+  ;; operator impl to (a, b) with our own cont. apply_3's args list is
+  ;; [cont, a, b] (cont heads the list, real args follow).
+  (func $apply_bin_impl
+    (param $ctx (ref null any))
+    (param $a (ref null any)) (param $b (ref null any))
+    (param $cont (ref null any)) (param $impl (ref null any))
+    (return_call $apply_3
+      (call $args_prepend (ref.as_non_null (local.get $cont))
+        (call $args_prepend (ref.as_non_null (local.get $a))
+          (call $args_prepend (ref.as_non_null (local.get $b)) (call $args_empty))))
+      (local.get $ctx)
+      (local.get $impl)))
+
+  ;; apply_un_impl(ctx, a, cont, impl): tail-apply a resolved unary operator
+  ;; impl to (a) with our own cont. args list is [cont, a].
+  (func $apply_un_impl
+    (param $ctx (ref null any)) (param $a (ref null any))
+    (param $cont (ref null any)) (param $impl (ref null any))
+    (return_call $apply_3
+      (call $args_prepend (ref.as_non_null (local.get $cont))
+        (call $args_prepend (ref.as_non_null (local.get $a)) (call $args_empty)))
+      (local.get $ctx)
+      (local.get $impl)))
 
 
 )

@@ -3,7 +3,9 @@
 {int} = import './int.fnk'
 
 {impl} = import './protocols.fnk'
-{op_plus, op_not} = import './operators.fnk'
+{
+  op_plus, op_minus, op_mul, op_lt, op_in, op_not
+} = import './operators.fnk'
 
 
 
@@ -38,6 +40,34 @@ test 'built-in + is unaffected by the overload', fn:
   equals 1 + 2, 3
 
 
+sub_vec = fn v1, v2:
+  v1
+  |= Vec3 v1_1, v1_2, v1_3
+  v2
+  |= Vec3 v2_1, v2_2, v2_3
+
+  Vec3
+    v1_1 - v2_1
+    v1_2 - v2_2
+    v1_3 - v2_3
+
+
+impl op_minus, [Vec3, Vec3], sub_vec
+
+
+test 'override OpMinus for a user type', fn:
+  v1 = Vec3 5, 7, 9
+  v2 = Vec3 1, 2, 3
+
+  equals
+    v1 - v2
+    Vec3 4, 5, 6
+
+
+test 'built-in - is unaffected by the overload', fn:
+  equals 5 - 2, 3
+
+
 
 # Unary operator overloading via the OpNot cascade-miss path.
 Flag = type: int
@@ -52,5 +82,39 @@ impl op_not, [Flag], not_flag
 test 'override unary not for a user type', fn:
   # Values the built-in bool `not` (i31 0/1) could never produce, so a pass
   # proves dispatch reached not_flag rather than the fallback path.
-  equals (not (Flag 30)), Flag 70
-  equals (not (Flag 42)), Flag 58
+  equals
+    not Flag 30
+    Flag 70
+
+  equals
+    not Flag 42
+    Flag 58
+
+
+
+# Elementwise multiply -- a pure-Num-shaped operator (no $Set arm).
+mul_vec = fn v1, v2:
+  v1
+  |= Vec3 v1_1, v1_2, v1_3
+  v2
+  |= Vec3 v2_1, v2_2, v2_3
+
+  Vec3
+    v1_1 * v2_1
+    v1_2 * v2_2
+    v1_3 * v2_3
+
+
+impl op_mul, [Vec3, Vec3], mul_vec
+
+
+test 'override OpMul for a user type', fn:
+  v1 = Vec3 2, 3, 4
+  v2 = Vec3 5, 6, 7
+
+  equals
+    v1 * v2
+    Vec3 10, 18, 28
+
+
+
