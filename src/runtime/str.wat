@@ -88,8 +88,6 @@
     (func $list_empty (result (ref $List))))
   (import "rt/list.wat" "prepend"
     (func $list_prepend (param (ref any)) (param (ref $List)) (result (ref $List))))
-  (import "rt/list.wat" "fmt"
-    (func $list_fmt (param (ref null any)) (result (ref $Str))))
 
   ;; Continuation dispatch: $std/list.wat:apply_1 (defined in list.wat) wraps a single
   ;; result in a list and tail-calls $_apply (defined in dispatch.wat).
@@ -1658,11 +1656,13 @@
 
   ;; fmt_val : (ref any) -> (ref $Str)
   ;; Fallback dispatcher for the types NOT yet migrated to the userland `fmt`
-  ;; protocol: decimal ($Num), list, closure, fn-instance, typed instance, and
-  ;; bare type values. Migrated types (int/float/bool/str/set/rec/tuple/range)
-  ;; are formatted by userland `fmt` and never reach here -- `fmt_part`
-  ;; (the template discriminator) hands them straight to userland. This
-  ;; shrinks as coverage grows; it disappears once every type has a `fmt`.
+  ;; protocol: decimal ($Num), closure, fn-instance, typed instance, and bare
+  ;; type values. Migrated types (int/float/bool/str/set/rec/tuple/range) are
+  ;; formatted by userland `fmt` and never reach here -- `fmt_part` (the
+  ;; template discriminator) hands them straight to userland. `list` is not
+  ;; handled at all yet (its formatting will be userland when lists land) --
+  ;; rendering one traps. This shrinks as coverage grows and disappears once
+  ;; every type has a `fmt`.
   (func $fmt_val (@pub) (param $val (ref any)) (result (ref $Str))
 
     ;; Try $Num — only decimal arrives (int/float are userland-migrated);
@@ -1673,14 +1673,6 @@
           (br_on_cast $is_num (ref any) (ref $Num)
             (local.get $val))))
       (return_call $num_fmt))
-
-    ;; Try $List — delegate to list.wat:fmt.
-    (block $not_list
-      (block $is_list (result (ref $List))
-        (br $not_list
-          (br_on_cast $is_list (ref any) (ref $List)
-            (local.get $val))))
-      (return_call $list_fmt))
 
     ;; Try $Closure -- placeholder "<closure>" fmt.
     (block $not_clos

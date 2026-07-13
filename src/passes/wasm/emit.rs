@@ -206,7 +206,6 @@ fn linked_runtime(interop: Interop) -> &'static LinkedRuntime {
       ("rt/set.wat",       include_str!("../../runtime/set.wat")),
       ("rt/dict.wat",      include_str!("../../runtime/dict.wat")),
       ("rt/types.wat",     include_str!("../../runtime/types.wat")),
-      ("rt/repr.wat",      include_str!("../../runtime/repr.wat")),
       ("rt/hashing.wat",   include_str!("../../runtime/hashing.wat")),
       ("rt/start.wat",     include_str!("../../runtime/start.wat")),
     ];

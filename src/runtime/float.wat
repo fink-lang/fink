@@ -240,11 +240,6 @@
   (func $float_to_str (@pub) (result (ref any))
     (global.get $float_to_str_closure))
 
-  ;; repr — same as fmt for floats.
-  (func $repr (@pub) (@impl "std/repr.fnk:repr" $F64)
-    (param $v (ref $F64)) (result (ref $Str))
-    (return_call $fmt (local.get $v)))
-
   (func $from_f64 (@pub) (param $v f64) (result (ref $Str))
     (local $i64v i64)
 

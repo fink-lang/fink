@@ -532,8 +532,4 @@
   (func $int_to_str (@pub) (result (ref any))
     (global.get $int_to_str_closure))
 
-  ;; repr — same as fmt for ints (no quoting/escaping needed).
-  (func $repr (@pub) (@impl "std/repr.fnk:repr" $Int)
-    (param $n (ref $Int)) (result (ref $Str))
-    (return_call $fmt (local.get $n)))
 )

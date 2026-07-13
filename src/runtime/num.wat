@@ -21,11 +21,8 @@
   ;; str.wat type + per-type fmt/repr — for the $Num fmt/repr dispatchers below.
   (import "rt/str.wat"     "Str"  (type $Str (sub any)))
   (import "rt/int.wat"     "fmt"  (func $int_fmt     (param (ref $Int))     (result (ref $Str))))
-  (import "rt/int.wat"     "repr" (func $int_repr    (param (ref $Int))     (result (ref $Str))))
   (import "rt/float.wat"   "fmt"  (func $float_fmt   (param (ref $F64))     (result (ref $Str))))
-  (import "rt/float.wat"   "repr" (func $float_repr  (param (ref $F64))     (result (ref $Str))))
   (import "rt/decimal.wat" "fmt"  (func $decimal_fmt (param (ref $Decimal)) (result (ref $Str))))
-  (import "rt/decimal.wat" "repr" (func $decimal_repr(param (ref $Decimal)) (result (ref $Str))))
 
   ;; Func imports — int.wat box helper + arithmetic + comparison on $Int.
   (import "rt/int.wat" "_box_i64" (func $_box_i64     (param i64) (result (ref $I64))))
@@ -480,24 +477,6 @@
       (return_call $float_fmt))
 
     (return_call $decimal_fmt (ref.cast (ref $Decimal) (local.get $n)))
-  )
-
-  (func $repr (@pub) (@impl "std/repr.fnk:repr" $Num)
-    (param $n (ref $Num)) (result (ref $Str))
-
-    (block $not_int
-      (block $is_int (result (ref $Int))
-        (br $not_int
-          (br_on_cast $is_int (ref $Num) (ref $Int) (local.get $n))))
-      (return_call $int_repr))
-
-    (block $not_f64
-      (block $is_f64 (result (ref $F64))
-        (br $not_f64
-          (br_on_cast $is_f64 (ref $Num) (ref $F64) (local.get $n))))
-      (return_call $float_repr))
-
-    (return_call $decimal_repr (ref.cast (ref $Decimal) (local.get $n)))
   )
 
 )
