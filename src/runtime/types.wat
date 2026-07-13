@@ -221,7 +221,7 @@
   ;; the value-ctor `$new` a flavour mint would have set -- a generic's apply
   ;; builds a type, not a value. Cont-taking; tail-applies cont with the (now
   ;; generic) type. (ctx, type, builder, cont).
-  (func $type_set_new (@pub) (@impl "rt/types.wat:type_set_new")
+  (func $type_set_new (@pub)
     (param $ctx (ref null any))
     (param $type (ref null any)) (param $builder (ref null any))
     (param $cont (ref null any))
@@ -621,7 +621,7 @@
   ;; interned id, or the null-name symbol for an anonymous `type _`).
   ;; Op calling convention: (ctx, name, cont) -- tail-applies cont with the
   ;; new type value. Starts with an empty fields dict.
-  (func $new_type (@pub) (@impl "rt/types.wat:new_type")
+  (func $new_type (@pub)
     (param $ctx (ref null any))
     (param $name (ref null any))
     (param $cont (ref null any))
@@ -640,7 +640,7 @@
   ;;     then set this field. HAMT structural sharing keeps the seed copy cheap.
   ;; Cont-taking; tail-applies cont with the (possibly new) node. (key, val) are
   ;; the field name and its type value.
-  (func $type_set_field (@pub) (@impl "rt/types.wat:type_set_field")
+  (func $type_set_field (@pub)
     (param $ctx (ref null any))
     (param $type (ref null any)) (param $key (ref null any)) (param $val (ref null any))
     (param $cont (ref null any))
@@ -681,7 +681,7 @@
   ;;     starts a fresh positional run on the current node as base.)
   ;; $positionals is reverse-stored (cons-prepend); readers reverse.
   ;; Cont-taking; tail-applies cont with the (possibly new) node. (ctx, type, val, cont).
-  (func $type_push (@pub) (@impl "rt/types.wat:type_push")
+  (func $type_push (@pub)
     (param $ctx (ref null any))
     (param $type (ref null any)) (param $val (ref null any))
     (param $cont (ref null any))
@@ -713,7 +713,7 @@
   ;; readers reverse); fn_type_result sets `$result`. All cont-taking.
 
   ;; new_fn_type(ctx, name, cont) -- mint an empty `$FnType` (null params/result).
-  (func $new_fn_type (@pub) (@impl "rt/types.wat:new_fn_type")
+  (func $new_fn_type (@pub)
     (param $ctx (ref null any))
     (param $name (ref null any))
     (param $cont (ref null any))
@@ -723,7 +723,7 @@
       (local.get $cont)))
 
   ;; fn_type_param(ctx, fntype, param_type, cont) -- cons-prepend an arg type.
-  (func $fn_type_param (@pub) (@impl "rt/types.wat:fn_type_param")
+  (func $fn_type_param (@pub)
     (param $ctx (ref null any))
     (param $fntype (ref null any)) (param $param (ref null any))
     (param $cont (ref null any))
@@ -739,7 +739,7 @@
     (return_call $apply_1 (local.get $ctx) (local.get $ft) (local.get $cont)))
 
   ;; fn_type_result(ctx, fntype, result_type, cont) -- set the result type.
-  (func $fn_type_result (@pub) (@impl "rt/types.wat:fn_type_result")
+  (func $fn_type_result (@pub)
     (param $ctx (ref null any))
     (param $fntype (ref null any)) (param $result (ref null any))
     (param $cont (ref null any))
@@ -826,7 +826,7 @@
   ;; base-derived node. The new node keeps the DERIVED type's own `$name` (read
   ;; off `$type`, the prior seed -- e.g. `FooBar`), NOT base's: a derived type
   ;; reprs under its own name. Cont-taking. (ctx, type, base, cont).
-  (func $type_inherit (@pub) (@impl "rt/types.wat:type_inherit")
+  (func $type_inherit (@pub)
     (param $ctx (ref null any))
     (param $type (ref null any)) (param $base (ref null any))
     (param $cont (ref null any))
@@ -892,7 +892,7 @@
   ;;
   ;; Mint a fresh `$Union` with an empty member set. Seed constructor, same
   ;; `$name`-symbol convention as new_type. (ctx, name, cont).
-  (func $new_union (@pub) (@impl "rt/types.wat:new_union")
+  (func $new_union (@pub)
     (param $ctx (ref null any))
     (param $name (ref null any))
     (param $cont (ref null any))
@@ -913,7 +913,7 @@
   ;;
   ;; Add a member type-ref to the union's member set. Cont-taking accretion.
   ;; (ctx, union, member, cont).
-  (func $union_add (@pub) (@impl "rt/types.wat:union_add")
+  (func $union_add (@pub)
     (param $ctx (ref null any))
     (param $union (ref null any)) (param $member (ref null any))
     (param $cont (ref null any))
@@ -948,7 +948,7 @@
   ;; lookup (`op_in`, a HAMT `has`) instead of iterating members: walk the
   ;; instance's type chain and probe each link against the member set.
   ;; Non-instances are never members.
-  (func $is_union_member (@pub) (@impl "rt/types.wat:is_union_member")
+  (func $is_union_member (@pub)
     (param $val (ref null any)) (param $union (ref null any)) (result i32)
     (local $members (ref $Set))
     (local $t (ref null $Type))
@@ -999,7 +999,7 @@
   ;;
   ;; Mint a fresh `$Enum` with an empty cases dict. Seed constructor.
   ;; (ctx, name, cont).
-  (func $new_enum (@pub) (@impl "rt/types.wat:new_enum")
+  (func $new_enum (@pub)
     (param $ctx (ref null any))
     (param $name (ref null any))
     (param $cont (ref null any))
@@ -1020,7 +1020,7 @@
   ;;
   ;; Add a case (name -> member-type) to an enum. Cont-taking accretion
   ;; (mirrors type_set_field). (ctx, enum, name, member_type, cont).
-  (func $enum_add (@pub) (@impl "rt/types.wat:enum_add")
+  (func $enum_add (@pub)
     (param $ctx (ref null any))
     (param $enum (ref null any)) (param $name (ref null any)) (param $member (ref null any))
     (param $cont (ref null any))
@@ -1050,7 +1050,7 @@
   ;; The enum's case dict (name -> case-type). `Enum.Case` member access reads
   ;; a case type out of here (op_dot delegates to dict lookup on this). Keeps
   ;; the `$cases` field internal to types.wat; callers get the $Dict.
-  (func $enum_cases (@pub) (@impl "rt/types.wat:enum_cases")
+  (func $enum_cases (@pub)
     (param $enum (ref null any)) (result (ref null any))
     (struct.get $Enum $cases (ref.cast (ref $Enum) (local.get $enum))))
 

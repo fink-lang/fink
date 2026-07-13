@@ -131,7 +131,7 @@
   ;; For inclusive: start <= val <= end
   ;;
   ;; Both bounds and val are $I64 — non-int operands trap at the cast.
-  (func $op_in (@impl "std/operators.fnk:op_in" $I64 $Range)
+  (func $op_in
     (param $val (ref $I64)) (param $range (ref any))
     (result i32)
     (local $end_ref (ref null $I64))
@@ -163,7 +163,7 @@
   )
 
   ;; op_not_in(val, range) → 1 if val is NOT in range, 0 otherwise
-  (func $op_not_in (@impl "std/operators.fnk:op_notin" $I64 $Range)
+  (func $op_not_in
     (param $val (ref $I64)) (param $range (ref any))
     (result i32)
     (i32.eqz (call $op_in (local.get $val) (local.get $range)))
@@ -240,7 +240,7 @@
   ;; Range construction itself is a pure $I64-typed kernel — no
   ;; user-callbacks reachable — so ctx is not consulted for dispatch.
 
-  (func $cps_excl (@pub) (@impl "std/range.fnk:excl")
+  (func $cps_excl (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -250,7 +250,7 @@
         (ref.cast (ref $I64) (local.get $b)))
       (local.get $cont)))
 
-  (func $cps_incl (@pub) (@impl "std/range.fnk:incl")
+  (func $cps_incl (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -260,7 +260,7 @@
         (ref.cast (ref $I64) (local.get $b)))
       (local.get $cont)))
 
-  (func $cps_from (@pub) (@impl "std/range.fnk:from")
+  (func $cps_from (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $cont (ref null any))
     (return_call $apply_1

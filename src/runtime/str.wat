@@ -110,8 +110,8 @@
   (global $_str_empty (ref $StrEmpty) (struct.new $StrEmpty))
 
   ;; TODO: this is empty contructor protocol!
-  ;; (func $str_new (@pub) (@impl "std/types.fnk:new" $Str) (result (ref $Str)))
-  (func $str_empty (@pub) (@impl "std/str.fnk:str_empty") (result (ref $Str))
+  ;; (func $str_new (@pub) (result (ref $Str)))
+  (func $str_empty (@pub) (result (ref $Str))
     (global.get $_str_empty))
 
   ;; ---- Intrinsic type singleton ----
@@ -160,7 +160,7 @@
   ;; Wrap a data-section pointer into a string value. Used by the
   ;; codegen for string literals — see lower.rs:1457 (`rt.str_from_data()`).
   ;; TODO: this is a constructor for literals. find protocol for it!
-  (func $from_data (@impl "std/str.fnk:from_data")
+  (func $from_data
     (param $offset i32)
     (param $length i32)
     (result (ref $StrDataImpl))
@@ -259,7 +259,7 @@
   ;; str_repr : (ref $Str) -> (ref $Str)
   ;; Produce a quoted, escaped representation of a string: 'hello' → '\'hello\''
   ;; Escapes: \n \r \t \\ \' and non-printable bytes as \xNN.
-  (func $repr (@pub) (@impl "std/repr.fnk:repr" $Str)
+  (func $repr (@pub)
     (param $str (ref $Str))
     (result (ref $Str))
 
@@ -1324,7 +1324,7 @@
   ;; Content-based hash for any byte-bearing string.
   ;; Dispatches on concrete type to avoid allocating a $ByteArray copy.
   ;; Uses FNV-1a (32-bit), masked to 31 bits for i31ref.
-  (func $hash_i31 (@impl "std/hashing.fnk:hash_i31" $Str)
+  (func $hash_i31
     (param $str (ref $Str))
     (result i32)
 
@@ -1805,7 +1805,7 @@
   ;; CPS wrapper: extract bytes [start..end) from a string.
   ;;   succ — called with the substring on success
   ;;   fail — called with the original string on out-of-bounds
-  (func $slice (@impl "TODO:slice")
+  (func $slice
     (param $str (ref null any))
     (param $start (ref null any))
     (param $end (ref null any))
@@ -1840,7 +1840,7 @@
   ;;   $Range key → byte slice (start..end or start...end)
   ;;   $Num key   → single byte at index
   ;; Out of bounds → unreachable
-  (func $op_dot (@impl "std/operators.fnk:op_dot" $Str _)
+  (func $op_dot
     (param $ctx (ref null any))
     (param $str (ref null any)) (param $key (ref null any)) (param $cont (ref null any))
 
@@ -1914,7 +1914,7 @@
   ;; ctx: $ctx is forwarded to fail/succ via apply_N at every tail-call
   ;; site, so the conts resume under the caller's universe. Dispatch
   ;; itself is purely byte-level — ctx is not consulted.
-  (func $match (@impl "std/str.fnk:match")
+  (func $match
       (param $ctx (ref null any))  ;; TODO ctx: not consulted — forwarded only
     (param $subj (ref null any))
     (param $prefix (ref null any))
@@ -2064,7 +2064,7 @@
   (global $concat_closure (ref $Closure)
     (struct.new $Closure (ref.func $concat_apply) (ref.null $Captures)))
 
-  (func $concat (@pub) (@impl "std/str.fnk:concat") (result (ref any))
+  (func $concat (@pub) (result (ref any))
     (global.get $concat_closure))
 
 
@@ -2087,7 +2087,7 @@
   (global $quote_closure (ref $Closure)
     (struct.new $Closure (ref.func $quote_apply) (ref.null $Captures)))
 
-  (func $quote (@pub) (@impl "std/str.fnk:quote") (result (ref any))
+  (func $quote (@pub) (result (ref any))
     (global.get $quote_closure))
 
 

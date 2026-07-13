@@ -216,12 +216,12 @@
   ;; and (until range fmt moves out) by str.wat for range bounds.
   ;; Handles NaN, ±Infinity, integer-fits-i32, and fractional values.
 
-  (func $fmt (@pub) (@impl "std/str.fnk:fmt" $F64) (param $v (ref $F64)) (result (ref $Str))
+  (func $fmt (@pub) (param $v (ref $F64)) (result (ref $Str))
     (return_call $from_f64 (struct.get $F64 $val (local.get $v))))
 
   ;; float_to_str -- fink-callable float->string helper for userland formatters
-  ;; (the fmt protocol impl). Additive: reuses the same digit-conversion as the
-  ;; built-in fmt without touching its @impl registration. CPS args = [cont, v].
+  ;; (the fmt protocol impl). Reuses the same digit-conversion as the
+  ;; internal $fmt. CPS args = [cont, v].
   (elem declare func $float_to_str_apply)
   (func $float_to_str_apply (type $Fn3)
     (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))

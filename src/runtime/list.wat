@@ -123,7 +123,7 @@
     (ref.test (ref $Nil) (local.get $list)))
 
   ;; Polymorphic op_empty impl: dispatched from the operators protocol.
-  (func $op_empty (@impl "std/operators.fnk:op_empty" $List)
+  (func $op_empty
     (param $val (ref null any)) (result i32)
     (ref.test (ref $Nil) (call $to_list (local.get $val))))
 
@@ -222,7 +222,7 @@
   ;; -- Size ------------------------------------------------------------
 
   ;; Count elements. O(n) walk.
-  (func $size (@pub) (@impl "std/seq.fnk:size" $List)
+  (func $size (@pub)
     (param $list (ref null any))
     (result i32)
 
@@ -449,7 +449,7 @@
   ;;                Out of bounds → unreachable.
   ;;   $Range key → slice (closed, inclusive, or open-end).
   ;;                Out of bounds → unreachable.
-  (func $op_dot (@impl "std/operators.fnk:op_dot" $List _)
+  (func $op_dot
     (param $ctx (ref null any))
     (param $list (ref null any)) (param $key (ref null any)) (param $cont (ref null any))
 
@@ -559,7 +559,7 @@
 
   ;; seq_prepend(val, list, cont) — prepend val to front of list, pass result to cont.
   ;; O(1) — single cons cell allocation.
-  (func $seq_prepend (@pub) (@impl "std/seq.fnk:prepend" $List)
+  (func $seq_prepend (@pub)
     (param $ctx (ref null any))
     (param $val (ref null any)) (param $list (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -571,7 +571,7 @@
       (local.get $cont)))
 
   ;; seq_concat(list_a, list_b, cont) — concatenate two lists, pass result to cont.
-  (func $seq_concat (@pub) (@impl "std/seq.fnk:concat" $List)
+  (func $seq_concat (@pub)
     (param $ctx (ref null any))
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -585,7 +585,7 @@
   ;; seq_pop(cursor, fail, succ) — destructure [head, ..tail].
   ;; If empty: tail-call fail with 0 args.
   ;; If non-empty: extract head + tail, tail-call succ with 2 args.
-  (func $seq_pop (@impl "std/seq.fnk:pop" $List)
+  (func $seq_pop
     (param $ctx (ref null any))
     (param $cursor (ref null any)) (param $fail (ref null any)) (param $succ (ref null any))
 
@@ -644,7 +644,7 @@
     (local.get $rest_last))
 
   ;; seq_pop_back(cursor, fail, succ) — destructure [..init, last].
-  (func $seq_pop_back (@impl "std/seq.fnk:pop_back" $List)
+  (func $seq_pop_back
     (param $ctx (ref null any))
     (param $cursor (ref null any)) (param $fail (ref null any)) (param $succ (ref null any))
 
@@ -698,7 +698,7 @@
       (ref.func $_list_apply)
       (ref.null $Captures)))
 
-  (func $list (@pub) (@impl "std/list.fnk:list") (result (ref any))
+  (func $list (@pub) (result (ref any))
     (global.get $_list_closure))
 
 

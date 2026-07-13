@@ -187,25 +187,25 @@
   ;; Bitwise — uint family. Take/return $U64.
   ;; =========================================================================
 
-  (func $op_and (@impl "std/operators.fnk:op_and" $U64 $U64)
+  (func $op_and
     (param $a (ref $U64)) (param $b (ref $U64)) (result (ref $U64))
     (return_call $_box_u64 (i64.and
       (struct.get $U64 $ival (local.get $a))
       (struct.get $U64 $ival (local.get $b)))))
 
-  (func $op_or (@impl "std/operators.fnk:op_or" $U64 $U64)
+  (func $op_or
     (param $a (ref $U64)) (param $b (ref $U64)) (result (ref $U64))
     (return_call $_box_u64 (i64.or
       (struct.get $U64 $ival (local.get $a))
       (struct.get $U64 $ival (local.get $b)))))
 
-  (func $op_xor (@impl "std/operators.fnk:op_xor" $U64 $U64)
+  (func $op_xor
     (param $a (ref $U64)) (param $b (ref $U64)) (result (ref $U64))
     (return_call $_box_u64 (i64.xor
       (struct.get $U64 $ival (local.get $a))
       (struct.get $U64 $ival (local.get $b)))))
 
-  (func $op_not (@impl "std/operators.fnk:op_not" $U64)
+  (func $op_not
     (param $a (ref $U64)) (result (ref $U64))
     (return_call $_box_u64 (i64.xor
       (struct.get $U64 $ival (local.get $a))
@@ -215,19 +215,19 @@
   ;; Integer arithmetic — math family. Take/return $Int.
   ;; =========================================================================
 
-  (func $op_intdiv (@impl "std/operators.fnk:op_intdiv" $Int $Int)
+  (func $op_intdiv
     (param $a (ref $Int)) (param $b (ref $Int)) (result (ref $Int))
     (return_call $_box_i64 (i64.div_s
       (call $_int_ival (local.get $a))
       (call $_int_ival (local.get $b)))))
 
-  (func $op_rem (@impl "std/operators.fnk:op_rem" $Int $Int)
+  (func $op_rem
     (param $a (ref $Int)) (param $b (ref $Int)) (result (ref $Int))
     (return_call $_box_i64 (i64.rem_s
       (call $_int_ival (local.get $a))
       (call $_int_ival (local.get $b)))))
 
-  (func $op_intmod (@impl "std/operators.fnk:op_intmod" $Int $Int)
+  (func $op_intmod
     (param $a (ref $Int)) (param $b (ref $Int)) (result (ref $Int))
     (return_call $_box_i64 (i64.rem_s
       (call $_int_ival (local.get $a))
@@ -237,13 +237,13 @@
   ;; Shifts — value uint, count signed int. Return $U64.
   ;; =========================================================================
 
-  (func $op_shl (@impl "std/operators.fnk:op_shl" $U64 $Int)
+  (func $op_shl
     (param $a (ref $U64)) (param $b (ref $Int)) (result (ref $U64))
     (return_call $_box_u64 (i64.shl
       (struct.get $U64 $ival (local.get $a))
       (call $_int_ival (local.get $b)))))
 
-  (func $op_shr (@impl "std/operators.fnk:op_shr" $U64 $Int)
+  (func $op_shr
     (param $a (ref $U64)) (param $b (ref $Int)) (result (ref $U64))
     (return_call $_box_u64 (i64.shr_u
       (struct.get $U64 $ival (local.get $a))
@@ -253,13 +253,13 @@
   ;; Rotations — value uint, count signed int. Return $U64.
   ;; =========================================================================
 
-  (func $op_rotl (@impl "std/operators.fnk:op_rotl" $U64 $Int)
+  (func $op_rotl
     (param $a (ref $U64)) (param $b (ref $Int)) (result (ref $U64))
     (return_call $_box_u64 (i64.rotl
       (struct.get $U64 $ival (local.get $a))
       (call $_int_ival (local.get $b)))))
 
-  (func $op_rotr (@impl "std/operators.fnk:op_rotr" $U64 $Int)
+  (func $op_rotr
     (param $a (ref $U64)) (param $b (ref $Int)) (result (ref $U64))
     (return_call $_box_u64 (i64.rotr
       (struct.get $U64 $ival (local.get $a))
@@ -270,7 +270,7 @@
   ;; Negative exponents return 0 (pow(a, n<0) = 1/a^|n|, integer-truncated).
   ;; =========================================================================
 
-  (func $op_pow (@impl "std/operators.fnk:op_pow" $Int $Int)
+  (func $op_pow
     (param $a (ref $Int)) (param $b (ref $Int)) (result (ref $Int))
     (local $base i64)
     (local $exp i64)
@@ -300,7 +300,7 @@
   ;; DivMod — returns [quotient, remainder] as a 2-element list.
   ;; =========================================================================
 
-  (func $op_divmod (@impl "std/operators.fnk:op_divmod" $Int $Int)
+  (func $op_divmod
     (param $a (ref $Int)) (param $b (ref $Int)) (result (ref $List))
     (local $a_i i64)
     (local $b_i i64)
@@ -506,14 +506,14 @@
 
     (return_call $str_from_bytes (local.get $buf)))
 
-  (func $fmt (@pub) (@impl "std/str.fnk:fmt" $Int) (param $n (ref $Int)) (result (ref $Str))
+  (func $fmt (@pub) (param $n (ref $Int)) (result (ref $Str))
     (if (result (ref $Str)) (ref.test (ref $U64) (local.get $n))
       (then (call $_fmt_u64 (struct.get $U64 $ival (ref.cast (ref $U64) (local.get $n)))))
       (else (call $_fmt_i64 (struct.get $I64 $ival (ref.cast (ref $I64) (local.get $n)))))))
 
   ;; int_to_str -- fink-callable int->string helper for userland formatters
-  ;; (the fmt protocol impl). Additive: reuses the same digit-conversion as the
-  ;; built-in fmt without touching its @impl registration. CPS args = [cont, n].
+  ;; (the fmt protocol impl). Reuses the same digit-conversion as the
+  ;; internal $fmt. CPS args = [cont, n].
   (elem declare func $int_to_str_apply)
   (func $int_to_str_apply (type $Fn3)
     (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))

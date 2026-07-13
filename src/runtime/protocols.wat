@@ -33,9 +33,9 @@
   (import "rt/float.wat"    "F64"         (type $F64         (sub any)))
   (import "rt/str.wat"      "Str"         (type $Str         (sub any)))
   (import "rt/list.wat"     "List"        (type $List        (sub any)))
-  ;; Pull std/math.wat into the link DAG. rt/protocols doesn't call any
-  ;; math primitive directly; this import exists so the linker reaches
-  ;; math.wat's `(@impl "std/math.fnk:...")` entries.
+  ;; Pull rt/math.wat into the link DAG. rt/protocols doesn't call any
+  ;; math primitive directly; this import exists so the linker includes
+  ;; math.wat (and its fink-callable accessors) in the merge set.
   (import "rt/math.wat"     "abs_f64"
     (func $_link_math_anchor (param (ref $F64)) (result (ref $F64))))
   ;; Same anchor pattern for rt/types.wat: codegen calls `new_type`
@@ -203,7 +203,7 @@
   ;; Arithmetic: unbox two $Num, f64 op, box result → _apply([result], cont)
   ;; =========================================================================
 
-  (func $op_plus (@pub) (@impl "std/operators.fnk:op_plus")
+  (func $op_plus (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
@@ -255,7 +255,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_minus (@pub) (@impl "std/operators.fnk:op_minus")
+  (func $op_minus (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
@@ -282,7 +282,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_mul (@pub) (@impl "std/operators.fnk:op_mul")
+  (func $op_mul (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -292,7 +292,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_div (@pub) (@impl "std/operators.fnk:op_div")
+  (func $op_div (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -306,7 +306,7 @@
   ;; Integer arithmetic: unbox $Num → f64 → i64, op, i64 → f64 → box
   ;; =========================================================================
 
-  (func $op_intdiv (@pub) (@impl "std/operators.fnk:op_intdiv")
+  (func $op_intdiv (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -316,7 +316,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_rem (@pub) (@impl "std/operators.fnk:op_rem")
+  (func $op_rem (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -326,7 +326,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_intmod (@pub) (@impl "std/operators.fnk:op_intmod")
+  (func $op_intmod (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -336,7 +336,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_pow (@pub) (@impl "std/operators.fnk:op_pow")
+  (func $op_pow (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -346,7 +346,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_divmod (@pub) (@impl "std/operators.fnk:op_divmod")
+  (func $op_divmod (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -356,7 +356,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_rotl (@pub) (@impl "std/operators.fnk:op_rotl")
+  (func $op_rotl (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -366,7 +366,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_rotr (@pub) (@impl "std/operators.fnk:op_rotr")
+  (func $op_rotr (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -485,7 +485,7 @@
   ;; impls, with these arms reduced to a single dispatch call. Same applies
   ;; to op_neq below. (deep_eq's per-type arms are already correct: they
   ;; dispatch to each type's deep_eq impl.)
-  (func $op_eq (@pub) (@impl "std/operators.fnk:op_eq")
+  (func $op_eq (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
@@ -711,7 +711,7 @@
   ;;   $Num    → f64.ne
   ;;   $Str    → !str_op_eq
   ;;   $Set    → !set:op_eq
-  (func $op_neq (@pub) (@impl "std/operators.fnk:op_neq")
+  (func $op_neq (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
@@ -882,7 +882,7 @@
   ;; Partial-order escape hatch — for sets where the standard ordering
   ;; relations don't apply.
   ;;   $Set    → set:op_disjoint
-  (func $op_disjoint (@pub) (@impl "std/operators.fnk:op_disjoint")
+  (func $op_disjoint (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
@@ -903,7 +903,7 @@
 
     (unreachable))
 
-  (func $op_lt (@pub) (@impl "std/operators.fnk:op_lt")
+  (func $op_lt (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
@@ -929,7 +929,7 @@
         (ref.cast (ref $Num) (local.get $b))))
       (local.get $cont)))
 
-  (func $op_lte (@pub) (@impl "std/operators.fnk:op_lte")
+  (func $op_lte (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
@@ -955,7 +955,7 @@
         (ref.cast (ref $Num) (local.get $b))))
       (local.get $cont)))
 
-  (func $op_gt (@pub) (@impl "std/operators.fnk:op_gt")
+  (func $op_gt (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
@@ -981,7 +981,7 @@
         (ref.cast (ref $Num) (local.get $b))))
       (local.get $cont)))
 
-  (func $op_gte (@pub) (@impl "std/operators.fnk:op_gte")
+  (func $op_gte (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
@@ -1011,7 +1011,7 @@
   ;; Logic / bitwise: polymorphic — $Num → integer bitwise, i31ref → boolean
   ;; =========================================================================
 
-  (func $op_not (@pub) (@impl "std/operators.fnk:op_not")
+  (func $op_not (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
@@ -1054,7 +1054,7 @@
       (ref.i31 (i32.eqz (i31.get_s (ref.cast (ref i31) (local.get $a)))))
       (local.get $cont)))
 
-  (func $op_and (@pub) (@impl "std/operators.fnk:op_and")
+  (func $op_and (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
@@ -1096,7 +1096,7 @@
         (i31.get_s (ref.cast (ref i31) (local.get $b)))))
       (local.get $cont)))
 
-  (func $op_or (@pub) (@impl "std/operators.fnk:op_or")
+  (func $op_or (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
@@ -1138,7 +1138,7 @@
         (i31.get_s (ref.cast (ref i31) (local.get $b)))))
       (local.get $cont)))
 
-  (func $op_xor (@pub) (@impl "std/operators.fnk:op_xor")
+  (func $op_xor (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
@@ -1189,7 +1189,7 @@
   ;; (seq_pop / op_dot / ...) unwrap a $Tuple to its $List payload as they read,
   ;; so the guard must not strip the type here (else identity/pure-rest binds like
   ;; `[..rest]` would leak a bare $List instead of the $Tuple).
-  (func $is_seq_like (@pub) (@impl "std/operators.fnk:is_seq_like")
+  (func $is_seq_like (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $val (ref null any)) (param $succ (ref null any)) (param $fail (ref null any))
 
@@ -1227,7 +1227,7 @@
   ;; $Dict payload as they read (via as_impl), so the guard must not strip the
   ;; type here (else `{..rest}` would leak a bare $Dict instead of the $Rec).
   ;; Plain $Dict succeeds with itself; an $Enum unwraps to its case namespace.
-  (func $is_rec_like (@pub) (@impl "std/operators.fnk:is_rec_like")
+  (func $is_rec_like (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $val (ref null any)) (param $succ (ref null any)) (param $fail (ref null any))
     (if (ref.test (ref $Rec_inst) (local.get $val))
@@ -1260,7 +1260,7 @@
   ;;   - a $Type    -> nominal instance test (is_instance, $base-chain walk).
   ;;   - a $Closure -> fink predicate fn: apply guard(val) with a branch cont;
   ;;     the predicate calls the cont with a bool that resumes succ/fail.
-  (func $guard_apply (@pub) (@impl "std/operators.fnk:guard_apply")
+  (func $guard_apply (@pub)
     (param $ctx (ref null any))
     (param $guard (ref null any)) (param $val (ref null any))
     (param $succ (ref null any)) (param $fail (ref null any))
@@ -1437,7 +1437,7 @@
   ;;   null     → true (always empty)
   ;;   $List    → list_op_empty
   ;;   $Dict     → rec_op_empty
-  (func $op_empty (@pub) (@impl "std/operators.fnk:op_empty")
+  (func $op_empty (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $val (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
@@ -1500,7 +1500,7 @@
   ;;   $Set  → set:seq_pop
   ;; If empty: tail-call fail() with no args.
   ;; Else: tail-call succ(head, tail) with two args.
-  (func $seq_pop (@pub) (@impl "std/seq.fnk:pop")
+  (func $seq_pop (@pub)
       (param $ctx (ref null any))
     (param $cursor (ref null any)) (param $fail (ref null any)) (param $succ (ref null any))
 
@@ -1523,7 +1523,7 @@
   ;; seq_prepend(val, seq, cont): cons-style prepend for any seq-like
   ;; container. Today $List only — sets and other seq types could
   ;; gain a typed impl in future.
-  (func $seq_prepend (@pub) (@impl "std/seq.fnk:prepend")
+  (func $seq_prepend (@pub)
       (param $ctx (ref null any))
     (param $val (ref null any)) (param $seq (ref null any)) (param $cont (ref null any))
     (return_call $list_seq_prepend
@@ -1533,7 +1533,7 @@
   ;; seq_concat(a, b, cont): concatenate two seqs. Today $List only;
   ;; other seq types could gain a typed impl in future. Used for list
   ;; literals containing a spread (`[..xs, y]`, `[..a, ..b]`).
-  (func $seq_concat (@pub) (@impl "std/seq.fnk:concat")
+  (func $seq_concat (@pub)
       (param $ctx (ref null any))
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $list_seq_concat
@@ -1545,7 +1545,7 @@
   ;; defined ordering, so "last" isn't meaningful).
   ;; If empty: tail-call fail() with no args.
   ;; Else: tail-call succ(init, last) with two args.
-  (func $seq_pop_back (@pub) (@impl "std/seq.fnk:pop_back")
+  (func $seq_pop_back (@pub)
       (param $ctx (ref null any))
     (param $cursor (ref null any)) (param $fail (ref null any)) (param $succ (ref null any))
 
@@ -1558,7 +1558,7 @@
   ;; =========================================================================
 
   ;; op_in(val, container, cont) → bool
-  (func $op_in (@pub) (@impl "std/operators.fnk:op_in")
+  (func $op_in (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $range (ref any))
@@ -1606,7 +1606,7 @@
     (unreachable))
 
   ;; op_notin(val, container, cont) → bool
-  (func $op_notin (@pub) (@impl "std/operators.fnk:op_notin")
+  (func $op_notin (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $range (ref any))
@@ -1661,7 +1661,7 @@
   ;;   $Str  → str_op_dot
   ;;   $Dict  → rec_op_dot
   ;;   $List → list_op_dot
-  (func $op_dot (@pub) (@impl "std/operators.fnk:op_dot")
+  (func $op_dot (@pub)
       (param $ctx (ref null any))
     (param $container (ref null any)) (param $key (ref null any)) (param $cont (ref null any))
 
@@ -1731,7 +1731,7 @@
   ;; Shift left: `<<` — numeric bitwise shift
   ;; =========================================================================
 
-  (func $op_shl (@pub) (@impl "std/operators.fnk:op_shl")
+  (func $op_shl (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
 
@@ -1746,7 +1746,7 @@
   ;; Shift right: `>>` — numeric bitwise shift
   ;; =========================================================================
 
-  (func $op_shr (@pub) (@impl "std/operators.fnk:op_shr")
+  (func $op_shr (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
 

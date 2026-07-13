@@ -1602,7 +1602,7 @@
 
   ;; _rec_new() -> an empty record: a $Rec instance of the base rec type wrapping
   ;; an empty $Dict. The `{}` literal (RecEmpty) enters the type system here.
-  (func $_rec_new (@pub) (@impl "std/rec.fnk:new") (result (ref any))
+  (func $_rec_new (@pub) (result (ref any))
     (call $wrap_rec (struct.new $DictImpl (global.get $empty_node)))
   )
 
@@ -1765,7 +1765,7 @@
 
     (i32.const 1))
 
-  (func $op_in (@impl "std/operators.fnk:op_in" _ $Dict)
+  (func $op_in
     (param $rec (ref null any)) (param $key (ref eq))
     (result i32)
     (ref.is_null
@@ -1776,7 +1776,7 @@
     (i32.xor)
   )
 
-  (func $op_not_in (@impl "std/operators.fnk:op_notin" _ $Dict)
+  (func $op_not_in
     (param $rec (ref null any)) (param $key (ref eq))
     (result i32)
     (i32.eqz (call $op_in (local.get $rec) (local.get $key)))
@@ -1826,7 +1826,7 @@
   )
 
   ;; Predicate: is this record empty?
-  (func $op_empty (@impl "std/operators.fnk:op_empty" $Dict)
+  (func $op_empty
     (param $val (ref null any)) (result i32)
     (i32.eqz (call $size (local.get $val)))
   )
@@ -1846,7 +1846,7 @@
   ;; Direct-style rec field setter — used by the emitter for module import rec construction.
   ;; Takes (rec, key, val) as (ref null any) and returns (ref null any).
   ;; Avoids CPS overhead for compile-time-known field sets.
-  (func $_set_field (@pub) (@impl "std/rec.fnk:_set_field")
+  (func $_set_field (@pub)
     (param $rec (ref null any)) (param $key (ref null any)) (param $val (ref null any))
     (result (ref null any))
     (call $_rec_set
@@ -1854,7 +1854,7 @@
       (ref.cast (ref eq) (local.get $key))
       (ref.cast (ref eq) (local.get $val))))
 
-  (func $rec_put (@pub) (@impl "std/rec.fnk:put")
+  (func $rec_put (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $rec (ref null any)) (param $key (ref null any))
     (param $val (ref null any)) (param $cont (ref null any))
@@ -1867,7 +1867,7 @@
           (ref.cast (ref eq) (local.get $val))))
       (local.get $cont)))
 
-  (func $rec_merge (@pub) (@impl "std/rec.fnk:merge")
+  (func $rec_merge (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $dest (ref null any)) (param $src (ref null any))
     (param $cont (ref null any))
@@ -1879,7 +1879,7 @@
           (call $as_impl (local.get $src))))
       (local.get $cont)))
 
-  (func $rec_pop (@pub) (@impl "std/rec.fnk:pop")
+  (func $rec_pop (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $rec (ref null any)) (param $key (ref null any))
     (param $fail (ref null any)) (param $succ (ref null any))
@@ -1901,7 +1901,7 @@
       (call $wrap_rec (local.get $rest))
       (local.get $succ)))
 
-  (func $op_dot (@impl "std/operators.fnk:op_dot" $Dict _)
+  (func $op_dot
     (param $ctx (ref null any))
     (param $rec (ref null any)) (param $key (ref null any)) (param $cont (ref null any))
     (return_call $apply_1

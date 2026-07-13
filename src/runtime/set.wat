@@ -1344,7 +1344,7 @@
   )
 
   ;; op_in : (s, key) → 1 if key is in s, else 0.
-  (func $op_in (@impl "std/operators.fnk:op_in" _ $Set)
+  (func $op_in
     (param $s (ref $Set)) (param $key (ref eq))
     (result i32)
     (call $has
@@ -1352,7 +1352,7 @@
       (local.get $key))
   )
 
-  (func $op_notin (@impl "std/operators.fnk:op_notin" _ $Set)
+  (func $op_notin
     (param $s (ref $Set)) (param $key (ref eq))
     (result i32)
     (i32.eqz (call $op_in (local.get $s) (local.get $key)))
@@ -1382,7 +1382,7 @@
       (struct.get $SetImpl $node (ref.cast (ref $SetImpl) (local.get $s))))
   )
 
-  (func $op_plus (@impl "std/operators.fnk:op_plus" $Set $Set)
+  (func $op_plus
     (param $a (ref $Set)) (param $b (ref $Set))
     (result (ref $Set))
     (struct.new $SetImpl
@@ -1392,13 +1392,13 @@
   )
 
   ;; or — alias for union (same semantics as +).
-  (func $op_or (@impl "std/operators.fnk:op_or" $Set $Set)
+  (func $op_or
     (param $a (ref $Set)) (param $b (ref $Set))
     (result (ref $Set))
     (return_call $op_plus (local.get $a) (local.get $b))
   )
 
-  (func $op_and (@impl "std/operators.fnk:op_and" $Set $Set)
+  (func $op_and
     (param $a (ref $Set)) (param $b (ref $Set))
     (result (ref $Set))
     (struct.new $SetImpl
@@ -1407,7 +1407,7 @@
         (struct.get $SetImpl $node (ref.cast (ref $SetImpl) (local.get $b)))))
   )
 
-  (func $op_minus (@impl "std/operators.fnk:op_minus" $Set $Set)
+  (func $op_minus
     (param $a (ref $Set)) (param $b (ref $Set))
     (result (ref $Set))
     (struct.new $SetImpl
@@ -1416,7 +1416,7 @@
         (struct.get $SetImpl $node (ref.cast (ref $SetImpl) (local.get $b)))))
   )
 
-  (func $op_xor (@impl "std/operators.fnk:op_xor" $Set $Set)
+  (func $op_xor
     (param $a (ref $Set)) (param $b (ref $Set))
     (result (ref $Set))
     (struct.new $SetImpl
@@ -1425,7 +1425,7 @@
         (struct.get $SetImpl $node (ref.cast (ref $SetImpl) (local.get $b)))))
   )
 
-  (func $op_lte (@impl "std/operators.fnk:op_lte" $Set $Set)
+  (func $op_lte
     (param $a (ref $Set)) (param $b (ref $Set))
     (result i32)
     (call $subset
@@ -1433,7 +1433,7 @@
       (struct.get $SetImpl $node (ref.cast (ref $SetImpl) (local.get $b))))
   )
 
-  (func $op_gte (@impl "std/operators.fnk:op_gte" $Set $Set)
+  (func $op_gte
     (param $a (ref $Set)) (param $b (ref $Set))
     (result i32)
     (call $subset
@@ -1442,7 +1442,7 @@
   )
 
   ;; Strict subset: a <= b AND |a| != |b|.
-  (func $op_lt (@impl "std/operators.fnk:op_lt" $Set $Set)
+  (func $op_lt
     (param $a (ref $Set)) (param $b (ref $Set))
     (result i32)
     (local $a_node (ref $SetNode))
@@ -1457,7 +1457,7 @@
   )
 
   ;; Strict superset: a >= b AND |a| != |b|.
-  (func $op_gt (@impl "std/operators.fnk:op_gt" $Set $Set)
+  (func $op_gt
     (param $a (ref $Set)) (param $b (ref $Set))
     (result i32)
     (local $a_node (ref $SetNode))
@@ -1471,7 +1471,7 @@
         (call $_set_size_node (local.get $b_node))))
   )
 
-  (func $op_disjoint (@impl "std/operators.fnk:op_disjoint" $Set $Set)
+  (func $op_disjoint
     (param $a (ref $Set)) (param $b (ref $Set))
     (result i32)
     (call $disjoint
@@ -1489,7 +1489,7 @@
   ;; the opposite of list's order-sensitive hash. Prefer lazy-memoized over
   ;; eager-on-write. See hashing.wat (the $Dict stub) for the shared design
   ;; note.
-  (func $op_eq (@pub) (@impl "std/operators.fnk:op_eq" $Set $Set)
+  (func $op_eq (@pub)
     (param $a (ref $Set)) (param $b (ref $Set))
     (result i32)
     (call $eq
@@ -1499,7 +1499,7 @@
 
   ;; op_empty : (ref $Set) -> i32
   ;; True iff the set has no entries.
-  (func $op_empty (@impl "std/operators.fnk:op_empty" $Set)
+  (func $op_empty
     (param $s (ref $Set)) (result i32)
     (i32.eqz
       (call $_set_size_node
@@ -1512,7 +1512,7 @@
   ;; and rest is a $Set without that key. HAMT walk order is
   ;; deterministic (hash-bucket), not insertion order, but stable
   ;; for a given set.
-  (func $seq_pop (@impl "std/seq.fnk:pop" $Set)
+  (func $seq_pop
     (param $ctx (ref null any))
     (param $s (ref null any)) (param $fail (ref null any)) (param $succ (ref null any))
 

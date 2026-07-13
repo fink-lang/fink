@@ -415,7 +415,7 @@
   ;; pattern differs per subtype (i64 for $Int; f64 bits for $F64 and
   ;; $Decimal), so 1 (i64) and 1.0 (f64) hash to different values —
   ;; consistent with deep_eq's strict-type rule.
-  (func $hash_i31 (@pub) (@impl "std/hashing.fnk:hash_i31" $Num)
+  (func $hash_i31 (@pub)
     (param $n (ref $Num))
     (result i32)
 

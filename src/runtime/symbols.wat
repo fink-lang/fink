@@ -95,7 +95,7 @@
   (global $symbol_table (mut (ref null $Dict)) (ref.null none))
   (global $symbol_names (mut (ref null $Dict)) (ref.null none))
 
-  (func $register_symbol (@pub) (@impl "rt/symbols.wat:register_symbol")
+  (func $register_symbol (@pub)
     (param $name (ref null any)) (param $sym (ref i31))
     (if (ref.is_null (global.get $symbol_table))
       (then

@@ -209,7 +209,7 @@
   ;; Direct call. Returns 1 if this is the first call for `mod_url`
   ;; (and creates an empty rec at registry[mod_url]); returns 0 if the
   ;; module was already in the registry.
-  (func $init (@pub) (@impl "std/modules.fnk:init")
+  (func $init (@pub)
     (param $mod_url (ref null any))
     (result i32)
 
@@ -254,7 +254,7 @@
   ;; exists. This makes single-fragment compiles (entry never called
   ;; via `import`) safe: their body's `pub` calls auto-create the
   ;; registry slot on first hit.
-  (func $pub (@pub) (@impl "std/modules.fnk:pub")
+  (func $pub (@pub)
     (param $mod_url (ref null any))
     (param $name    (ref null any))
     (param $val     (ref null any))
@@ -299,7 +299,7 @@
   ;; call_ref the producer's import_module funcref with that as its
   ;; done arg. When import_module finishes, it fires wrap_cont, which
   ;; reads the now-populated rec and tail-applies user cont.
-  (func $import (@pub) (@impl "std/modules.fnk:import")
+  (func $import (@pub)
     (param $ctx     (ref null any))
     (param $url     (ref null any))
     (param $mod_ref (ref null any))
@@ -411,7 +411,7 @@
   ;; The host calls a module's wrapper export (named by canonical URL).
   ;; The wrapper passes through to here. Result: a single API by which
   ;; any host can both run-a-module and fetch-an-export.
-  (func $init_module (@pub) (@impl "std/modules.fnk:init_module")
+  (func $init_module (@pub)
     (param $mod_url  (ref null any))
     (param $mod_clos (ref null any))
     (param $cont     (ref null any))
