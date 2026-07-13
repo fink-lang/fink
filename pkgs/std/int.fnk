@@ -1,5 +1,19 @@
 # The built-in `int` type, reified as a first-class value: usable as a
 # match/guard arm (`match x: int i: ...`). Matches any integer ($I64 / $U64).
-{IntType} = import 'rt/int.wat'
+{IntType, int_to_str} = import 'rt/int.wat'
+
+{fmt} = import 'std/fmt.fnk'
+{impl} = import 'std/protocols.fnk'
+{repr} = import 'std/repr.fnk'
+
 
 int = IntType
+
+
+impl fmt, [int], fn n:
+  int_to_str n
+
+
+impl repr, [int], fn n:
+  int_to_str n
+

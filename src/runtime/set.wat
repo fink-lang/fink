@@ -77,9 +77,6 @@
     (func $list_is_empty (param (ref $List)) (result i32)))
   (import "rt/str.wat"      "_str_copy_to"
     (func $str_copy_to (param $dst (ref $ByteArray)) (param $pos i32) (param $src (ref $Str)) (result i32)))
-  ;; repr_val — element formatter (per-type repr protocol dispatcher).
-  (import "rt/repr.wat" "repr_val"
-    (func $repr_val (param $val (ref any)) (result (ref $Str))))
   (import "rt/str.wat"      "_str_len"
     (func $str_len (param $str (ref $Str)) (result i32)))
   (import "rt/str.wat"      "StrBytesImpl" (type $StrBytesImpl (sub $Str)))
@@ -1347,7 +1344,7 @@
   )
 
   ;; op_in : (s, key) → 1 if key is in s, else 0.
-  (func $op_in (@impl "std/operators.fnk:op_in" _ $Set)
+  (func $op_in
     (param $s (ref $Set)) (param $key (ref eq))
     (result i32)
     (call $has
@@ -1355,7 +1352,7 @@
       (local.get $key))
   )
 
-  (func $op_notin (@impl "std/operators.fnk:op_notin" _ $Set)
+  (func $op_notin
     (param $s (ref $Set)) (param $key (ref eq))
     (result i32)
     (i32.eqz (call $op_in (local.get $s) (local.get $key)))
@@ -1385,7 +1382,7 @@
       (struct.get $SetImpl $node (ref.cast (ref $SetImpl) (local.get $s))))
   )
 
-  (func $op_plus (@impl "std/operators.fnk:op_plus" $Set $Set)
+  (func $op_plus
     (param $a (ref $Set)) (param $b (ref $Set))
     (result (ref $Set))
     (struct.new $SetImpl
@@ -1395,13 +1392,13 @@
   )
 
   ;; or — alias for union (same semantics as +).
-  (func $op_or (@impl "std/operators.fnk:op_or" $Set $Set)
+  (func $op_or
     (param $a (ref $Set)) (param $b (ref $Set))
     (result (ref $Set))
     (return_call $op_plus (local.get $a) (local.get $b))
   )
 
-  (func $op_and (@impl "std/operators.fnk:op_and" $Set $Set)
+  (func $op_and
     (param $a (ref $Set)) (param $b (ref $Set))
     (result (ref $Set))
     (struct.new $SetImpl
@@ -1410,7 +1407,7 @@
         (struct.get $SetImpl $node (ref.cast (ref $SetImpl) (local.get $b)))))
   )
 
-  (func $op_minus (@impl "std/operators.fnk:op_minus" $Set $Set)
+  (func $op_minus
     (param $a (ref $Set)) (param $b (ref $Set))
     (result (ref $Set))
     (struct.new $SetImpl
@@ -1419,7 +1416,7 @@
         (struct.get $SetImpl $node (ref.cast (ref $SetImpl) (local.get $b)))))
   )
 
-  (func $op_xor (@impl "std/operators.fnk:op_xor" $Set $Set)
+  (func $op_xor
     (param $a (ref $Set)) (param $b (ref $Set))
     (result (ref $Set))
     (struct.new $SetImpl
@@ -1428,7 +1425,7 @@
         (struct.get $SetImpl $node (ref.cast (ref $SetImpl) (local.get $b)))))
   )
 
-  (func $op_lte (@impl "std/operators.fnk:op_lte" $Set $Set)
+  (func $op_lte
     (param $a (ref $Set)) (param $b (ref $Set))
     (result i32)
     (call $subset
@@ -1436,7 +1433,7 @@
       (struct.get $SetImpl $node (ref.cast (ref $SetImpl) (local.get $b))))
   )
 
-  (func $op_gte (@impl "std/operators.fnk:op_gte" $Set $Set)
+  (func $op_gte
     (param $a (ref $Set)) (param $b (ref $Set))
     (result i32)
     (call $subset
@@ -1445,7 +1442,7 @@
   )
 
   ;; Strict subset: a <= b AND |a| != |b|.
-  (func $op_lt (@impl "std/operators.fnk:op_lt" $Set $Set)
+  (func $op_lt
     (param $a (ref $Set)) (param $b (ref $Set))
     (result i32)
     (local $a_node (ref $SetNode))
@@ -1460,7 +1457,7 @@
   )
 
   ;; Strict superset: a >= b AND |a| != |b|.
-  (func $op_gt (@impl "std/operators.fnk:op_gt" $Set $Set)
+  (func $op_gt
     (param $a (ref $Set)) (param $b (ref $Set))
     (result i32)
     (local $a_node (ref $SetNode))
@@ -1474,7 +1471,7 @@
         (call $_set_size_node (local.get $b_node))))
   )
 
-  (func $op_disjoint (@impl "std/operators.fnk:op_disjoint" $Set $Set)
+  (func $op_disjoint
     (param $a (ref $Set)) (param $b (ref $Set))
     (result i32)
     (call $disjoint
@@ -1492,7 +1489,7 @@
   ;; the opposite of list's order-sensitive hash. Prefer lazy-memoized over
   ;; eager-on-write. See hashing.wat (the $Dict stub) for the shared design
   ;; note.
-  (func $op_eq (@pub) (@impl "std/operators.fnk:op_eq" $Set $Set)
+  (func $op_eq (@pub)
     (param $a (ref $Set)) (param $b (ref $Set))
     (result i32)
     (call $eq
@@ -1502,7 +1499,7 @@
 
   ;; op_empty : (ref $Set) -> i32
   ;; True iff the set has no entries.
-  (func $op_empty (@impl "std/operators.fnk:op_empty" $Set)
+  (func $op_empty
     (param $s (ref $Set)) (result i32)
     (i32.eqz
       (call $_set_size_node
@@ -1515,7 +1512,7 @@
   ;; and rest is a $Set without that key. HAMT walk order is
   ;; deterministic (hash-bucket), not insertion order, but stable
   ;; for a given set.
-  (func $seq_pop (@impl "std/seq.fnk:pop" $Set)
+  (func $seq_pop
     (param $ctx (ref null any))
     (param $s (ref null any)) (param $fail (ref null any)) (param $succ (ref null any))
 
@@ -1589,279 +1586,6 @@
 
     (unreachable)
   )
-
-
-  ;; -- Fmt --------------------------------------------------------------
-  ;;
-  ;; Render a $Set as a string: `set v1, v2, ...` with each element
-  ;; formatted via repr.wat:repr_val. Empty set renders as `set _`.
-  ;;
-  ;; Two-pass byte-buffer build, mirroring the rec formatter in dict.wat.
-
-  (func $fmt (@pub) (@impl "std/str.fnk:fmt" $Set) (param $set (ref $Set)) (result (ref $Str))
-
-    (local $node (ref $SetNode))
-    (local $entry_count i32)
-    (local $total i32)
-    (local $buf (ref $ByteArray))
-    (local $pos i32)
-
-    (local.set $node
-      (struct.get $SetImpl $node
-        (ref.cast (ref $SetImpl) (local.get $set))))
-
-    (local.set $entry_count
-      (call $_set_size_node (local.get $node)))
-
-    ;; Empty: "set _"
-    (if (i32.eqz (local.get $entry_count))
-      (then
-        (local.set $buf
-          (array.new $ByteArray (i32.const 0) (i32.const 5)))
-          (array.set $ByteArray (local.get $buf) (i32.const 0) (i32.const 0x73)) ;; 's'
-          (array.set $ByteArray (local.get $buf) (i32.const 1) (i32.const 0x65)) ;; 'e'
-          (array.set $ByteArray (local.get $buf) (i32.const 2) (i32.const 0x74)) ;; 't'
-          (array.set $ByteArray (local.get $buf) (i32.const 3) (i32.const 0x20)) ;; ' '
-          (array.set $ByteArray (local.get $buf) (i32.const 4) (i32.const 0x5F)) ;; '_'
-          (return (struct.new $StrBytesImpl (local.get $buf)))))
-
-    ;; Pass 1: total = "set " (4) + sum(value_len) + (count-1)*2 (", ").
-    (local.set $total
-      (i32.add
-        (i32.const 4) ;; "set "
-        (i32.add
-          (call $_fmt_size_node (local.get $node))
-          (i32.mul
-            (i32.sub (local.get $entry_count) (i32.const 1))
-            (i32.const 2)))))
-
-    ;; Allocate.
-    (local.set $buf
-      (array.new $ByteArray (i32.const 0) (local.get $total)))
-
-    ;; Write "set ".
-    (array.set $ByteArray (local.get $buf) (i32.const 0) (i32.const 0x73)) ;; 's'
-    (array.set $ByteArray (local.get $buf) (i32.const 1) (i32.const 0x65)) ;; 'e'
-    (array.set $ByteArray (local.get $buf) (i32.const 2) (i32.const 0x74)) ;; 't'
-    (array.set $ByteArray (local.get $buf) (i32.const 3) (i32.const 0x20)) ;; ' '
-    (local.set $pos (i32.const 4))
-
-    ;; Pass 2: copy entries.
-    (local.set $pos
-      (call $_fmt_copy_node
-        (local.get $node) (local.get $buf) (local.get $pos)
-        (i32.const 0))) ;; written = 0
-
-    (struct.new $StrBytesImpl (local.get $buf))
-  )
-
-  ;; _fmt_size_node : (ref $SetNode) -> i32
-  ;; Sum of formatted-value lengths across all entries (no separators).
-  (func $_fmt_size_node
-    (param $node (ref $SetNode))
-    (result i32)
-
-    (local $children (ref $SetChildren))
-    (local $len i32)
-    (local $i i32)
-    (local $total i32)
-    (local $child (ref null struct))
-
-    (local.set $children
-      (struct.get $SetNode $children (local.get $node)))
-    (local.set $len (array.len (local.get $children)))
-    (local.set $total (i32.const 0))
-    (local.set $i (i32.const 0))
-
-    (block $done
-      (loop $walk
-        (br_if $done (i32.ge_u (local.get $i) (local.get $len)))
-
-        (local.set $child
-          (array.get $SetChildren (local.get $children) (local.get $i)))
-
-        (if (ref.test (ref $SetEntry) (local.get $child))
-          (then
-            (local.set $total
-              (i32.add (local.get $total)
-                (call $str_len
-                  (call $repr_val
-                    (ref.cast (ref any)
-                      (struct.get $SetEntry $key
-                        (ref.cast (ref $SetEntry) (local.get $child))))))))))
-
-        (if (ref.test (ref $SetNode) (local.get $child))
-          (then
-            (local.set $total
-              (i32.add (local.get $total)
-                (call $_fmt_size_node
-                  (ref.cast (ref $SetNode) (local.get $child)))))))
-
-        (if (ref.test (ref $SetCollision) (local.get $child))
-          (then
-            (local.set $total
-              (i32.add (local.get $total)
-                (call $_fmt_size_collision
-                  (struct.get $SetCollision $col_entries
-                    (ref.cast (ref $SetCollision) (local.get $child))))))))
-
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $walk)))
-
-    (local.get $total)
-  )
-
-  (func $_fmt_size_collision
-    (param $entries (ref $SetChildren))
-    (result i32)
-
-    (local $len i32)
-    (local $i i32)
-    (local $total i32)
-
-    (local.set $len (array.len (local.get $entries)))
-    (local.set $total (i32.const 0))
-    (local.set $i (i32.const 0))
-
-    (block $done
-      (loop $walk
-        (br_if $done (i32.ge_u (local.get $i) (local.get $len)))
-        (local.set $total
-          (i32.add (local.get $total)
-            (call $str_len
-              (call $repr_val
-                (ref.cast (ref any)
-                  (struct.get $SetEntry $key
-                    (ref.cast (ref $SetEntry)
-                      (array.get $SetChildren (local.get $entries) (local.get $i)))))))))
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $walk)))
-
-    (local.get $total)
-  )
-
-  ;; _fmt_copy_node : (node, buf, pos, written) -> new_pos
-  ;; Copy formatted entries into buf. written counts entries already
-  ;; emitted (used to decide whether to prepend ", ").
-  (func $_fmt_copy_node
-    (param $node (ref $SetNode))
-    (param $buf (ref $ByteArray))
-    (param $pos i32)
-    (param $written i32)
-    (result i32)
-
-    (local $children (ref $SetChildren))
-    (local $len i32)
-    (local $i i32)
-    (local $child (ref null struct))
-
-    (local.set $children
-      (struct.get $SetNode $children (local.get $node)))
-    (local.set $len (array.len (local.get $children)))
-    (local.set $i (i32.const 0))
-
-    (block $done
-      (loop $walk
-        (br_if $done (i32.ge_u (local.get $i) (local.get $len)))
-
-        (local.set $child
-          (array.get $SetChildren (local.get $children) (local.get $i)))
-
-        (if (ref.test (ref $SetEntry) (local.get $child))
-          (then
-            ;; Separator if not first.
-            (if (local.get $written)
-              (then
-                (array.set $ByteArray (local.get $buf) (local.get $pos) (i32.const 0x2C)) ;; ','
-                (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-                (array.set $ByteArray (local.get $buf) (local.get $pos) (i32.const 0x20)) ;; ' '
-                (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
-
-            (local.set $pos
-              (call $str_copy_to
-                (call $repr_val
-                  (ref.cast (ref any)
-                    (struct.get $SetEntry $key
-                      (ref.cast (ref $SetEntry) (local.get $child)))))
-                (local.get $buf)
-                (local.get $pos)))
-            (local.set $written (i32.add (local.get $written) (i32.const 1)))))
-
-        (if (ref.test (ref $SetNode) (local.get $child))
-          (then
-            (local.set $pos
-              (call $_fmt_copy_node
-                (ref.cast (ref $SetNode) (local.get $child))
-                (local.get $buf)
-                (local.get $pos)
-                (local.get $written)))
-            (local.set $written
-              (i32.add (local.get $written)
-                (call $_set_size_node
-                  (ref.cast (ref $SetNode) (local.get $child)))))))
-
-        (if (ref.test (ref $SetCollision) (local.get $child))
-          (then
-            (local.set $pos
-              (call $_fmt_copy_collision
-                (struct.get $SetCollision $col_entries
-                  (ref.cast (ref $SetCollision) (local.get $child)))
-                (local.get $buf)
-                (local.get $pos)
-                (local.get $written)))
-            (local.set $written
-              (i32.add (local.get $written)
-                (array.len
-                  (struct.get $SetCollision $col_entries
-                    (ref.cast (ref $SetCollision) (local.get $child))))))))
-
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $walk)))
-
-    (local.get $pos)
-  )
-
-  (func $_fmt_copy_collision
-    (param $entries (ref $SetChildren))
-    (param $buf (ref $ByteArray))
-    (param $pos i32)
-    (param $written i32)
-    (result i32)
-
-    (local $len i32)
-    (local $i i32)
-
-    (local.set $len (array.len (local.get $entries)))
-    (local.set $i (i32.const 0))
-
-    (block $done
-      (loop $walk
-        (br_if $done (i32.ge_u (local.get $i) (local.get $len)))
-
-        (if (local.get $written)
-          (then
-            (array.set $ByteArray (local.get $buf) (local.get $pos) (i32.const 0x2C))
-            (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-            (array.set $ByteArray (local.get $buf) (local.get $pos) (i32.const 0x20))
-            (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
-
-        (local.set $pos
-          (call $str_copy_to
-            (call $repr_val
-              (ref.cast (ref any)
-                (struct.get $SetEntry $key
-                  (ref.cast (ref $SetEntry)
-                    (array.get $SetChildren (local.get $entries) (local.get $i))))))
-            (local.get $buf)
-            (local.get $pos)))
-        (local.set $written (i32.add (local.get $written) (i32.const 1)))
-
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $walk)))
-
-    (local.get $pos)
-  )
-
 
   ;; -- set value-constructor ------------------------------------------------
   ;;
@@ -1940,9 +1664,5 @@
   (func $SetType (@pub) (result (ref $Type))
     (ref.as_non_null (global.get $type_SetType)))
 
-  ;; repr — same as fmt for sets (their fmt already calls repr on elements).
-  (func $repr (@pub) (@impl "std/repr.fnk:repr" $Set)
-    (param $set (ref $Set)) (result (ref $Str))
-    (return_call $fmt (local.get $set)))
 
 )

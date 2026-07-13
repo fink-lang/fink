@@ -33,9 +33,9 @@
   (import "rt/float.wat"    "F64"         (type $F64         (sub any)))
   (import "rt/str.wat"      "Str"         (type $Str         (sub any)))
   (import "rt/list.wat"     "List"        (type $List        (sub any)))
-  ;; Pull std/math.wat into the link DAG. rt/protocols doesn't call any
-  ;; math primitive directly; this import exists so the linker reaches
-  ;; math.wat's `(@impl "std/math.fnk:...")` entries.
+  ;; Pull rt/math.wat into the link DAG. rt/protocols doesn't call any
+  ;; math primitive directly; this import exists so the linker includes
+  ;; math.wat (and its fink-callable accessors) in the merge set.
   (import "rt/math.wat"     "abs_f64"
     (func $_link_math_anchor (param (ref $F64)) (result (ref $F64))))
   ;; Same anchor pattern for rt/types.wat: codegen calls `new_type`
@@ -65,6 +65,14 @@
   (import "rt/types.wat"     "Inst"         (type $Inst         (sub any)))
   (import "rt/types.wat"     "Rec"          (type $Rec_inst     (sub $Inst)))
   (import "rt/types.wat"     "Tuple"        (type $Tuple_inst   (sub $Inst)))
+  ;; Normalize a record to its $Dict payload: a `{}` is a $Rec (new type system)
+  ;; wrapping a $Dict, so operator cascades that br_on_cast $Dict feed the value
+  ;; through this first -- a $Rec yields its payload, a bare $Dict passes through.
+  (import "rt/types.wat"     "rec_payload"  (func $rec_payload (param (ref null any)) (result (ref any))))
+  (import "rt/types.wat"     "tup_payload"  (func $tup_payload (param (ref null any)) (result (ref any))))
+  (import "rt/types.wat"     "is_range"     (func $is_range (param (ref null any)) (result i32)))
+  (import "rt/types.wat"     "project_base_rec"   (func $project_base_rec   (param (ref null any)) (result (ref null any))))
+  (import "rt/types.wat"     "project_base_tuple" (func $project_base_tuple (param (ref null any)) (result (ref null any))))
   (import "rt/types.wat"     "inst_eq"
     (func $inst_eq (param (ref $Inst)) (param (ref $Inst)) (result i32)))
   (import "rt/types.wat"     "inst_payload"
@@ -77,7 +85,6 @@
     (func $project_inst (param (ref null any)) (param (ref null any)) (result (ref null any))))
   (import "rt/dict.wat"     "Dict"         (type $Dict         (sub any)))
   (import "rt/set.wat"      "Set"         (type $Set         (sub any)))
-  (import "rt/range.wat"    "Range"       (type $Range       (sub any)))
 
   ;; Func imports — list helpers
   (import "rt/apply.wat" "apply_0" (func $apply_0 (;apply-ctx;) (param (ref null any)) (param $cont (ref null any))))
@@ -88,9 +95,6 @@
   (import "rt/apply.wat" "Closure" (type $Closure (sub any)))
   (import "rt/apply.wat" "op_eq"  (func $clos_op_eq  (param (ref $Closure)) (param (ref $Closure)) (result i32)))
   (import "rt/apply.wat" "op_neq" (func $clos_op_neq (param (ref $Closure)) (param (ref $Closure)) (result i32)))
-  (import "rt/opaque.wat" "Opaque" (type $Opaque (sub any)))
-  (import "rt/opaque.wat" "op_eq"  (func $opaque_op_eq  (param (ref $Opaque)) (param (ref $Opaque)) (result i32)))
-  (import "rt/opaque.wat" "op_neq" (func $opaque_op_neq (param (ref $Opaque)) (param (ref $Opaque)) (result i32)))
   (import "rt/list.wat" "op_empty"
     (func $list_op_empty (param $val (ref null any)) (result i32)))
   (import "rt/list.wat" "empty" (func $list_empty (result (ref $List))))
@@ -104,6 +108,32 @@
     (func $list_seq_prepend (param $ctx (ref null any)) (param $val (ref null any)) (param $list (ref null any)) (param $cont (ref null any))))
   (import "rt/list.wat" "seq_concat"
     (func $list_seq_concat (param $ctx (ref null any)) (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))))
+
+  ;; Protocol-registry primitives: the $Fn3 ABI (register/resolve are $Fn3
+  ;; closures), args-list accessors, type-id extraction, packed-key boxing,
+  ;; and dict get/put over the registry rec.
+  (import "rt/apply.wat" "Fn3" (type $Fn3 (func (param (ref null any) (ref null any) (ref null any)))))
+  (import "rt/apply.wat" "Captures" (type $Captures (array (mut (ref null any)))))
+  (import "rt/apply.wat" "args_head" (func $args_head (param (ref null any)) (result (ref any))))
+  (import "rt/apply.wat" "args_tail" (func $args_tail (param (ref null any)) (result (ref null any))))
+  (import "rt/apply.wat" "args_empty" (func $args_empty (result (ref any))))
+  (import "rt/apply.wat" "args_prepend" (func $args_prepend (param (ref any)) (param (ref any)) (result (ref any))))
+  (import "rt/apply.wat" "apply_3" (func $apply_3 (param (ref null any)) (param (ref null any)) (param (ref null any))))
+  (import "rt/types.wat" "type_arena_id" (func $type_arena_id (param (ref null any)) (result i32)))
+  (import "rt/types.wat" "type_id_of" (func $type_id_of (param (ref null any)) (result i32)))
+  (import "rt/types.wat" "get_type" (func $get_type (param (ref null any)) (result (ref null any))))
+  (import "rt/types.wat" "fn_param_type_id" (func $fn_param_type_id (param (ref null any)) (param i32) (result i32)))
+  (import "rt/types.wat" "tag_fn" (func $tag_fn (param (ref null any)) (param (ref null any)) (result (ref any))))
+  (import "rt/int.wat" "_box_i64" (func $box_i64 (param i64) (result (ref $I64))))
+  (import "rt/dict.wat" "get" (func $dict_get (param (ref null any)) (param (ref eq)) (result (ref null eq))))
+  (import "rt/dict.wat" "get_any" (func $dict_get_any (param (ref null any)) (param (ref null any)) (result (ref null any))))
+  (import "rt/list.wat" "list_head" (func $list_head (param (ref $List)) (result (ref any))))
+  (import "rt/list.wat" "list_tail" (func $list_tail (param (ref $List)) (result (ref $List))))
+  (import "rt/list.wat" "is_empty" (func $list_is_empty (param (ref $List)) (result i32)))
+  (import "rt/apply.wat" "ctx_user" (func $ctx_user (param (ref null any)) (result (ref null any))))
+  (import "rt/operators.wat" "OpPlus" (func $OpPlus (result (ref null any))))
+  (import "rt/operators.wat" "OpNot" (func $OpNot (result (ref null any))))
+  (import "rt/dict.wat" "_rec_set_any" (func $rec_set_any (param (ref null any)) (param (ref eq)) (param (ref eq)) (result (ref $Dict))))
 
   ;; Func imports — set ops
   (import "rt/set.wat" "op_plus"     (func $set_op_plus     (param $b (ref $Set)) (result (ref $Set))))
@@ -155,16 +185,16 @@
   ;; Func imports — dict ops
   (import "rt/dict.wat" "op_in"     (func $dict_op_in     (param (ref $Dict)) (param (ref eq)) (result i32)))
   (import "rt/dict.wat" "op_not_in" (func $dict_op_notin  (param (ref $Dict)) (param (ref eq)) (result i32)))
-  (import "rt/dict.wat" "rec_deep_eq" (func $rec_deep_eq  (param (ref $Dict)) (param (ref $Dict)) (result i32)))
-  (import "rt/list.wat" "list_deep_eq" (func $list_deep_eq (param (ref $List)) (param (ref $List)) (result i32)))
-  (import "rt/range.wat" "range_deep_eq" (func $range_deep_eq (param (ref $Range)) (param (ref $Range)) (result i32)))
+  (import "rt/dict.wat" "rec_deep_eq" (func $rec_deep_eq  (param (ref null any)) (param (ref null any)) (result i32)))
+  (import "rt/list.wat" "list_deep_eq" (func $list_deep_eq (param (ref null any)) (param (ref null any)) (result i32)))
+  (import "rt/range.wat" "range_deep_eq" (func $range_deep_eq (param (ref any)) (param (ref any)) (result i32)))
   (import "rt/dict.wat" "op_empty"  (func $dict_op_empty  (param (ref null any)) (result i32)))
   (import "rt/dict.wat" "op_dot"    (func $dict_op_dot    (param (ref null any)) (param (ref null any)) (param (ref null any)) (param (ref null any))))
   (import "rt/list.wat" "op_dot"    (func $list_op_dot    (param (ref null any)) (param (ref null any)) (param (ref null any)) (param (ref null any))))
 
   ;; Func imports — range ops
-  (import "rt/range.wat" "op_in"     (func $range_op_in     (param (ref $I64)) (param (ref $Range)) (result i32)))
-  (import "rt/range.wat" "op_not_in" (func $range_op_not_in (param (ref $I64)) (param (ref $Range)) (result i32)))
+  (import "rt/range.wat" "op_in"     (func $range_op_in     (param (ref $I64)) (param (ref any)) (result i32)))
+  (import "rt/range.wat" "op_not_in" (func $range_op_not_in (param (ref $I64)) (param (ref any)) (result i32)))
 
   ;; Func imports — interop (host bridge)
   ;; ctx-aware: each leading (ref null any) is the caller's $Ctx.
@@ -173,10 +203,11 @@
   ;; Arithmetic: unbox two $Num, f64 op, box result → _apply([result], cont)
   ;; =========================================================================
 
-  (func $op_plus (@pub) (@impl "std/operators.fnk:op_plus")
+  (func $op_plus (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
+    (local $impl (ref null any))
 
     ;; Try $Set — union
     (block $not_set
@@ -192,7 +223,31 @@
           (ref.cast (ref $Set) (local.get $b)))
         (local.get $cont)))
 
-    ;; Default: $Num add
+    ;; $Num add (the built-in fast path).
+    (if (ref.test (ref $Num) (local.get $a))
+      (then
+        (return_call $apply_1
+          (local.get $ctx)
+          (call $num_op_plus
+            (ref.cast (ref $Num) (local.get $a))
+            (ref.cast (ref $Num) (local.get $b)))
+          (local.get $cont))))
+
+    ;; Cascade miss (a user type): dispatch through the OpPlus registry.
+    ;; Apply the resolved impl to (a, b) with our own cont: apply_3's args
+    ;; list is [cont, a, b] (cont is the head, real args follow).
+    (local.set $impl (call $lookup_op_impl
+      (local.get $ctx) (call $OpPlus) (local.get $a) (local.get $b)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then
+        (return_call $apply_3
+          (call $args_prepend (ref.as_non_null (local.get $cont))
+            (call $args_prepend (ref.as_non_null (local.get $a))
+              (call $args_prepend (ref.as_non_null (local.get $b)) (call $args_empty))))
+          (local.get $ctx)
+          (local.get $impl))))
+
+    ;; No impl: fall through to the $Num cast (traps with a type error).
     (return_call $apply_1
       (local.get $ctx)
       (call $num_op_plus
@@ -200,7 +255,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_minus (@pub) (@impl "std/operators.fnk:op_minus")
+  (func $op_minus (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
@@ -227,7 +282,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_mul (@pub) (@impl "std/operators.fnk:op_mul")
+  (func $op_mul (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -237,7 +292,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_div (@pub) (@impl "std/operators.fnk:op_div")
+  (func $op_div (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -251,7 +306,7 @@
   ;; Integer arithmetic: unbox $Num → f64 → i64, op, i64 → f64 → box
   ;; =========================================================================
 
-  (func $op_intdiv (@pub) (@impl "std/operators.fnk:op_intdiv")
+  (func $op_intdiv (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -261,7 +316,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_rem (@pub) (@impl "std/operators.fnk:op_rem")
+  (func $op_rem (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -271,7 +326,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_intmod (@pub) (@impl "std/operators.fnk:op_intmod")
+  (func $op_intmod (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -281,7 +336,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_pow (@pub) (@impl "std/operators.fnk:op_pow")
+  (func $op_pow (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -291,7 +346,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_divmod (@pub) (@impl "std/operators.fnk:op_divmod")
+  (func $op_divmod (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -301,7 +356,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_rotl (@pub) (@impl "std/operators.fnk:op_rotl")
+  (func $op_rotl (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -311,7 +366,7 @@
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
 
-  (func $op_rotr (@pub) (@impl "std/operators.fnk:op_rotr")
+  (func $op_rotr (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
@@ -367,31 +422,36 @@
     ;; same word; a symbol never equals a bool, whose words are 0/1). Handled by
     ;; the ref.eq fallback below -- no symbol-specific arm.
 
-    ;; Try $Dict — structural compare. If b is not a $Dict, not equal.
-    (block $not_rec
-      (block $is_rec (result (ref $Dict))
-        (br $not_rec
-          (br_on_cast $is_rec (ref eq) (ref $Dict)
-            (local.get $a))))
-      (drop)
-      (if (i32.eqz (ref.test (ref $Dict) (local.get $b)))
-        (then (return (i32.const 0))))
-      (return (call $rec_deep_eq
-        (ref.cast (ref $Dict) (local.get $a))
-        (ref.cast (ref $Dict) (local.get $b)))))
+    ;; Try $Rec / $Dict — structural compare. A `{}` record is a $Rec (new type
+    ;; system) wrapping a $Dict; rec_deep_eq unwraps either operand. Both sides
+    ;; must be record-shaped (a $Rec or a bare $Dict).
+    (if (i32.or (ref.test (ref $Rec_inst) (local.get $a)) (ref.test (ref $Dict) (local.get $a)))
+      (then
+        (if (i32.eqz (i32.or
+              (ref.test (ref $Rec_inst) (local.get $b))
+              (ref.test (ref $Dict) (local.get $b))))
+          (then (return (i32.const 0))))
+        (return (call $rec_deep_eq (local.get $a) (local.get $b)))))
 
-    ;; Try $List — structural compare. If b is not a $List, not equal.
-    (block $not_list
-      (block $is_list (result (ref $List))
-        (br $not_list
-          (br_on_cast $is_list (ref eq) (ref $List)
-            (local.get $a))))
-      (drop)
-      (if (i32.eqz (ref.test (ref $List) (local.get $b)))
-        (then (return (i32.const 0))))
-      (return (call $list_deep_eq
-        (ref.cast (ref $List) (local.get $a))
-        (ref.cast (ref $List) (local.get $b)))))
+    ;; A range (a $Tuple of a Range flavour) -- structural compare per flavour.
+    ;; MUST precede the general $Tuple arm below (a range IS a typed tuple, but
+    ;; range equality is flavour-aware, not positional-list equality).
+    (if (call $is_range (local.get $a))
+      (then
+        (if (i32.eqz (call $is_range (local.get $b)))
+          (then (return (i32.const 0))))
+        (return (call $range_deep_eq (local.get $a) (local.get $b)))))
+
+    ;; Try $Tuple / $List — structural compare. A `[...]` is a $Tuple (new type
+    ;; system) wrapping a $List; list_deep_eq unwraps either operand. Both sides
+    ;; must be tuple-shaped (a $Tuple or a bare $List).
+    (if (i32.or (ref.test (ref $Tuple_inst) (local.get $a)) (ref.test (ref $List) (local.get $a)))
+      (then
+        (if (i32.eqz (i32.or
+              (ref.test (ref $Tuple_inst) (local.get $b))
+              (ref.test (ref $List) (local.get $b))))
+          (then (return (i32.const 0))))
+        (return (call $list_deep_eq (local.get $a) (local.get $b)))))
 
     ;; Try $Set — structural compare via set's own op_eq. If b is not a
     ;; $Set, not equal.
@@ -406,19 +466,6 @@
       (return (call $set_op_eq
         (ref.cast (ref $Set) (local.get $a))
         (ref.cast (ref $Set) (local.get $b)))))
-
-    ;; Try $Range — structural compare. If b is not a $Range, not equal.
-    (block $not_range
-      (block $is_range (result (ref $Range))
-        (br $not_range
-          (br_on_cast $is_range (ref eq) (ref $Range)
-            (local.get $a))))
-      (drop)
-      (if (i32.eqz (ref.test (ref $Range) (local.get $b)))
-        (then (return (i32.const 0))))
-      (return (call $range_deep_eq
-        (ref.cast (ref $Range) (local.get $a))
-        (ref.cast (ref $Range) (local.get $b)))))
 
     ;; Fallback: ref.eq (i31ref, other GC types)
     (ref.eq (local.get $a) (local.get $b)))
@@ -438,7 +485,7 @@
   ;; impls, with these arms reduced to a single dispatch call. Same applies
   ;; to op_neq below. (deep_eq's per-type arms are already correct: they
   ;; dispatch to each type's deep_eq impl.)
-  (func $op_eq (@pub) (@impl "std/operators.fnk:op_eq")
+  (func $op_eq (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
@@ -517,24 +564,6 @@
           (ref.cast (ref $Closure) (local.get $b))))
         (local.get $cont)))
 
-    ;; Try $Opaque -- identity equality. A non-Opaque b is never equal
-    ;; (mixed-type == is false, not a trap).
-    (block $not_opaque
-      (drop
-        (block $is_opaque (result (ref $Opaque))
-          (br $not_opaque
-            (br_on_cast $is_opaque (ref null any) (ref $Opaque)
-              (local.get $a)))))
-      (return_call $apply_1
-        (local.get $ctx)
-        (ref.i31
-          (if (result i32) (ref.test (ref $Opaque) (local.get $b))
-            (then (call $opaque_op_eq
-              (ref.cast (ref $Opaque) (local.get $a))
-              (ref.cast (ref $Opaque) (local.get $b))))
-            (else (i32.const 0))))
-        (local.get $cont)))
-
     ;; Try $Dict — structural. ref.eq short-circuits identical recs; a
     ;; non-Rec b is never equal (mixed-type == is false, not a trap).
     (block $not_rec
@@ -560,17 +589,14 @@
         (ref.i31 (call $_list_eq (local.get $a) (local.get $b)))
         (local.get $cont)))
 
-    ;; Try $Range — structural. Same kernel shape as $Dict / $List.
-    (block $not_range
-      (drop
-        (block $is_range (result (ref $Range))
-          (br $not_range
-            (br_on_cast $is_range (ref null any) (ref $Range)
-              (local.get $a)))))
-      (return_call $apply_1
+    ;; A range (a $Tuple of a Range flavour) -- structural, flavour-aware. MUST
+    ;; precede the $Inst arm (a range IS a typed tuple, but range == is not the
+    ;; generic nominal inst_eq).
+    (if (call $is_range (local.get $a))
+      (then (return_call $apply_1
         (local.get $ctx)
         (ref.i31 (call $_range_eq (local.get $a) (local.get $b)))
-        (local.get $cont)))
+        (local.get $cont))))
 
     ;; Try $Inst (typed instances $Rec/$Tuple) — nominal + structural eq,
     ;; delegated to types.wat's inst_eq.
@@ -641,11 +667,12 @@
           (ref.cast (ref eq) (local.get $a))
           (ref.cast (ref eq) (local.get $b)))
       (then (return (i32.const 1))))
-    (if (i32.eqz (ref.test (ref $Dict) (local.get $b)))
+    ;; b must be record-shaped ($Rec or bare $Dict); rec_deep_eq unwraps either.
+    (if (i32.eqz (i32.or
+          (ref.test (ref $Rec_inst) (local.get $b))
+          (ref.test (ref $Dict) (local.get $b))))
       (then (return (i32.const 0))))
-    (call $rec_deep_eq
-      (ref.cast (ref $Dict) (local.get $a))
-      (ref.cast (ref $Dict) (local.get $b))))
+    (call $rec_deep_eq (local.get $a) (local.get $b)))
 
   ;; List equality kernel shared by op_eq / op_neq.
   ;;   ref.eq     → identical allocation, equal
@@ -656,11 +683,13 @@
           (ref.cast (ref eq) (local.get $a))
           (ref.cast (ref eq) (local.get $b)))
       (then (return (i32.const 1))))
-    (if (i32.eqz (ref.test (ref $List) (local.get $b)))
+    ;; b must be tuple-shaped (a $Tuple `[...]` or a bare $List); list_deep_eq
+    ;; unwraps either operand.
+    (if (i32.eqz (i32.or
+          (ref.test (ref $Tuple_inst) (local.get $b))
+          (ref.test (ref $List) (local.get $b))))
       (then (return (i32.const 0))))
-    (call $list_deep_eq
-      (ref.cast (ref $List) (local.get $a))
-      (ref.cast (ref $List) (local.get $b))))
+    (call $list_deep_eq (local.get $a) (local.get $b)))
 
   ;; Range equality kernel shared by op_eq / op_neq.
   ;;   ref.eq      → identical allocation, equal
@@ -671,17 +700,18 @@
           (ref.cast (ref eq) (local.get $a))
           (ref.cast (ref eq) (local.get $b)))
       (then (return (i32.const 1))))
-    (if (i32.eqz (ref.test (ref $Range) (local.get $b)))
+    ;; b must also be a range (a $Tuple of a Range flavour), else not equal.
+    (if (i32.eqz (call $is_range (local.get $b)))
       (then (return (i32.const 0))))
     (call $range_deep_eq
-      (ref.cast (ref $Range) (local.get $a))
-      (ref.cast (ref $Range) (local.get $b))))
+      (ref.as_non_null (local.get $a))
+      (ref.as_non_null (local.get $b))))
 
   ;; Polymorphic !=: dispatch on $a's type.
   ;;   $Num    → f64.ne
   ;;   $Str    → !str_op_eq
   ;;   $Set    → !set:op_eq
-  (func $op_neq (@pub) (@impl "std/operators.fnk:op_neq")
+  (func $op_neq (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
@@ -760,24 +790,6 @@
           (ref.cast (ref $Closure) (local.get $b))))
         (local.get $cont)))
 
-    ;; Try $Opaque -- identity inequality. A non-Opaque b is never equal,
-    ;; so != is true.
-    (block $not_opaque
-      (drop
-        (block $is_opaque (result (ref $Opaque))
-          (br $not_opaque
-            (br_on_cast $is_opaque (ref null any) (ref $Opaque)
-              (local.get $a)))))
-      (return_call $apply_1
-        (local.get $ctx)
-        (ref.i31
-          (if (result i32) (ref.test (ref $Opaque) (local.get $b))
-            (then (call $opaque_op_neq
-              (ref.cast (ref $Opaque) (local.get $a))
-              (ref.cast (ref $Opaque) (local.get $b))))
-            (else (i32.const 1))))
-        (local.get $cont)))
-
     ;; Try $Dict — negation of the structural equality kernel.
     (block $not_rec
       (drop
@@ -802,17 +814,13 @@
         (ref.i31 (i32.eqz (call $_list_eq (local.get $a) (local.get $b))))
         (local.get $cont)))
 
-    ;; Try $Range — negation of the structural equality kernel.
-    (block $not_range
-      (drop
-        (block $is_range (result (ref $Range))
-          (br $not_range
-            (br_on_cast $is_range (ref null any) (ref $Range)
-              (local.get $a)))))
-      (return_call $apply_1
+    ;; A range (a $Tuple of a Range flavour) -- negation of the structural
+    ;; equality kernel. MUST precede the $Inst arm.
+    (if (call $is_range (local.get $a))
+      (then (return_call $apply_1
         (local.get $ctx)
         (ref.i31 (i32.eqz (call $_range_eq (local.get $a) (local.get $b))))
-        (local.get $cont)))
+        (local.get $cont))))
 
     ;; Try $Inst — negation of nominal+structural instance eq.
     (block $not_inst
@@ -874,7 +882,7 @@
   ;; Partial-order escape hatch — for sets where the standard ordering
   ;; relations don't apply.
   ;;   $Set    → set:op_disjoint
-  (func $op_disjoint (@pub) (@impl "std/operators.fnk:op_disjoint")
+  (func $op_disjoint (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
@@ -895,7 +903,7 @@
 
     (unreachable))
 
-  (func $op_lt (@pub) (@impl "std/operators.fnk:op_lt")
+  (func $op_lt (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
@@ -921,7 +929,7 @@
         (ref.cast (ref $Num) (local.get $b))))
       (local.get $cont)))
 
-  (func $op_lte (@pub) (@impl "std/operators.fnk:op_lte")
+  (func $op_lte (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
@@ -947,7 +955,7 @@
         (ref.cast (ref $Num) (local.get $b))))
       (local.get $cont)))
 
-  (func $op_gt (@pub) (@impl "std/operators.fnk:op_gt")
+  (func $op_gt (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
@@ -973,7 +981,7 @@
         (ref.cast (ref $Num) (local.get $b))))
       (local.get $cont)))
 
-  (func $op_gte (@pub) (@impl "std/operators.fnk:op_gte")
+  (func $op_gte (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
@@ -1003,10 +1011,11 @@
   ;; Logic / bitwise: polymorphic — $Num → integer bitwise, i31ref → boolean
   ;; =========================================================================
 
-  (func $op_not (@pub) (@impl "std/operators.fnk:op_not")
+  (func $op_not (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
+    (local $impl (ref null any))
 
     ;; Try $Num → delegate to int_op_not
     (block $not_num
@@ -1020,13 +1029,32 @@
         (call $num_op_not (local.get $a_num))
         (local.get $cont)))
 
-    ;; Fallback: i31ref boolean not
+    ;; i31ref boolean not (the built-in bool fast path).
+    (if (ref.test (ref i31) (local.get $a))
+      (then
+        (return_call $apply_1
+          (local.get $ctx)
+          (ref.i31 (i32.eqz (i31.get_s (ref.cast (ref i31) (local.get $a)))))
+          (local.get $cont))))
+
+    ;; Cascade miss (a user type): dispatch through the OpNot registry.
+    (local.set $impl (call $lookup_op_impl_unary
+      (local.get $ctx) (call $OpNot) (local.get $a)))
+    (if (i32.eqz (ref.is_null (local.get $impl)))
+      (then
+        (return_call $apply_3
+          (call $args_prepend (ref.as_non_null (local.get $cont))
+            (call $args_prepend (ref.as_non_null (local.get $a)) (call $args_empty)))
+          (local.get $ctx)
+          (local.get $impl))))
+
+    ;; No impl: fall through to the i31 cast (traps with a type error).
     (return_call $apply_1
       (local.get $ctx)
       (ref.i31 (i32.eqz (i31.get_s (ref.cast (ref i31) (local.get $a)))))
       (local.get $cont)))
 
-  (func $op_and (@pub) (@impl "std/operators.fnk:op_and")
+  (func $op_and (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
@@ -1068,7 +1096,7 @@
         (i31.get_s (ref.cast (ref i31) (local.get $b)))))
       (local.get $cont)))
 
-  (func $op_or (@pub) (@impl "std/operators.fnk:op_or")
+  (func $op_or (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
@@ -1110,7 +1138,7 @@
         (i31.get_s (ref.cast (ref i31) (local.get $b)))))
       (local.get $cont)))
 
-  (func $op_xor (@pub) (@impl "std/operators.fnk:op_xor")
+  (func $op_xor (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (local $a_num (ref $Num))
@@ -1156,16 +1184,19 @@
   ;; Type guards — is_seq_like / is_rec_like
   ;; =========================================================================
 
-  ;; is_seq_like(val, succ, fail): succ(val) if $List or $Set, else fail()
-  (func $is_seq_like (@pub) (@impl "std/operators.fnk:is_seq_like")
+  ;; is_seq_like(val, succ, fail): succ(val) if seq-shaped ($Tuple/$List/$Set),
+  ;; else fail(). A pure predicate: succeeds with `val` UNCHANGED -- the seq ops
+  ;; (seq_pop / op_dot / ...) unwrap a $Tuple to its $List payload as they read,
+  ;; so the guard must not strip the type here (else identity/pure-rest binds like
+  ;; `[..rest]` would leak a bare $List instead of the $Tuple).
+  (func $is_seq_like (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $val (ref null any)) (param $succ (ref null any)) (param $fail (ref null any))
 
-    ;; A $Tuple instance IS seq-like -- unwrap to its bare $List payload and
-    ;; succeed with THAT (destructured value is bare; reads strip the type).
+    ;; A $Tuple instance IS seq-like -- succeed with the tuple itself.
     (if (ref.test (ref $Tuple_inst) (local.get $val))
       (then (return_call $apply_1
-        (local.get $ctx) (call $inst_payload (local.get $val)) (local.get $succ))))
+        (local.get $ctx) (local.get $val) (local.get $succ))))
 
     ;; $List
     (block $not_list
@@ -1191,15 +1222,17 @@
       (local.get $ctx) (local.get $fail)))
 
   ;; is_rec_like(val, succ, fail): succ(payload) if $Dict or a $Rec instance,
-  ;; else fail(). A $Rec instance IS rec-like -- unwrap to its bare $Dict
-  ;; payload and succeed with THAT (the destructured value is bare; reads strip
-  ;; the type). Plain $Dict succeeds with itself.
-  (func $is_rec_like (@pub) (@impl "std/operators.fnk:is_rec_like")
+  ;; else fail(). A pure predicate: a $Rec instance succeeds with the RECORD
+  ;; itself unchanged -- the dict ops (rec_pop / op_dot / ...) unwrap to the
+  ;; $Dict payload as they read (via as_impl), so the guard must not strip the
+  ;; type here (else `{..rest}` would leak a bare $Dict instead of the $Rec).
+  ;; Plain $Dict succeeds with itself; an $Enum unwraps to its case namespace.
+  (func $is_rec_like (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $val (ref null any)) (param $succ (ref null any)) (param $fail (ref null any))
     (if (ref.test (ref $Rec_inst) (local.get $val))
       (then (return_call $apply_1
-        (local.get $ctx) (call $inst_payload (local.get $val)) (local.get $succ))))
+        (local.get $ctx) (local.get $val) (local.get $succ))))
     ;; An $Enum is rec-like over its cases: `{Some, None} = Opt` destructures the
     ;; case namespace. Unwrap to the $cases dict (name -> case-type) and succeed
     ;; with THAT, so rec_pop reads case types by name.
@@ -1210,7 +1243,7 @@
       (block $is_rec (result (ref $Dict))
         (br $not_rec
           (br_on_cast $is_rec (ref null any) (ref $Dict)
-            (local.get $val))))
+            (call $rec_payload (local.get $val)))))
       (drop)
       (return_call $apply_1
       (local.get $ctx) (local.get $val) (local.get $succ)))
@@ -1227,18 +1260,25 @@
   ;;   - a $Type    -> nominal instance test (is_instance, $base-chain walk).
   ;;   - a $Closure -> fink predicate fn: apply guard(val) with a branch cont;
   ;;     the predicate calls the cont with a bool that resumes succ/fail.
-  (func $guard_apply (@pub) (@impl "std/operators.fnk:guard_apply")
+  (func $guard_apply (@pub)
     (param $ctx (ref null any))
     (param $guard (ref null any)) (param $val (ref null any))
     (param $succ (ref null any)) (param $fail (ref null any))
-    ;; Protocol singletons: i31 sentinel (0 = rec-like, 1 = tuple-like).
+    ;; Protocol singletons: i31 sentinel (0 = rec-like, 1 = tuple-like). A bare
+    ;; `{...}`/`[...]` pattern names no type, so it PROJECTS the value to its
+    ;; anonymous base type (rec/tuple) on success -- the guard-level analogue of
+    ;; a named `Foo _` projecting to `Foo`. is_rec_like/is_seq_like stay pure
+    ;; predicates (membership only); the base projection lives here, so a bound
+    ;; rest (`{..r}`/`[..r]`) or the whole destructured value decays to base.
     (if (ref.test (ref i31) (local.get $guard))
       (then
         (if (i32.eqz (i31.get_s (ref.cast (ref i31) (local.get $guard))))
           (then (return_call $is_rec_like
-            (local.get $ctx) (local.get $val) (local.get $succ) (local.get $fail))))
+            (local.get $ctx) (call $project_base_rec (local.get $val))
+            (local.get $succ) (local.get $fail))))
         (return_call $is_seq_like
-          (local.get $ctx) (local.get $val) (local.get $succ) (local.get $fail))))
+          (local.get $ctx) (call $project_base_tuple (local.get $val))
+          (local.get $succ) (local.get $fail))))
     ;; Union guard: membership test against the member set. A union classifies
     ;; -- it has no fields of its own to project to -- so on match succ with
     ;; `val` UNCHANGED (the value keeps its concrete member type, so a further
@@ -1397,7 +1437,7 @@
   ;;   null     → true (always empty)
   ;;   $List    → list_op_empty
   ;;   $Dict     → rec_op_empty
-  (func $op_empty (@pub) (@impl "std/operators.fnk:op_empty")
+  (func $op_empty (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $val (ref null any)) (param $cont (ref null any))
     (local $a_set (ref $Set))
@@ -1410,16 +1450,18 @@
           (ref.i31 (i32.const 1))
           (local.get $cont))))
 
-    ;; $List → list_op_empty
+    ;; $Tuple / $List → list_op_empty. A `[...]` is a $Tuple wrapping a $List;
+    ;; unwrap via tup_payload so the cast matches, and hand list_op_empty the
+    ;; bare payload (it walks cons cells).
     (block $not_list
       (block $is_list (result (ref $List))
         (br $not_list
           (br_on_cast $is_list (ref null any) (ref $List)
-            (local.get $val))))
+            (call $tup_payload (local.get $val)))))
       (drop)
       (return_call $apply_1
       (local.get $ctx)
-        (ref.i31 (call $list_op_empty (local.get $val)))
+        (ref.i31 (call $list_op_empty (call $tup_payload (local.get $val))))
         (local.get $cont)))
 
     ;; $Dict → rec_op_empty
@@ -1427,7 +1469,7 @@
       (block $is_rec (result (ref $Dict))
         (br $not_rec
           (br_on_cast $is_rec (ref null any) (ref $Dict)
-            (local.get $val))))
+            (call $rec_payload (local.get $val)))))
       (drop)
       (return_call $apply_1
       (local.get $ctx)
@@ -1458,7 +1500,7 @@
   ;;   $Set  → set:seq_pop
   ;; If empty: tail-call fail() with no args.
   ;; Else: tail-call succ(head, tail) with two args.
-  (func $seq_pop (@pub) (@impl "std/seq.fnk:pop")
+  (func $seq_pop (@pub)
       (param $ctx (ref null any))
     (param $cursor (ref null any)) (param $fail (ref null any)) (param $succ (ref null any))
 
@@ -1481,7 +1523,7 @@
   ;; seq_prepend(val, seq, cont): cons-style prepend for any seq-like
   ;; container. Today $List only — sets and other seq types could
   ;; gain a typed impl in future.
-  (func $seq_prepend (@pub) (@impl "std/seq.fnk:prepend")
+  (func $seq_prepend (@pub)
       (param $ctx (ref null any))
     (param $val (ref null any)) (param $seq (ref null any)) (param $cont (ref null any))
     (return_call $list_seq_prepend
@@ -1491,7 +1533,7 @@
   ;; seq_concat(a, b, cont): concatenate two seqs. Today $List only;
   ;; other seq types could gain a typed impl in future. Used for list
   ;; literals containing a spread (`[..xs, y]`, `[..a, ..b]`).
-  (func $seq_concat (@pub) (@impl "std/seq.fnk:concat")
+  (func $seq_concat (@pub)
       (param $ctx (ref null any))
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
     (return_call $list_seq_concat
@@ -1503,7 +1545,7 @@
   ;; defined ordering, so "last" isn't meaningful).
   ;; If empty: tail-call fail() with no args.
   ;; Else: tail-call succ(init, last) with two args.
-  (func $seq_pop_back (@pub) (@impl "std/seq.fnk:pop_back")
+  (func $seq_pop_back (@pub)
       (param $ctx (ref null any))
     (param $cursor (ref null any)) (param $fail (ref null any)) (param $succ (ref null any))
 
@@ -1516,25 +1558,21 @@
   ;; =========================================================================
 
   ;; op_in(val, container, cont) → bool
-  (func $op_in (@pub) (@impl "std/operators.fnk:op_in")
+  (func $op_in (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
-    (local $range (ref $Range))
+    (local $range (ref any))
     (local $rec (ref $Dict))
     (local $set (ref $Set))
 
-    ;; Try $Range
+    ;; Range membership (b is a $Tuple of a Range flavour).
     (block $not_range
-      (block $is_range (result (ref $Range))
-        (br $not_range
-          (br_on_cast $is_range (ref null any) (ref $Range)
-            (local.get $b))))
-      (local.set $range)
+      (br_if $not_range (i32.eqz (call $is_range (local.get $b))))
       (return_call $apply_1
       (local.get $ctx)
         (ref.i31 (call $range_op_in
           (ref.cast (ref $I64) (local.get $a))
-          (local.get $range)))
+          (ref.as_non_null (local.get $b))))
         (local.get $cont)))
 
     ;; Try $Dict
@@ -1542,7 +1580,7 @@
       (block $is_rec (result (ref $Dict))
         (br $not_rec
           (br_on_cast $is_rec (ref null any) (ref $Dict)
-            (local.get $b))))
+            (call $rec_payload (local.get $b)))))
       (local.set $rec)
       (return_call $apply_1
       (local.get $ctx)
@@ -1568,25 +1606,21 @@
     (unreachable))
 
   ;; op_notin(val, container, cont) → bool
-  (func $op_notin (@pub) (@impl "std/operators.fnk:op_notin")
+  (func $op_notin (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
-    (local $range (ref $Range))
+    (local $range (ref any))
     (local $rec (ref $Dict))
     (local $set (ref $Set))
 
-    ;; Try $Range
+    ;; Range non-membership (b is a $Tuple of a Range flavour).
     (block $not_range
-      (block $is_range (result (ref $Range))
-        (br $not_range
-          (br_on_cast $is_range (ref null any) (ref $Range)
-            (local.get $b))))
-      (local.set $range)
+      (br_if $not_range (i32.eqz (call $is_range (local.get $b))))
       (return_call $apply_1
       (local.get $ctx)
         (ref.i31 (call $range_op_not_in
           (ref.cast (ref $I64) (local.get $a))
-          (local.get $range)))
+          (ref.as_non_null (local.get $b))))
         (local.get $cont)))
 
     ;; Try $Dict
@@ -1594,7 +1628,7 @@
       (block $is_rec (result (ref $Dict))
         (br $not_rec
           (br_on_cast $is_rec (ref null any) (ref $Dict)
-            (local.get $b))))
+            (call $rec_payload (local.get $b)))))
       (local.set $rec)
       (return_call $apply_1
       (local.get $ctx)
@@ -1627,7 +1661,7 @@
   ;;   $Str  → str_op_dot
   ;;   $Dict  → rec_op_dot
   ;;   $List → list_op_dot
-  (func $op_dot (@pub) (@impl "std/operators.fnk:op_dot")
+  (func $op_dot (@pub)
       (param $ctx (ref null any))
     (param $container (ref null any)) (param $key (ref null any)) (param $cont (ref null any))
 
@@ -1670,7 +1704,7 @@
       (block $is_rec (result (ref $Dict))
         (br $not_rec
           (br_on_cast $is_rec (ref null any) (ref $Dict)
-            (local.get $container))))
+            (call $rec_payload (local.get $container)))))
       (drop)
       (return_call $dict_op_dot
         (local.get $ctx)
@@ -1697,7 +1731,7 @@
   ;; Shift left: `<<` — numeric bitwise shift
   ;; =========================================================================
 
-  (func $op_shl (@pub) (@impl "std/operators.fnk:op_shl")
+  (func $op_shl (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
 
@@ -1712,7 +1746,7 @@
   ;; Shift right: `>>` — numeric bitwise shift
   ;; =========================================================================
 
-  (func $op_shr (@pub) (@impl "std/operators.fnk:op_shr")
+  (func $op_shr (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))
 
@@ -1723,6 +1757,290 @@
         (ref.cast (ref $Num) (local.get $a))
         (ref.cast (ref $Num) (local.get $b)))
       (local.get $cont)))
+
+
+  ;; =========================================================================
+  ;; Protocol registry — register / resolve
+  ;; =========================================================================
+  ;;
+  ;; A stop-gap runtime resolver for ad-hoc polymorphism. An impl is keyed by
+  ;; the triple (protocol, arg-type-1, arg-type-2), packed into one i64:
+  ;;
+  ;;     key = (proto_id << 48) | (t1 << 24) | t2      ;; 16 / 24 / 24 bits
+  ;;
+  ;; The fields are dense arena type-ids. Widths are UNGUARDED: ids are
+  ;; assumed < 2^24 (types) / 2^16 (protocols); no program comes close, and
+  ;; this whole path is meant to be erased by inference once statically-known
+  ;; call sites monomorphize to direct calls. If the id space is ever stressed
+  ;; a truncated id would alias two types onto one key -- add a range check in
+  ;; register_type then.
+  ;;
+  ;; The registry is a plain rec ({} from fink); register returns an updated
+  ;; rec, resolve looks the impl up. Both are $Fn3 closures fink imports.
+  ;;
+  ;; Param-type order: fn-type $params are reverse-stored, so idx 0 is the
+  ;; LAST declared param (t2) and idx 1 is the first (t1). resolve keys the
+  ;; first value's type as t1 and the second as t2, matching.
+
+  ;; pack(proto_id, t1, t2, t3) -> boxed i64 key. Four 16-bit fields:
+  ;; proto | t1 | t2 | t3. Unused arg slots pass 0 (the reserved "no type"
+  ;; sentinel), so unary keys as (proto, t1, 0, 0), binary as
+  ;; (proto, t1, t2, 0), ternary fills all three -- arity self-describing by
+  ;; trailing zeros. Ids/protos are assumed < 2^16 (unguarded; no program
+  ;; comes close, and this path is erased by inference at monomorphic sites).
+  ;; type_id_at(list, idx) -> arena id of the idx-th element, or 0 if the
+  ;; list has fewer than idx+1 elements. Lets register pack a 1/2/3-element
+  ;; arg-types list into the fixed 3-slot key, zero-filling missing slots.
+  (func $type_id_at (param $list (ref null any)) (param $idx i32) (result i32)
+    (local $lst (ref $List))
+    (local $i i32)
+    (local.set $lst (ref.cast (ref $List) (local.get $list)))
+    (local.set $i (local.get $idx))
+    (block $done
+      (loop $walk
+        (br_if $done (i32.eqz (local.get $i)))
+        (if (call $list_is_empty (local.get $lst))
+          (then (return (i32.const 0))))
+        (local.set $lst (call $list_tail (local.get $lst)))
+        (local.set $i (i32.sub (local.get $i) (i32.const 1)))
+        (br $walk)))
+    (if (call $list_is_empty (local.get $lst))
+      (then (return (i32.const 0))))
+    (return (call $type_arena_id (call $list_head (local.get $lst)))))
+
+  ;; args_type_id_at(args, idx) -> runtime type-id of the idx-th arg value in
+  ;; a CPS args list, or 0 if the list is shorter. Lets resolve key on any
+  ;; 1-3 args (the arity-agnostic `protocol` dispatcher spreads its args in).
+  (func $args_type_id_at (param $args (ref null any)) (param $idx i32) (result i32)
+    (local $lst (ref $List))
+    (local $i i32)
+    (local.set $lst (ref.cast (ref $List) (local.get $args)))
+    (local.set $i (local.get $idx))
+    (block $done
+      (loop $walk
+        (br_if $done (i32.eqz (local.get $i)))
+        (if (call $list_is_empty (local.get $lst))
+          (then (return (i32.const 0))))
+        (local.set $lst (call $list_tail (local.get $lst)))
+        (local.set $i (i32.sub (local.get $i) (i32.const 1)))
+        (br $walk)))
+    (if (call $list_is_empty (local.get $lst))
+      (then (return (i32.const 0))))
+    (return (call $type_id_of (call $list_head (local.get $lst)))))
+
+  (func $proto_key
+    (param $proto i32) (param $t1 i32) (param $t2 i32) (param $t3 i32)
+    (result (ref $I64))
+    (call $box_i64
+      (i64.or
+        (i64.or
+          (i64.shl (i64.extend_i32_u (local.get $proto)) (i64.const 48))
+          (i64.shl (i64.extend_i32_u (local.get $t1))    (i64.const 32)))
+        (i64.or
+          (i64.shl (i64.extend_i32_u (local.get $t2))    (i64.const 16))
+          (i64.extend_i32_u (local.get $t3))))))
+
+  ;; proto_id(x) -> the dense arena id keying the registry. A protocol is always
+  ;; named by its dispatcher -- a $FnInst tagged with the protocol type's id
+  ;; ($proto_dispatcher). register (via impl), resolve (inside the dispatcher),
+  ;; and lookup_op_key (the operator cascade-miss, reading the stored dispatcher)
+  ;; all pass the dispatcher, so its tagged type-id is the key.
+  (func $proto_id (param $x (ref null any)) (result i32)
+    (call $type_id_of (local.get $x)))
+
+  ;; register(reg, proto, arg_types, impl) -> reg'
+  ;; CPS args = [cont, reg, proto, arg_types, impl]. `arg_types` is a fink
+  ;; list of the dispatch types, in declared order ([T1, T2]); their arena
+  ;; ids form the key. STOP-GAP: the types are handed in explicitly because
+  ;; there is no HM inference yet to recover them from a plain impl fn. When
+  ;; inference lands, `arg_types` drops and the impl fn's inferred type keys
+  ;; it (impl becomes a compiler construct that unifies the fn's principal
+  ;; type against the protocol generic).
+  (elem declare func $register_apply)
+  (func $register_apply (type $Fn3)
+    (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (local $cont (ref null any))
+    (local $reg (ref null any))
+    (local $proto (ref null any))
+    (local $arg_types (ref $List))
+    (local $impl (ref null any))
+
+    (local.set $cont      (call $args_head (local.get $args)))
+    (local.set $args      (call $args_tail (local.get $args)))
+    (local.set $reg       (call $args_head (local.get $args)))
+    (local.set $args      (call $args_tail (local.get $args)))
+    (local.set $proto     (call $args_head (local.get $args)))
+    (local.set $args      (call $args_tail (local.get $args)))
+    ;; `[type, ...]` is a $Tuple (new type system) wrapping a $List -- unwrap to
+    ;; the bare $List the type_id_at walker reads.
+    (local.set $arg_types (ref.cast (ref $List) (call $tup_payload (call $args_head (local.get $args)))))
+    (local.set $args      (call $args_tail (local.get $args)))
+    (local.set $impl      (call $args_head (local.get $args)))
+
+    (return_call $apply_1
+      (local.get $ctx)
+      (call $rec_set_any
+        (local.get $reg)
+        (call $proto_key
+          (call $proto_id (local.get $proto))
+          (call $type_id_at (local.get $arg_types) (i32.const 0))
+          (call $type_id_at (local.get $arg_types) (i32.const 1))
+          (call $type_id_at (local.get $arg_types) (i32.const 2)))
+        (ref.cast (ref eq) (local.get $impl)))
+      (local.get $cont)))
+
+  (global $register_closure (ref $Closure)
+    (struct.new $Closure (ref.func $register_apply) (ref.null $Captures)))
+
+  (func $register (@pub) (result (ref any))
+    (global.get $register_closure))
+
+  ;; resolve(reg, proto, ..args) -> impl
+  ;; CPS args = [cont, reg, proto, arg0, arg1, ...]. After cont/reg/proto,
+  ;; the remaining list is the dispatch args (1-3), spread in by the
+  ;; arity-agnostic `protocol` dispatcher. Keys on their runtime types,
+  ;; zero-filling unused slots.
+  (elem declare func $resolve_apply)
+  (func $resolve_apply (type $Fn3)
+    (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (local $cont (ref null any))
+    (local $reg (ref null any))
+    (local $proto (ref null any))
+
+    (local.set $cont  (call $args_head (local.get $args)))
+    (local.set $args  (call $args_tail (local.get $args)))
+    (local.set $reg   (call $args_head (local.get $args)))
+    (local.set $args  (call $args_tail (local.get $args)))
+    (local.set $proto (call $args_head (local.get $args)))
+    (local.set $args  (call $args_tail (local.get $args)))
+
+    (return_call $apply_1
+      (local.get $ctx)
+      (call $dict_get
+        (local.get $reg)
+        (call $proto_key
+          (call $proto_id (local.get $proto))
+          (call $args_type_id_at (local.get $args) (i32.const 0))
+          (call $args_type_id_at (local.get $args) (i32.const 1))
+          (call $args_type_id_at (local.get $args) (i32.const 2))))
+      (local.get $cont)))
+
+  (global $resolve_closure (ref $Closure)
+    (struct.new $Closure (ref.func $resolve_apply) (ref.null $Captures)))
+
+  (func $resolve (@pub) (result (ref any))
+    (global.get $resolve_closure))
+
+
+  ;; proto_dispatcher(proto, f) -> $FnInst -- tag the dispatcher closure `f`
+  ;; with the protocol type `proto`, making `protocol P`'s result a genuine
+  ;; typed function (a `P` guard recognizes it) rather than a bare closure.
+  ;; CPS args = [cont, proto, f]. Arity/shape are not enforced yet: resolve
+  ;; keys on runtime arg types, impl passes types explicitly, so tagging by
+  ;; type-id alone is all the current model needs.
+  (elem declare func $proto_dispatcher_apply)
+  (func $proto_dispatcher_apply (type $Fn3)
+    (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (local $cont (ref null any))
+    (local $proto (ref null any))
+    (local $f (ref null any))
+
+    (local.set $cont  (call $args_head (local.get $args)))
+    (local.set $args  (call $args_tail (local.get $args)))
+    (local.set $proto (call $args_head (local.get $args)))
+    (local.set $args  (call $args_tail (local.get $args)))
+    (local.set $f     (call $args_head (local.get $args)))
+
+    (return_call $apply_1
+      (local.get $ctx)
+      (call $tag_fn (local.get $proto) (local.get $f))
+      (local.get $cont)))
+
+  (global $proto_dispatcher_closure (ref $Closure)
+    (struct.new $Closure (ref.func $proto_dispatcher_apply) (ref.null $Captures)))
+
+  (func $proto_dispatcher (@pub) (result (ref any))
+    (global.get $proto_dispatcher_closure))
+
+
+  ;; =========================================================================
+  ;; Operator cascade-miss dispatch
+  ;; =========================================================================
+  ;;
+  ;; When an op_* cascade reaches a type it doesn't hardcode (a user type),
+  ;; it consults the protocol registry. The registry lives at a ctx slot
+  ;; keyed by a fink-minted `unique _`; std/protocols.fnk hands that key to
+  ;; `set_protocols_key` at init so this wat code can name the slot. The
+  ;; operator PROTOCOL TYPE (OpPlus/...) comes from rt/operators.wat globals,
+  ;; set by std/operators.fnk. Both are only READ on a miss (user type),
+  ;; which can't happen before those fink modules loaded -- but we null-guard
+  ;; defensively and fall through to the original trap if unset.
+
+  ;; The protocol-registry ctx-slot key (a fink-minted unique id), stashed by
+  ;; std/protocols.fnk via set_protocols_key.
+  (global $protocols_key (mut (ref null any)) (ref.null none))
+
+  (elem declare func $set_protocols_key_apply)
+  (func $set_protocols_key_apply (type $Fn3)
+    (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (local $cont (ref null any))
+    (local $key (ref null any))
+    (local.set $cont (call $args_head (local.get $args)))
+    (local.set $args (call $args_tail (local.get $args)))
+    (local.set $key  (call $args_head (local.get $args)))
+    (global.set $protocols_key (local.get $key))
+    (return_call $apply_1 (local.get $ctx) (local.get $key) (local.get $cont)))
+
+  (global $set_protocols_key_closure (ref $Closure)
+    (struct.new $Closure (ref.func $set_protocols_key_apply) (ref.null $Captures)))
+
+  (func $set_protocols_key (@pub) (result (ref any))
+    (global.get $set_protocols_key_closure))
+
+  ;; lookup_op_key(ctx, proto, t1, t2, t3) -> the impl closure or null.
+  ;; Core of the cascade-miss lookup: reads the registry from the ctx slot
+  ;; and probes it with the packed (proto, t1, t2, t3) key. Callers supply
+  ;; the arg type-ids (0 for unused slots), so the same lookup serves unary,
+  ;; binary and ternary operators.
+  (func $lookup_op_key
+    (param $ctx (ref null any)) (param $proto (ref null any))
+    (param $t1 i32) (param $t2 i32) (param $t3 i32)
+    (result (ref null any))
+    (local $reg (ref null any))
+    (if (ref.is_null (global.get $protocols_key)) (then (return (ref.null any))))
+    (if (ref.is_null (local.get $proto)) (then (return (ref.null any))))
+    (local.set $reg
+      (call $dict_get_any
+        (call $ctx_user (local.get $ctx))
+        (global.get $protocols_key)))
+    (if (ref.is_null (local.get $reg)) (then (return (ref.null any))))
+    (return
+      (call $dict_get
+        (local.get $reg)
+        (call $proto_key
+          (call $proto_id (local.get $proto))
+          (local.get $t1) (local.get $t2) (local.get $t3)))))
+
+  ;; lookup_op_impl(ctx, proto, a, b) -> impl or null. Binary miss-path.
+  (func $lookup_op_impl
+    (param $ctx (ref null any)) (param $proto (ref null any))
+    (param $a (ref null any)) (param $b (ref null any))
+    (result (ref null any))
+    (return_call $lookup_op_key
+      (local.get $ctx) (local.get $proto)
+      (call $type_id_of (local.get $a))
+      (call $type_id_of (local.get $b))
+      (i32.const 0)))
+
+  ;; lookup_op_impl_unary(ctx, proto, a) -> impl or null. Unary miss-path.
+  (func $lookup_op_impl_unary
+    (param $ctx (ref null any)) (param $proto (ref null any))
+    (param $a (ref null any))
+    (result (ref null any))
+    (return_call $lookup_op_key
+      (local.get $ctx) (local.get $proto)
+      (call $type_id_of (local.get $a))
+      (i32.const 0) (i32.const 0)))
 
 
 )

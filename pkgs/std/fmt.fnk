@@ -1,4 +1,27 @@
-{fmt: rt_fmt} = import 'rt/str.wat'
+{register_fmt_tmpl} = import 'rt/str.wat'
+
+{protocol, impl} = import 'std/protocols.fnk'
+{str, concat} = import 'std/str.fnk'
 
 
-fmt = rt_fmt
+fmt = protocol type T:
+  fn T: str
+
+
+# TODO, should really live in str.fnk or close to it
+impl fmt, [str], fn s: s
+
+
+_fmtt = fn parts, out:
+  match parts:
+    []: out
+    [part, ..rest]:
+      s = concat out, fmt part
+      _fmtt rest, s
+
+
+fmt_tmpl = fn parts:
+  _fmtt parts, ''
+
+
+register_fmt_tmpl fmt_tmpl

@@ -1,0 +1,50 @@
+# The built-in `rec` type, reified as a first-class value: usable as a
+# match/guard arm and for protocol dispatch. Stop-gap: every `{}` record
+# reports this single base type (anonymous structural types come with
+# inference). A `{}` literal is a $Rec instance at runtime; get_type resolves
+# it through the uniform $Inst path.
+{RecType} = import 'rt/types.wat'
+{entries: rt_entries} = import 'rt/dict.wat'
+{is_symbol_fn: is_symbol, symbol_to_str_fn: symbol_to_str} = import 'rt/symbols.wat'
+
+{impl} = import 'std/protocols.fnk'
+{fmt} = import 'std/fmt.fnk'
+{repr} = import 'std/repr.fnk'
+{str} = import 'std/str.fnk'
+
+
+rec = RecType
+
+
+repr_kv = fn key, val:
+  match key:
+    is_symbol name:
+      '${symbol_to_str name}: ${repr val}'
+    str key:
+      '${repr key}: ${repr val}'
+    key:
+      '(${repr key}): ${repr val}'
+
+
+# Nested values render via `repr` (strings quoted/escaped), matching how a
+# collection shows its elements -- distinct from the bare `fmt` of the whole.
+repr_rec = fn items:
+  match items:
+    []: ''
+    [[name, val]]:
+      '${repr_kv name, val}'
+    [[name, val], ..rest]:
+      '${repr_kv name, val}, ${repr_rec rest}'
+
+
+
+impl fmt, [rec], fn r:
+  '{${repr_rec rt_entries r}}'
+
+
+impl repr, [rec], fn r:
+  '{${repr_rec rt_entries r}}'
+
+
+
+

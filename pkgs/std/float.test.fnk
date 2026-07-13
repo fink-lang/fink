@@ -1,5 +1,9 @@
 {test, equals, not_equals} = import 'std/testing.fnk'
 {float} = import 'std/float.fnk'
+{fmt} = import 'std/fmt.fnk'
+
+
+
 
 
 test 'float type guard matches a float', fn:
@@ -84,3 +88,12 @@ test 'power float', fn:
   equals
     2.0 ** 0.5
     1.414213562373095
+
+
+
+# ----------------fmt------------------
+
+test 'fmt formats a float via the userland impl', fn:
+  equals
+    fmt 3.5
+    '3.5'

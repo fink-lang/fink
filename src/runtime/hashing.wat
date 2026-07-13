@@ -16,7 +16,6 @@
   (import "rt/num.wat" "Num" (type $Num (sub any)))
   (import "rt/str.wat" "Str" (type $Str (sub any)))
   (import "rt/apply.wat" "Closure" (type $Closure (sub any)))
-  (import "rt/opaque.wat" "Opaque" (type $Opaque (sub any)))
   (import "rt/dict.wat" "Dict" (type $Dict (sub any)))
 
   (import "rt/num.wat" "hash_i31"
@@ -25,9 +24,8 @@
     (func $str_hash_i31 (param (ref $Str)) (result i32)))
   (import "rt/apply.wat" "hash_i31"
     (func $clos_hash_i31 (param (ref $Closure)) (result i32)))
-  (import "rt/opaque.wat" "hash_i31"
-    (func $opaque_hash_i31 (param (ref $Opaque)) (result i32)))
   (import "rt/types.wat" "Type" (type $Type (sub any)))
+  (import "rt/types.wat" "Rec"  (type $Rec_h (sub any)))
   (import "rt/types.wat" "hash_i31"
     (func $type_hash_i31 (param (ref $Type)) (result i32)))
 
@@ -40,7 +38,7 @@
   ;; Unreachable for types that are not valid hash keys (closures,
   ;; collections, templates). The compiler must not emit hash_i31
   ;; calls for those types.
-  (func $hash_i31 (@pub) (@impl "std/hashing.fnk:hash_i31")
+  (func $hash_i31 (@pub)
     (param $key (ref eq))
     (result i32)
 
@@ -76,14 +74,6 @@
             (local.get $key))))
       (return (call $clos_hash_i31)))
 
-    ;; Try $Opaque -- delegate to opaque.wat (owns the opaque hash policy).
-    (block $not_opaque
-      (block $is_opaque (result (ref $Opaque))
-        (br $not_opaque
-          (br_on_cast $is_opaque (ref eq) (ref $Opaque)
-            (local.get $key))))
-      (return (call $opaque_hash_i31)))
-
     ;; Symbols are tagged i31 words -- handled by the i31 arm above (the word
     ;; is its own hash), no symbol-specific arm needed.
 
@@ -99,6 +89,10 @@
     ;; hash(b): order-independent for records (commutative combine of
     ;; per-entry hashes). Only worth doing once records-as-keys are a
     ;; measured hot path. See list.wat / set.wat for the sibling TODOs.
+    ;; A `{}` record is a $Rec (new type system) wrapping a $Dict; both hash to
+    ;; 0 (stubbed, see above). Test $Rec before $Dict so record keys resolve.
+    (if (ref.test (ref $Rec_h) (local.get $key))
+      (then (return (i32.const 0))))
     (block $not_rec
       (block $is_rec (result (ref $Dict))
         (br $not_rec

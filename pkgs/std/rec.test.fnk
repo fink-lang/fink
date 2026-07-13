@@ -1,4 +1,7 @@
 {test, equals, not_equals} = import 'std/testing.fnk'
+{fmt} = import 'std/fmt.fnk'
+{rec} = import 'std/rec.fnk'
+{int} = import 'std/int.fnk'
 
 
 # --- Destructure ---
@@ -300,3 +303,149 @@ test 'rec multiple left-hand substructure binds', fn:
   equals
     [x, m, y, n]
     [{m: 10}, 10, {n: 20}, 20]
+
+
+
+#  ----------------- fmt ---------------------
+
+test 'fmt dispatches on a record', fn:
+  equals
+    fmt {a: 1}
+    '{a: 1}'
+
+test 'fmt dispatches on an empty record', fn:
+  equals
+    fmt {}
+    '{}'
+
+test 'fmt recurses into a nested record', fn:
+  equals
+    fmt {a: {b: 1}}
+    '{a: {b: 1}}'
+
+
+# --- rest binding types ---
+#
+# `{..}` names no type, so it projects to the BASE rec: even a typed source
+# decays to an anonymous rec. It equals the base shape, and is NOT equal to
+# the typed instance it came from. Reads are structural; identity is nominal.
+
+test 'pop-then-rest is a base rec', fn:
+  {a, ..rest} = {a: 1, b: 2, c: 3}
+
+  equals
+    match rest:
+      rec _: 'rec'
+      _: 'other'
+    'rec'
+
+
+test 'pop-then-rest equals base shape', fn:
+  {a, ..rest} = {a: 1, b: 2, c: 3}
+
+  equals
+    rest
+    {b: 2, c: 3}
+
+
+test 'pure-rest of a plain rec is a base rec', fn:
+  {..rest} = {a: 1, b: 2}
+
+  equals
+    match rest:
+      rec _: 'rec'
+      _: 'other'
+    'rec'
+
+
+test 'pure-rest of a typed rec decays to a base rec', fn:
+  Foo = type:
+    foo: int
+
+  {..foo} = Foo{foo: 42}
+
+  equals
+    foo
+    {foo: 42}
+
+  not_equals
+    foo
+    Foo{foo: 42}
+
+
+test 'pure-rest of a typed rec matches rec _, not Foo _', fn:
+  Foo = type:
+    foo: int
+
+  {..foo} = Foo{foo: 42}
+
+  equals
+    match foo:
+      Foo _: 'foo'
+      rec _: 'rec'
+      _: 'other'
+    'rec'
+
+
+test 'a typed rec is not equal to its base shape', fn:
+  Foo = type:
+    foo: int
+
+  not_equals
+    Foo{foo: 42}
+    {foo: 42}
+
+
+
+# --- Formatting ---
+
+test 'rec format empty', fn:
+  equals
+    '${ {} }'
+    '{}'
+
+test 'rec format single field', fn:
+  equals
+    '${ {a: 1} }'
+    '{a: 1}'
+
+test 'rec format nested', fn:
+  equals
+    '${ {a: {b: 1}} }'
+    '{a: {b: 1}}'
+
+test 'rec format bool value', fn:
+  equals
+    '${ {x: true} }'
+    '{x: true}'
+
+test 'rec format string value', fn:
+  equals
+    '${ {name: 'foo \n bar'} }'
+    '{name: \'foo \\n bar\'}'
+
+test 'rec format number value', fn:
+  equals
+    '${ {x: 42} }'
+    '{x: 42}'
+
+test 'rec format float value', fn:
+  equals
+    '${ {pi: 3.14} }'
+    '{pi: 3.14}'
+
+test 'rec format string key', fn:
+  equals
+    '${ {'foo bar': 42} }'
+    '{\'foo bar\': 42}'
+
+test 'rec format expr key', fn:
+  equals
+    '${ {(1 + 2): 42} }'
+    '{(3): 42}'
+
+test 'rec format in template', fn:
+  r = {a: 1}
+  equals
+    'got: ${r}'
+    'got: {a: 1}'

@@ -1,5 +1,4 @@
 {suspend: _suspend, get_ctx, set_ctx} = import 'rt/apply.wat'
-{opaque} = import 'rt/opaque.wat'
 
 suspend = _suspend
 
@@ -61,11 +60,10 @@ init_ctx = fn ctx_id, initial:
 TODO
 ---
 unique = fn:
+  # A monotonic counter: each mint returns a fresh, distinct id.
   {id} = upd_ctx_unique fn {id}:
     {id: id + 1}
-  # Wrap the counter so the identity is nominal (per mint) rather than a
-  # bare int that could collide with a literal under structural equality.
-  opaque id
+  id
 
 upd_ctx_unique = init_ctx unique, {id: 0}
 

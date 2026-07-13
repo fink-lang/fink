@@ -47,6 +47,10 @@
   ;; Stamp a generic-built type's `$type` back-link (see $_type_stamp_fn).
   (import "rt/types.wat" "type_set_type_field"
     (func $type_set_type_field (param (ref null any)) (param (ref null any)) (result (ref null any))))
+  ;; tup_payload -- unwrap a $Tuple `[...]` to its bare $List payload (a bare
+  ;; $List passes through). A spread `[..xs]` into an arg list is a $Tuple.
+  (import "rt/types.wat" "tup_payload"
+    (func $tup_payload (param (ref null any)) (result (ref any))))
 
 
   ;; $Cell — mutable storage cell for a LetRec slot.
@@ -114,7 +118,7 @@
   ;; If ctx is a $Ctx, return its user payload. Otherwise return ctx
   ;; itself -- so callers before any set_ctx still see the bare value
   ;; the host seeded with.
-  (func $ctx_user (param $ctx (ref null any)) (result (ref null any))
+  (func $ctx_user (@pub) (param $ctx (ref null any)) (result (ref null any))
     (local $as_ctx (ref null $Ctx))
     (block $not_ctx
       (block $is (result (ref $Ctx))
@@ -258,8 +262,8 @@
       (param $a (ref null any)) (param $b (ref any))
       (result (ref any))
     (return_call $list_concat
-      (ref.cast (ref $List) (local.get $a))
-      (ref.cast (ref $List) (local.get $b))))
+      (ref.cast (ref $List) (call $tup_payload (local.get $a)))
+      (ref.cast (ref $List) (call $tup_payload (local.get $b)))))
 
 
   ;; -- Apply helpers ---------------------------------------------------

@@ -3,8 +3,7 @@
 ;; A `type:`/`enum:`/`union:` declaration mints a `$Type` value at runtime
 ;; (types are first-class, runtime-first; comptime erasure is the end-state, not
 ;; iteration 1). `$Type` is the reified type-value the design calls for: the same
-;; nominal-wrapper shape as $Opaque (rt/opaque.wat), extended with an
-;; introspection key.
+;; nominal single-field wrapper shape, extended with an introspection key.
 ;;
 ;; Name: a `$Type` carries a `$name` symbol (a tagged i31, rt/symbols.wat) --
 ;; the interned id of its declared ident (`Foo` in `Foo = type: ...`). The
@@ -71,7 +70,7 @@
   (import "rt/set.wat" "SetType" (func $SetType (result (ref $Type))))
   (import "rt/dict.wat" "Dict" (type $Dict (sub any)))
   ;; Direct-style dict helpers: build an empty fields dict and add entries.
-  (import "rt/dict.wat" "_rec_new"
+  (import "rt/dict.wat" "_dict_new"
     (func $dict_new (result (ref $Dict))))
   (import "rt/dict.wat" "_set_field"
     (func $dict_set_field (param (ref null any)) (param (ref null any)) (param (ref null any)) (result (ref null any))))
@@ -81,6 +80,9 @@
     (func $dict_copy_by_keys (param (ref null any)) (param (ref null any)) (result (ref $Dict))))
   (import "rt/list.wat" "List" (type $List (sub any)))
   (import "rt/list.wat" "empty" (func $list_empty (result (ref $List))))
+  (import "rt/list.wat" "list_head" (func $list_head (param (ref $List)) (result (ref any))))
+  (import "rt/list.wat" "list_tail" (func $list_tail (param (ref $List)) (result (ref $List))))
+  (import "rt/list.wat" "is_empty" (func $list_is_empty (param (ref $List)) (result i32)))
   (import "rt/list.wat" "prepend"
     (func $list_prepend (param (ref any)) (param (ref $List)) (result (ref $List))))
   (import "rt/list.wat" "concat"
@@ -219,7 +221,7 @@
   ;; the value-ctor `$new` a flavour mint would have set -- a generic's apply
   ;; builds a type, not a value. Cont-taking; tail-applies cont with the (now
   ;; generic) type. (ctx, type, builder, cont).
-  (func $type_set_new (@pub) (@impl "rt/types.wat:type_set_new")
+  (func $type_set_new (@pub)
     (param $ctx (ref null any))
     (param $type (ref null any)) (param $builder (ref null any))
     (param $cont (ref null any))
@@ -270,7 +272,11 @@
   ;; HAMT copy-on-write).
   (type $TypeTable (array (mut (ref null $Type))))
   (global $type_table (mut (ref null $TypeTable)) (ref.null none))
-  (global $type_count (mut i32) (i32.const 0))
+  ;; Type-ids start at 1: id 0 is RESERVED as the "no type" sentinel. The
+  ;; protocol-dispatch key packs up to three type-ids into one i64 (16 bits
+  ;; each) and uses 0 in a slot to mean "no arg of this arity", so a real
+  ;; type must never carry id 0. Slot 0 of the arena stays null.
+  (global $type_count (mut i32) (i32.const 1))
 
   ;; register_type(t) -> t. Append `t` to the table (growing if full), stamp its
   ;; `$id`, bump the count. Returns `t` (now carrying its id) for chaining.
@@ -328,6 +334,22 @@
       (call $make_ctor (ref.func $_tuple_ctor) (local.get $t)))
     (local.get $t))
 
+  ;; new_based_type(name, base) -> a fresh registered plain $Type deriving from
+  ;; `base` (null for a root). For nominal guard/dispatch-only intrinsics that
+  ;; are never applied to build a value (their instance is constructed by native
+  ;; syntax, e.g. the three range flavours built by `..`/`...`): `$new` stays
+  ;; inert. The $base link lets is_instance's chain-walk satisfy a base guard
+  ;; (a `Range _` matches any flavour), mirroring rec/tuple typed subtypes.
+  (func $new_based_type (@pub)
+    (param $name (ref i31)) (param $base (ref null $Type)) (result (ref $Type))
+    (call $register_type
+      (struct.new $Type
+        (local.get $name)
+        (i32.const 0)                    ;; $id (stamped by register_type)
+        (ref.null none) (ref.null none)  ;; $type, $new
+        (local.get $base)                ;; $base
+        (i32.const 0))))                 ;; $generic (0 = concrete)
+
   ;; -- flavour mint helpers --------------------------------------------
   ;;
   ;; Low-level minters for the three constructible flavours. Each owns the sole
@@ -355,6 +377,196 @@
     (struct.set $Type $new (local.get $t)
       (call $make_ctor (ref.func $_rec_ctor) (local.get $t)))
     (local.get $t))
+
+  ;; -- base Rec type singleton -----------------------------------------
+  ;;
+  ;; The `rec` type reifies the built-in record as a first-class $Type, so a
+  ;; `{}` literal is a $Rec instance of it (not a bare $Dict). Stop-gap: every
+  ;; rec shares this one base type; per-literal anonymous structural types
+  ;; (fields inferred) come with inference. NAME: reserved `rec` symbol -- id 20
+  ;; -> (20 << 3) | 0b010 = 162; MUST equal reserved_symbol_word("rec").
+  ;; Registered at start (rt/start.wat) before any rec is built.
+  (global $type_RecType (mut (ref null $Type)) (ref.null none))
+
+  (func $register_RecType (@pub)
+    (if (ref.is_null (global.get $type_RecType))
+      (then
+        (global.set $type_RecType
+          (call $new_rec_type (ref.i31 (i32.const 162))
+            (ref.null none) (ref.null none))))))
+
+  ;; RecType() -> the base `rec` type-singleton. Imported into std/rec.fnk as
+  ;; `rec`; every `{}` record is a $Rec instance of it, so get_type/is_instance
+  ;; resolve records through the uniform $Inst path (no bare-$Dict special case).
+  (func $RecType (@pub) (result (ref $Type))
+    (ref.as_non_null (global.get $type_RecType)))
+
+  ;; wrap_rec(dict) -> a $Rec instance of the base rec type wrapping `dict`.
+  ;; The single place a bare $Dict payload becomes a first-class record value;
+  ;; dict.wat's $_rec_new calls this so `{}` enters the type system as an $Inst.
+  (func $wrap_rec (@pub) (param $dict (ref null any)) (result (ref any))
+    (struct.new $Rec
+      (struct.get $Type $id (call $RecType))
+      (ref.cast (ref $Dict) (local.get $dict))))
+
+  ;; rec_payload(x) -> the $Dict backing a record. A $Rec (userland `{}`) yields
+  ;; its wrapped payload; a bare $Dict (internal runtime dict) passes through.
+  ;; The unwrap dict.wat ops use so they operate on the $Dict regardless.
+  (func $rec_payload (@pub) (param $x (ref null any)) (result (ref any))
+    (if (ref.test (ref $Rec) (local.get $x))
+      (then (return
+        (ref.as_non_null (struct.get $Rec $rec_payload (ref.cast (ref $Rec) (local.get $x)))))))
+    (ref.as_non_null (local.get $x)))
+
+  ;; is_base_rec(x) -> 1 if x is a $Rec of the base (anonymous) rec type -- a
+  ;; plain `{}` record, as opposed to a typed `Foo{..}` instance. Lets the
+  ;; formatter render `{...}` for base recs but keep the nominal name for typed.
+  (func $is_base_rec (@pub) (param $x (ref null any)) (result i32)
+    (if (i32.eqz (ref.test (ref $Rec) (local.get $x)))
+      (then (return (i32.const 0))))
+    (i32.eq
+      (struct.get $Inst $type_id (ref.cast (ref $Inst) (local.get $x)))
+      (struct.get $Type $id (call $RecType))))
+
+  ;; -- Base tuple type (parallels the base rec type above) -------------
+  ;; Reserved `tuple` symbol -> word (21<<3)|0b010 = 170. Registered at bootstrap
+  ;; before any tuple is built. Stop-gap: every `[...]` literal is a $Tuple of
+  ;; this single base type; `list` (variable arity / statically-unknowable shape)
+  ;; is discriminated out later, once inference can decide it.
+  (global $type_TupleType (mut (ref null $Type)) (ref.null none))
+
+  (func $register_TupleType (@pub)
+    (if (ref.is_null (global.get $type_TupleType))
+      (then
+        (global.set $type_TupleType
+          (call $new_tuple_type (ref.i31 (i32.const 170))
+            (ref.null none) (ref.null none))))))
+
+  ;; TupleType() -> the base `tuple` type-singleton. Imported into std/tuple.fnk
+  ;; as `tuple`; every `[...]` literal is a $Tuple instance of it, so get_type/
+  ;; is_instance resolve tuples through the uniform $Inst path (no bare-$List
+  ;; special case).
+  (func $TupleType (@pub) (result (ref $Type))
+    (ref.as_non_null (global.get $type_TupleType)))
+
+  ;; wrap_tuple(list) -> a $Tuple instance of the base tuple type wrapping `list`.
+  ;; The single place a bare $List payload becomes a first-class tuple value;
+  ;; list.wat's seq ops call this so `[...]` enters the type system as an $Inst.
+  (func $wrap_tuple (@pub) (param $list (ref null any)) (result (ref any))
+    (struct.new $Tuple
+      (struct.get $Type $id (call $TupleType))
+      (ref.cast (ref $List) (local.get $list))))
+
+  ;; tup_payload(x) -> the $List backing a tuple. A $Tuple (userland `[...]`)
+  ;; yields its wrapped payload; a bare $List (internal runtime list) passes
+  ;; through. The unwrap list.wat ops use so they operate on the $List regardless.
+  (func $tup_payload (@pub) (param $x (ref null any)) (result (ref any))
+    (if (ref.test (ref $Tuple) (local.get $x))
+      (then (return
+        (ref.as_non_null (struct.get $Tuple $tup_payload (ref.cast (ref $Tuple) (local.get $x)))))))
+    (ref.as_non_null (local.get $x)))
+
+  ;; -- $Range construction / accessors ---------------------------------
+  ;; types.wat owns the $Range struct surface (the struct is defined here for
+  ;; WasmGC supertype ordering), so range.wat drives ranges through these
+  ;; helpers and imports $Range only opaquely.
+
+  ;; A range is a $Tuple instance of a flavour tuple-type (RangeExcl / RangeIncl
+  ;; carry positionals [start, end]; RangeFrom carries [start]). So a range
+  ;; destructures positionally like any typed tuple -- `(RangeExcl s, e) = r`.
+  ;; These helpers build/read the payload $List; range.wat drives ranges through
+  ;; them without touching the tuple internals.
+
+  ;; new_range2(type_id, start, end) -> a $Tuple of flavour `type_id`, payload
+  ;; [start, end]. For RangeExcl / RangeIncl.
+  (func $new_range2 (@pub)
+    (param $type_id i32) (param $start (ref any)) (param $end (ref any))
+    (result (ref any))
+    (struct.new $Tuple
+      (local.get $type_id)
+      (call $list_prepend (local.get $start)
+        (call $list_prepend (local.get $end) (call $list_empty)))))
+
+  ;; new_range1(type_id, start) -> a $Tuple of flavour `type_id`, payload
+  ;; [start]. For RangeFrom (open).
+  (func $new_range1 (@pub)
+    (param $type_id i32) (param $start (ref any))
+    (result (ref any))
+    (struct.new $Tuple
+      (local.get $type_id)
+      (call $list_prepend (local.get $start) (call $list_empty))))
+
+  ;; is_range(x) -> 1 if x is a range value: a $Tuple whose flavour type derives
+  ;; from the base `Range`. (Ranges are typed tuples, so this is an instance/
+  ;; base-chain check, not a wasm-type test.) The base `Range` singleton is held
+  ;; by range.wat; types.wat learns its arena id via register_range_base.
+  (global $range_base_id (mut i32) (i32.const -1))
+  (func $register_range_base (@pub) (param $id i32)
+    (global.set $range_base_id (local.get $id)))
+  (func $is_range (@pub) (param $x (ref null any)) (result i32)
+    (if (i32.eqz (ref.test (ref $Tuple) (local.get $x)))
+      (then (return (i32.const 0))))
+    ;; walk the flavour type's base chain looking for the base Range id
+    (return (call $type_base_chain_has
+      (call $get_type (local.get $x))
+      (global.get $range_base_id))))
+
+  ;; type_base_chain_has(t, id) -> 1 if `t` or any of its $base ancestors has
+  ;; arena id `id`. Shared base-chain walk (is_instance uses the same shape).
+  (func $type_base_chain_has (param $t (ref null $Type)) (param $id i32) (result i32)
+    (local $cur (ref null $Type))
+    (local.set $cur (local.get $t))
+    (block $done
+      (loop $walk
+        (br_if $done (ref.is_null (local.get $cur)))
+        (if (i32.eq (call $type_arena_id (ref.as_non_null (local.get $cur))) (local.get $id))
+          (then (return (i32.const 1))))
+        (local.set $cur (struct.get $Type $base (ref.as_non_null (local.get $cur))))
+        (br $walk)))
+    (i32.const 0))
+
+  ;; range_start(r) / range_end(r) -> the bounds from the tuple payload. `end` is
+  ;; null for an open (RangeFrom) range (single-element payload).
+  (func $range_start (@pub) (param $r (ref null any)) (result (ref any))
+    (call $list_head
+      (ref.cast (ref $List) (struct.get $Tuple $tup_payload (ref.cast (ref $Tuple) (local.get $r))))))
+
+  (func $range_end (@pub) (param $r (ref null any)) (result (ref null any))
+    (local $tail (ref $List))
+    (local.set $tail
+      (call $list_tail
+        (ref.cast (ref $List) (struct.get $Tuple $tup_payload (ref.cast (ref $Tuple) (local.get $r))))))
+    (if (call $list_is_empty (local.get $tail))
+      (then (return (ref.null none))))
+    (call $list_head (local.get $tail)))
+
+  ;; is_base_tuple(x) -> 1 if x is a $Tuple of the base tuple type -- a plain
+  ;; `[...]` literal, as opposed to a typed `Foo(..)` instance. Lets the
+  ;; formatter render `[...]` for base tuples but keep the nominal name for typed.
+  (func $is_base_tuple (@pub) (param $x (ref null any)) (result i32)
+    (if (i32.eqz (ref.test (ref $Tuple) (local.get $x)))
+      (then (return (i32.const 0))))
+    (i32.eq
+      (struct.get $Inst $type_id (ref.cast (ref $Inst) (local.get $x)))
+      (struct.get $Type $id (call $TupleType))))
+
+  ;; project_base_rec(x) -> x cast to the base rec type. A $Rec (typed `Foo{..}`
+  ;; or already-base `{}`) is re-wrapped as a base $Rec, dropping any nominal
+  ;; tag (the `{..}` pattern names no type, so it projects to base). Anything
+  ;; that is NOT a $Rec (a bare $Dict, an $Enum, ...) passes through unchanged,
+  ;; so is_rec_like still classifies those. Idempotent on a base rec.
+  (func $project_base_rec (@pub) (param $x (ref null any)) (result (ref null any))
+    (if (ref.test (ref $Rec) (local.get $x))
+      (then (return (call $wrap_rec (call $rec_payload (local.get $x))))))
+    (local.get $x))
+
+  ;; project_base_tuple(x) -> x cast to the base tuple type. Mirrors
+  ;; project_base_rec: a $Tuple is re-wrapped as a base $Tuple; a bare $List
+  ;; (or $Set, ...) passes through so is_seq_like still classifies it.
+  (func $project_base_tuple (@pub) (param $x (ref null any)) (result (ref null any))
+    (if (ref.test (ref $Tuple) (local.get $x))
+      (then (return (call $wrap_tuple (call $tup_payload (local.get $x))))))
+    (local.get $x))
 
   ;; new_tuple_type(name, base, positionals) -> a fresh registered $TupleType,
   ;; with its value-ctor closure ($_tuple_ctor over K) attached to `$new`.
@@ -409,7 +621,7 @@
   ;; interned id, or the null-name symbol for an anonymous `type _`).
   ;; Op calling convention: (ctx, name, cont) -- tail-applies cont with the
   ;; new type value. Starts with an empty fields dict.
-  (func $new_type (@pub) (@impl "rt/types.wat:new_type")
+  (func $new_type (@pub)
     (param $ctx (ref null any))
     (param $name (ref null any))
     (param $cont (ref null any))
@@ -428,7 +640,7 @@
   ;;     then set this field. HAMT structural sharing keeps the seed copy cheap.
   ;; Cont-taking; tail-applies cont with the (possibly new) node. (key, val) are
   ;; the field name and its type value.
-  (func $type_set_field (@pub) (@impl "rt/types.wat:type_set_field")
+  (func $type_set_field (@pub)
     (param $ctx (ref null any))
     (param $type (ref null any)) (param $key (ref null any)) (param $val (ref null any))
     (param $cont (ref null any))
@@ -446,13 +658,15 @@
               (struct.get $RecType $fields (local.get $rt))
               (local.get $key) (local.get $val))))
         (return_call $apply_1 (local.get $ctx) (local.get $rt) (local.get $cont))))
-    ;; Otherwise wrap: new $RecType based on current. Seed fields from current if
-    ;; it is a $RecType (it is not, here), else empty.
+    ;; Otherwise wrap: new $RecType based on the base rec type, so every record
+    ;; type IS-A `rec` (the guard's base-walk reaches RecType). The seed node
+    ;; (`type _`) is a bare classifier with no fields; the base rec type is the
+    ;; right structural parent.
     (return_call $apply_1
       (local.get $ctx)
       (call $new_rec_type
         (struct.get $Type $name (local.get $t))
-        (local.get $t)                   ;; $base
+        (call $RecType)                  ;; $base -- all rec types derive from `rec`
         (ref.cast (ref $Dict)
           (call $dict_set_field (call $dict_new) (local.get $key) (local.get $val))))
       (local.get $cont)))
@@ -467,7 +681,7 @@
   ;;     starts a fresh positional run on the current node as base.)
   ;; $positionals is reverse-stored (cons-prepend); readers reverse.
   ;; Cont-taking; tail-applies cont with the (possibly new) node. (ctx, type, val, cont).
-  (func $type_push (@pub) (@impl "rt/types.wat:type_push")
+  (func $type_push (@pub)
     (param $ctx (ref null any))
     (param $type (ref null any)) (param $val (ref null any))
     (param $cont (ref null any))
@@ -486,7 +700,7 @@
       (local.get $ctx)
       (call $new_tuple_type
         (struct.get $Type $name (local.get $t))
-        (local.get $t)                   ;; $base
+        (call $TupleType)                ;; $base -- all tuple types derive from `tuple`
         (call $list_prepend (ref.cast (ref any) (local.get $val)) (call $list_empty)))
       (local.get $cont)))
 
@@ -499,7 +713,7 @@
   ;; readers reverse); fn_type_result sets `$result`. All cont-taking.
 
   ;; new_fn_type(ctx, name, cont) -- mint an empty `$FnType` (null params/result).
-  (func $new_fn_type (@pub) (@impl "rt/types.wat:new_fn_type")
+  (func $new_fn_type (@pub)
     (param $ctx (ref null any))
     (param $name (ref null any))
     (param $cont (ref null any))
@@ -509,7 +723,7 @@
       (local.get $cont)))
 
   ;; fn_type_param(ctx, fntype, param_type, cont) -- cons-prepend an arg type.
-  (func $fn_type_param (@pub) (@impl "rt/types.wat:fn_type_param")
+  (func $fn_type_param (@pub)
     (param $ctx (ref null any))
     (param $fntype (ref null any)) (param $param (ref null any))
     (param $cont (ref null any))
@@ -525,7 +739,7 @@
     (return_call $apply_1 (local.get $ctx) (local.get $ft) (local.get $cont)))
 
   ;; fn_type_result(ctx, fntype, result_type, cont) -- set the result type.
-  (func $fn_type_result (@pub) (@impl "rt/types.wat:fn_type_result")
+  (func $fn_type_result (@pub)
     (param $ctx (ref null any))
     (param $fntype (ref null any)) (param $result (ref null any))
     (param $cont (ref null any))
@@ -562,6 +776,41 @@
     (param $t (ref null any)) (result (ref null any))
     (struct.get $FnType $result (ref.cast (ref $FnType) (local.get $t))))
 
+  ;; type_arena_id(t) -> the dense i32 arena id of a $Type. This is the
+  ;; scalar used to key protocol dispatch (see rt/protocols.wat register/
+  ;; resolve). For a value's type, use type_id_of.
+  (func $type_arena_id (@pub)
+    (param $t (ref null any)) (result i32)
+    (struct.get $Type $id (ref.cast (ref $Type) (local.get $t))))
+
+  ;; type_id_of(val) -> the dense i32 arena id of a value's nominal type.
+  ;; Resolves the value's $Type via get_type, then reads its arena id.
+  (func $type_id_of (@pub)
+    (param $val (ref null any)) (result i32)
+    (call $type_arena_id (call $get_type (local.get $val))))
+
+  ;; fn_param_type_id(fntype, idx) -> the arena id of the idx-th parameter
+  ;; type of a $FnType. `$params` is REVERSE-stored (cons-prepended), so a
+  ;; declared `fn A, B:` yields the list [B, A]; idx is the position in that
+  ;; stored (reversed) order -- idx 0 is the LAST declared param. Callers
+  ;; (register/resolve) must use the same convention on both sides so the
+  ;; packed key matches; they need not un-reverse.
+  (func $fn_param_type_id (@pub)
+    (param $fntype (ref null any)) (param $idx i32) (result i32)
+    (local $lst (ref $List))
+    (local $i i32)
+    (local.set $lst
+      (ref.cast (ref $List)
+        (struct.get $FnType $params (ref.cast (ref $FnType) (local.get $fntype)))))
+    (local.set $i (local.get $idx))
+    (block $done
+      (loop $walk
+        (br_if $done (i32.eqz (local.get $i)))
+        (local.set $lst (call $list_tail (local.get $lst)))
+        (local.set $i (i32.sub (local.get $i) (i32.const 1)))
+        (br $walk)))
+    (call $type_arena_id (call $list_head (local.get $lst))))
+
 
   ;; -- type_inherit ----------------------------------------------------
   ;;
@@ -577,7 +826,7 @@
   ;; base-derived node. The new node keeps the DERIVED type's own `$name` (read
   ;; off `$type`, the prior seed -- e.g. `FooBar`), NOT base's: a derived type
   ;; reprs under its own name. Cont-taking. (ctx, type, base, cont).
-  (func $type_inherit (@pub) (@impl "rt/types.wat:type_inherit")
+  (func $type_inherit (@pub)
     (param $ctx (ref null any))
     (param $type (ref null any)) (param $base (ref null any))
     (param $cont (ref null any))
@@ -643,7 +892,7 @@
   ;;
   ;; Mint a fresh `$Union` with an empty member set. Seed constructor, same
   ;; `$name`-symbol convention as new_type. (ctx, name, cont).
-  (func $new_union (@pub) (@impl "rt/types.wat:new_union")
+  (func $new_union (@pub)
     (param $ctx (ref null any))
     (param $name (ref null any))
     (param $cont (ref null any))
@@ -664,7 +913,7 @@
   ;;
   ;; Add a member type-ref to the union's member set. Cont-taking accretion.
   ;; (ctx, union, member, cont).
-  (func $union_add (@pub) (@impl "rt/types.wat:union_add")
+  (func $union_add (@pub)
     (param $ctx (ref null any))
     (param $union (ref null any)) (param $member (ref null any))
     (param $cont (ref null any))
@@ -699,7 +948,7 @@
   ;; lookup (`op_in`, a HAMT `has`) instead of iterating members: walk the
   ;; instance's type chain and probe each link against the member set.
   ;; Non-instances are never members.
-  (func $is_union_member (@pub) (@impl "rt/types.wat:is_union_member")
+  (func $is_union_member (@pub)
     (param $val (ref null any)) (param $union (ref null any)) (result i32)
     (local $members (ref $Set))
     (local $t (ref null $Type))
@@ -750,7 +999,7 @@
   ;;
   ;; Mint a fresh `$Enum` with an empty cases dict. Seed constructor.
   ;; (ctx, name, cont).
-  (func $new_enum (@pub) (@impl "rt/types.wat:new_enum")
+  (func $new_enum (@pub)
     (param $ctx (ref null any))
     (param $name (ref null any))
     (param $cont (ref null any))
@@ -771,7 +1020,7 @@
   ;;
   ;; Add a case (name -> member-type) to an enum. Cont-taking accretion
   ;; (mirrors type_set_field). (ctx, enum, name, member_type, cont).
-  (func $enum_add (@pub) (@impl "rt/types.wat:enum_add")
+  (func $enum_add (@pub)
     (param $ctx (ref null any))
     (param $enum (ref null any)) (param $name (ref null any)) (param $member (ref null any))
     (param $cont (ref null any))
@@ -801,7 +1050,7 @@
   ;; The enum's case dict (name -> case-type). `Enum.Case` member access reads
   ;; a case type out of here (op_dot delegates to dict lookup on this). Keeps
   ;; the `$cases` field internal to types.wat; callers get the $Dict.
-  (func $enum_cases (@pub) (@impl "rt/types.wat:enum_cases")
+  (func $enum_cases (@pub)
     (param $enum (ref null any)) (result (ref null any))
     (struct.get $Enum $cases (ref.cast (ref $Enum) (local.get $enum))))
 
@@ -827,7 +1076,9 @@
       (local.get $ctx)
       (struct.new $Rec
         (struct.get $Type $id (call $ctor_type (local.get $caps)))
-        (ref.cast (ref $Dict) (call $args_head (call $args_tail (local.get $args)))))
+        ;; The `Foo{..}` payload is built by a `{}` literal, now a $Rec -- unwrap
+        ;; to its $Dict before re-tagging with the nominal type.
+        (ref.cast (ref $Dict) (call $rec_payload (call $args_head (call $args_tail (local.get $args))))))
       (call $args_head (local.get $args))))
 
   ;; $_tuple_ctor(caps=[K], ctx, args) -> $Tuple. The real-args list is the payload.
@@ -852,6 +1103,18 @@
         (struct.get $Type $id (call $ctor_type (local.get $caps)))
         (ref.as_non_null (call $args_head (call $args_tail (local.get $args)))))
       (call $args_head (local.get $args))))
+
+  ;; tag_fn(type, closure) -> $FnInst -- tag `closure` as an instance of `type`,
+  ;; the raw form of what `$_fn_ctor` does on a fn-type application. Used by the
+  ;; protocol dispatcher: a `protocol P` closure is tagged with P's type-id so
+  ;; the dispatcher is a genuine typed function (a `P` guard recognizes it),
+  ;; not a bare closure. `type` may be a generic $Type (e.g. OpPlus) -- only its
+  ;; arena id is read; no fn-type shape is required.
+  (func $tag_fn (@pub)
+      (param $type (ref null any)) (param $closure (ref null any)) (result (ref any))
+    (struct.new $FnInst
+      (struct.get $Type $id (ref.cast (ref $Type) (local.get $type)))
+      (ref.as_non_null (local.get $closure))))
 
   ;; is_generic_type(t) -> i32 -- read the `$generic` flag. 1 once type_set_new
   ;; has made the type generic (applying it binds params -> a concrete type),
@@ -936,7 +1199,9 @@
           (i32.eqz (call $is_generic_type (local.get $callee))))
       (then (call $panic (i32.const 4))))         ;; NotATupleType
     (local.set $cont (call $args_head (local.get $args)))
-    (local.set $seq  (call $args_head (call $args_tail (local.get $args))))
+    ;; The spread `[...]` is a $Tuple wrapping a $List -- unwrap to the bare
+    ;; $List the args ABI prepends onto.
+    (local.set $seq  (call $tup_payload (call $args_head (call $args_tail (local.get $args)))))
     (return_call $apply_3
       (call $args_prepend
         (local.get $cont)
@@ -1022,14 +1287,41 @@
 
   ;; -- get_type --------------------------------------------------------
   ;;
-  ;; The single accessor for an instance's nominal `$Type`. Every reader goes
-  ;; through here instead of reading `$Inst.$type` directly, so the storage can
-  ;; later move (to an id + arena table) without touching call sites.
+  ;; The single accessor for a value's nominal `$Type`. A user-declared-type
+  ;; value is an $Inst carrying its type-id; every reader goes through here
+  ;; instead of reading `$Inst.$type` directly, so the storage can later move
+  ;; without touching call sites.
+  ;;
+  ;; Intrinsics (str/int/float/set/bool) keep a native WASM rep with no $Inst
+  ;; wrapper, so their type is recovered by testing the rep and returning the
+  ;; registered singleton -- the value->type inverse of is_instance's
+  ;; type->value cascade (same intrinsic set, same singletons). This lets
+  ;; value->type-id dispatch (protocol registry keying) work on scalars, not
+  ;; just $Inst values.
   (func $get_type (@pub)
     (param $val (ref null any)) (result (ref $Type))
-    (ref.as_non_null
-      (call $type_table_get
-        (struct.get $Inst $type_id (ref.cast (ref $Inst) (local.get $val))))))
+    (if (ref.test (ref $Inst) (local.get $val))
+      (then
+        (return
+          (ref.as_non_null
+            (call $type_table_get
+              (struct.get $Inst $type_id (ref.cast (ref $Inst) (local.get $val))))))))
+    (if (ref.test (ref $Str) (local.get $val))
+      (then (return (call $StrType))))
+    (if (ref.test (ref $Int) (local.get $val))
+      (then (return (call $IntType))))
+    (if (ref.test (ref $F64) (local.get $val))
+      (then (return (call $FloatType))))
+    (if (ref.test (ref $Set) (local.get $val))
+      (then (return (call $SetType))))
+    ;; bool: an i31 whose word is 0/1 (a symbol is an i31 with word >= 2).
+    (if (ref.test (ref i31) (local.get $val))
+      (then
+        (if (i32.le_u (i31.get_u (ref.cast (ref i31) (local.get $val))) (i32.const 1))
+          (then (return (call $BoolType))))))
+    ;; Not an $Inst and not a known intrinsic: no nominal type (traps the
+    ;; non-null cast, as before).
+    (ref.as_non_null (ref.null $Type)))
 
   ;; type_id_eq(a, b) -> 1 if two types are the same, by their dense arena $id.
   ;; Replaces ref.eq for type identity: every $Type has a unique registered id,
@@ -1066,12 +1358,18 @@
     (param $val (ref null any)) (param $target (ref null any))
     (result (ref null any))
     (if (ref.test (ref $RecType) (local.get $target))
-      (then (return
-        (struct.new $Rec
-          (struct.get $Type $id (ref.cast (ref $Type) (local.get $target)))
-          (call $dict_copy_by_keys
-            (struct.get $RecType $fields (ref.cast (ref $RecType) (local.get $target)))
-            (call $inst_payload (local.get $val)))))))
+      (then
+        ;; The base `rec` type has no field schema ($fields null): nothing to
+        ;; project to, so a `rec _` guard passes the value through unchanged.
+        (if (ref.is_null
+              (struct.get $RecType $fields (ref.cast (ref $RecType) (local.get $target))))
+          (then (return (local.get $val))))
+        (return
+          (struct.new $Rec
+            (struct.get $Type $id (ref.cast (ref $Type) (local.get $target)))
+            (call $dict_copy_by_keys
+              (struct.get $RecType $fields (ref.cast (ref $RecType) (local.get $target)))
+              (call $inst_payload (local.get $val)))))))
     (local.get $val))
 
 

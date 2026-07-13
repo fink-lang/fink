@@ -1,5 +1,14 @@
-{repr: rt_repr} = import 'rt/repr.wat'
+{protocol, impl} = import 'std/protocols.fnk'
+{str, quote} = import 'std/str.fnk'
 
 
+# The value-rendering protocol: a source-faithful representation (strings
+# quoted/escaped), as distinct from `fmt`'s bare display form. Collections
+# render their elements via `repr`.
+repr = protocol type T:
+  fn T: str
 
-repr = rt_repr
+
+impl repr, [str], fn s:
+  quote s
+

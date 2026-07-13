@@ -1,0 +1,51 @@
+# The built-in range types, reified as first-class values. A range literal
+# (`0..10`, `0...10`, `0..`) is a $Inst of one of three nominal flavour types:
+#   RangeExcl  `start..end`   -- exclusive upper bound
+#   RangeIncl  `start...end`  -- inclusive upper bound
+#   RangeFrom  `start..`      -- open (no upper bound)
+# All three derive from a base `Range`, so a `Range _` guard matches any flavour
+# while each flavour stays a distinct type userland can impl protocols for.
+{RangeType, RangeExcl: rt_excl, RangeIncl: rt_incl, RangeFrom: rt_from} = import 'rt/range.wat'
+
+{fmt} = import 'std/fmt.fnk'
+{impl} = import 'std/protocols.fnk'
+{repr} = import 'std/repr.fnk'
+
+
+# The base `range` type: a `range _` guard matches any flavour (excl/incl/from).
+range = RangeType
+
+# The three flavour types, exported for userland (per-flavour protocol impls
+# and positional destructure: `(RangeExcl s, e) = r`).
+RangeExcl = rt_excl
+RangeIncl = rt_incl
+RangeFrom = rt_from
+
+
+# fmt a range per flavour by positionally destructuring it (each flavour is a
+# positional type: RangeExcl/RangeIncl carry (start, end); RangeFrom carries
+# (start)). A real userland formatter -- values render via fmt recursively.
+impl fmt, [RangeExcl], fn r:
+  (RangeExcl s, e) = r
+  '${s}..${e}'
+
+impl fmt, [RangeIncl], fn r:
+  (RangeIncl s, e) = r
+  '${s}...${e}'
+
+impl fmt, [RangeFrom], fn r:
+  (RangeFrom s) = r
+  '${s}..'
+
+
+impl repr, [RangeExcl], fn r:
+  (RangeExcl s, e) = r
+  '${s}..${e}'
+
+impl repr, [RangeIncl], fn r:
+  (RangeIncl s, e) = r
+  '${s}...${e}'
+
+impl repr, [RangeFrom], fn r:
+  (RangeFrom s) = r
+  '${s}..'

@@ -1,0 +1,37 @@
+{register, resolve, set_protocols_key, proto_dispatcher} = import 'rt/protocols.wat'
+{unique, init_ctx, get_ctx_for} = import 'std/effects.fnk'
+
+
+protocols = unique _
+
+upd_ctx = init_ctx protocols, {}
+
+# Hand the registry ctx-slot key to protocols.wat so the operator
+# cascade-miss path can reach the registry (ctx.(protocols)).
+set_protocols_key protocols
+
+
+protocol = fn ProtocolType:
+  dispatch = proto_dispatcher ProtocolType, fn ..args:
+    reg = get_ctx_for protocols
+    impl_fn = resolve reg, dispatch, ..args
+    impl_fn ..args
+  dispatch
+
+
+
+# Stop-gap: both `protocol` and `impl` are userland stand-ins for future
+# compiler constructs. When protocol declaration and `impl` become
+# compiler-understood, the compiler generates the dispatcher (or the
+# operator cascade-miss path serves it) and unifies an impl fn's inferred
+# type against the protocol generic -- so these userland fns disappear and
+# the explicit `arg_types` list goes with them. Until inference lands,
+# `arg_types` is handed in because there is no way to recover the dispatch
+# types from a plain impl fn. The substrate below (registry ctx slot,
+# register/resolve) is what the compiler-generated code will call into, and
+# stays.
+impl = fn proto, arg_types, impl_fn:
+  upd_ctx fn reg:
+    register reg, proto, arg_types, impl_fn
+
+  impl_fn

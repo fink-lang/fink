@@ -630,7 +630,9 @@ fn lower_fn(
     let local = ctx.alloc_local(&name);
     ctx.bind(pid, local);
     if is_spread {
-      let i = push_local_set(lcx.frag, local, op_local(l_args_p));
+      // `fn ..args` binds a base tuple: the ABI args list names no type, so it
+      // projects to the anonymous base tuple (matches `tuple _`, formats, etc).
+      let i = push_call(lcx.frag, lcx.rt.wrap_tuple(), vec![op_local(l_args_p)], Some(local));
       ctx.instrs.push(i);
     } else {
       let i = push_call(lcx.frag, lcx.rt.args_head(), vec![op_local(l_args_p)], Some(local));
@@ -2332,7 +2334,7 @@ fn box_lit(frag: &mut Fragment, rt: &Runtime, lit: &LitVal, into: LocalIdx) -> I
     LitVal::Decimal { coeff, exp } => push_struct_new(frag, rt.decimal_(),
       vec![lit_i64(*coeff), lit_i32(*exp)], into),
     LitVal::Bool(b) => push_ref_i31(frag, lit_i32(if *b { 1 } else { 0 }), into),
-    LitVal::EmptySeq => push_call(frag, rt.args_empty(), vec![], Some(into)),
+    LitVal::EmptySeq => push_call(frag, rt.tuple_empty(), vec![], Some(into)),
     LitVal::EmptyRec => push_call(frag, rt.rec_empty(), vec![], Some(into)),
     LitVal::Str(bytes) => {
       if bytes.is_empty() {

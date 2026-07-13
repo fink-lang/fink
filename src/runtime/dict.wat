@@ -48,11 +48,36 @@
   (import "rt/str.wat" "ByteArray" (type $ByteArray (array (mut i8))))
   (import "rt/symbols.wat" "is_symbol" (func $is_symbol (param (ref null any)) (result i32)))
 
+  ;; $List for rec_entries: a record reified as [[key, val], ...].
+  (import "rt/list.wat" "List" (type $List (sub any) (struct)))
+  (import "rt/list.wat" "empty" (func $list_empty (result (ref $List))))
+  (import "rt/list.wat" "prepend"
+    (func $list_prepend (param $head (ref any)) (param $tail (ref $List)) (result (ref $List))))
+
+  ;; Fn3 machinery -- to expose rec_entries as a fink-callable closure (the
+  ;; reflect stop-gap). Mirrors int_to_str / float_to_str.
+  (import "rt/apply.wat" "Fn3" (type $Fn3 (func (param (ref null any) (ref null any) (ref null any)))))
+  (import "rt/apply.wat" "Closure" (type $Closure (sub any)))
+  (import "rt/apply.wat" "Captures" (type $Captures (array (mut (ref null any)))))
+  (import "rt/apply.wat" "args_head" (func $args_head (param (ref null any)) (result (ref any))))
+  (import "rt/apply.wat" "args_tail" (func $args_tail (param (ref null any)) (result (ref null any))))
+
   ;; Func imports
   (import "rt/hashing.wat"  "hash_i31"
     (func $hash_i31 (param $key (ref eq)) (result i32)))
   (import "rt/protocols.wat" "deep_eq"
     (func $deep_eq (param $a (ref eq)) (param $b (ref eq)) (result i32)))
+  ;; A userland `{}` record is a $Rec instance (new type system) wrapping a $Dict
+  ;; payload, so records resolve through get_type/is_instance's uniform $Inst
+  ;; path -- no bare-$Dict special case. The CPS ops ($_rec_new / rec_put /
+  ;; rec_merge / rec_pop, reached from `{}` literals) produce and preserve $Rec;
+  ;; internal runtime dicts use the direct ops + $_dict_new and stay bare $Dict.
+  ;; $as_impl unwraps either to the $DictImpl the HAMT logic works on.
+  (import "rt/types.wat" "Rec" (type $Rec (sub any)))
+  (import "rt/types.wat" "wrap_rec"
+    (func $wrap_rec (param (ref null any)) (result (ref any))))
+  (import "rt/types.wat" "rec_payload"
+    (func $rec_payload (param (ref null any)) (result (ref any))))
   (import "rt/apply.wat" "apply_0" (func $apply_0 (;apply-ctx;) (param (ref null any)) (param $cont (ref null any))))
   (import "rt/apply.wat" "apply_1" (func $apply_1 (;apply-ctx;) (param (ref null any)) (param $val (ref null any)) (param $cont (ref null any))))
   (import "rt/apply.wat" "apply_2_vals" (func $apply_2_vals (;apply-ctx;) (param (ref null any)) (param $a (ref null any)) (param $b (ref null any)) (param $cont (ref null any))))
@@ -69,9 +94,6 @@
     (func $str_bytes (param $str (ref $Str)) (result (ref $ByteArray))))
   (import "rt/str.wat" "fmt_val"
     (func $str_fmt_val (param $val (ref any)) (result (ref $Str))))
-  ;; repr_val — value formatter (per-type repr protocol dispatcher).
-  (import "rt/repr.wat" "repr_val"
-    (func $repr_val (param $val (ref any)) (result (ref $Str))))
   ;; repr — for rec key quoting (string non-ident keys).
   (import "rt/str.wat" "repr"
     (func $str_repr (param $str (ref $Str)) (result (ref $Str))))
@@ -1373,8 +1395,8 @@
     (result (ref $Dict))
     (struct.new $DictImpl
       (call $hamt_copy_by_keys
-        (struct.get $DictImpl $hamt (ref.cast (ref $DictImpl) (local.get $keys)))
-        (struct.get $DictImpl $hamt (ref.cast (ref $DictImpl) (local.get $src))))))
+        (struct.get $DictImpl $hamt (call $as_impl (local.get $keys)))
+        (struct.get $DictImpl $hamt (call $as_impl (local.get $src))))))
 
 
   ;; -- Size -----------------------------------------------------------
@@ -1445,13 +1467,143 @@
   )
 
 
+  ;; rec_entries(rec) -> [[key, val], ...]. Reflection stop-gap: reify a record
+  ;; as a list of two-element [key, val] lists. Keys pass through RAW -- a
+  ;; symbol key stays a symbol so userland can discriminate it when rendering.
+  ;; Entry order is the record's HAMT storage order (same walk fmt uses) -- NOT insertion
+  ;; order, and not stable across builds (symbol ids are assigned at link time).
+  ;; Walks children high->low and prepends, so the O(1) prepend yields the same
+  ;; forward order fmt renders. The $entries getter fronts this as an Fn3 closure
+  ;; consumed only by std/rec.fnk's fmt impl -- NOT re-exported to userland: a
+  ;; record's fields are static once inference lands, so iterating one isn't a
+  ;; public rec operation. It becomes a dict API when dict and rec split.
+  (func $rec_entries
+    (param $rec (ref null any)) (result (ref $List))
+    (call $_entries_node
+      (struct.get $DictImpl $hamt (call $as_impl (local.get $rec)))
+      (call $list_empty)))
+
+  ;; Prepend this node's entries onto $acc (everything after them in forward
+  ;; order). Walks children descending so prepend reverses back to forward.
+  (func $_entries_node
+    (param $node (ref $HamtNode))
+    (param $acc (ref $List))
+    (result (ref $List))
+
+    (local $children (ref $HamtChildren))
+    (local $i i32)
+    (local $child (ref null struct))
+
+    (local.set $children
+      (struct.get $HamtNode $children (local.get $node)))
+    (local.set $i (array.len (local.get $children)))
+
+    (block $done
+      (loop $walk
+        (br_if $done (i32.eqz (local.get $i)))
+        (local.set $i (i32.sub (local.get $i) (i32.const 1)))
+
+        (local.set $child
+          (array.get $HamtChildren (local.get $children) (local.get $i)))
+
+        (if (ref.test (ref $HamtLeaf) (local.get $child))
+          (then
+            (local.set $acc
+              (call $list_prepend
+                (call $_entry_pair (ref.cast (ref $HamtLeaf) (local.get $child)))
+                (local.get $acc)))))
+
+        (if (ref.test (ref $HamtNode) (local.get $child))
+          (then
+            (local.set $acc
+              (call $_entries_node
+                (ref.cast (ref $HamtNode) (local.get $child))
+                (local.get $acc)))))
+
+        (if (ref.test (ref $HamtCollision) (local.get $child))
+          (then
+            (local.set $acc
+              (call $_entries_collision
+                (struct.get $HamtCollision $col_leaves
+                  (ref.cast (ref $HamtCollision) (local.get $child)))
+                (local.get $acc)))))
+
+        (br $walk)))
+
+    (local.get $acc))
+
+  ;; Prepend a collision node's leaves (descending) onto $acc.
+  (func $_entries_collision
+    (param $leaves (ref $HamtChildren))
+    (param $acc (ref $List))
+    (result (ref $List))
+
+    (local $i i32)
+
+    (local.set $i (array.len (local.get $leaves)))
+    (block $done
+      (loop $walk
+        (br_if $done (i32.eqz (local.get $i)))
+        (local.set $i (i32.sub (local.get $i) (i32.const 1)))
+        (local.set $acc
+          (call $list_prepend
+            (call $_entry_pair
+              (ref.cast (ref $HamtLeaf)
+                (array.get $HamtChildren (local.get $leaves) (local.get $i))))
+            (local.get $acc)))
+        (br $walk)))
+    (local.get $acc))
+
+  ;; A leaf -> the [key, val] two-element list. The key passes through RAW --
+  ;; a symbol key stays a symbol (not flattened to its name), so userland can
+  ;; discriminate a field key (symbol -> bare) from a string/computed key
+  ;; (quoted / parenthesized) when rendering. `is_symbol` + `symbol_to_str`
+  ;; (rt/symbols.wat) recover the name.
+  (func $_entry_pair (param $leaf (ref $HamtLeaf)) (result (ref $List))
+    (call $list_prepend
+      (ref.cast (ref any) (struct.get $HamtLeaf $key (local.get $leaf)))
+      (call $list_prepend
+        (struct.get $HamtLeaf $val (local.get $leaf))
+        (call $list_empty))))
+
+  ;; entries -- fink-callable rec -> [[key, val], ...] getter. CPS args = [cont, rec].
+  (elem declare func $entries_apply)
+  (func $entries_apply (type $Fn3)
+    (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (local $cont (ref null any))
+    (local $rec (ref null any))
+    (local.set $cont (call $args_head (local.get $args)))
+    (local.set $rec  (call $args_head (call $args_tail (local.get $args))))
+    (return_call $apply_1
+      (local.get $ctx)
+      (call $rec_entries (local.get $rec))
+      (local.get $cont)))
+
+  (global $entries_closure (ref $Closure)
+    (struct.new $Closure (ref.func $entries_apply) (ref.null $Captures)))
+
+  (func $entries (@pub) (result (ref any))
+    (global.get $entries_closure))
+
+
   ;; -- Record: direct-style API ------------------------------------------
   ;; Typed functions for internal/runtime use. Keys/values are (ref eq).
 
-  ;; Returns the public $Dict type; the concrete $DictImpl wrapper stays
-  ;; private to this module.
-  (func $_rec_new (@pub) (@impl "std/rec.fnk:new") (result (ref $Dict))
-    (struct.new $DictImpl (global.get $empty_node))
+  ;; as_impl(x) -> the $DictImpl backing a record. `x` is a $Rec (userland `{}`,
+  ;; unwrap its payload) or already a bare $Dict (internal dict). The single
+  ;; unwrap choke-point every dict op routes its rec arg through.
+  (func $as_impl (param $x (ref null any)) (result (ref $DictImpl))
+    (ref.cast (ref $DictImpl) (call $rec_payload (local.get $x))))
+
+  ;; _dict_new() -> a bare empty $Dict, for internal runtime dicts (module
+  ;; registry, symbol tables, rec-type $fields) that are never user values.
+  (func $_dict_new (@pub) (result (ref $Dict))
+    (struct.new $DictImpl (global.get $empty_node)))
+
+  ;; _rec_new() -> an empty record: a $Rec instance of the base rec type wrapping
+  ;; an empty $Dict. The `{}` literal (RecEmpty) enters the type system here.
+  (func $_rec_new (@pub) (result (ref any))
+    (call $wrap_rec (struct.new $DictImpl (global.get $empty_node)))
   )
 
   ;; Public set on $Dict, keying by the value passed verbatim. Record field
@@ -1461,16 +1613,16 @@
     (param $rec (ref null any)) (param $key (ref eq)) (param $val (ref eq))
     (result (ref $Dict))
     (call $_rec_set
-      (ref.cast (ref $DictImpl) (local.get $rec))
+      (call $as_impl (local.get $rec))
       (local.get $key) (local.get $val)))
 
   ;; Takes the public $Dict and downcasts to the wrapper internally, so
   ;; cross-module callers never name $DictImpl.
   (func $get (@pub)
-    (param $rec (ref $Dict)) (param $key (ref eq))
+    (param $rec (ref null any)) (param $key (ref eq))
     (result (ref null eq))
     (call $hamt_get
-      (struct.get $DictImpl $hamt (ref.cast (ref $DictImpl) (local.get $rec)))
+      (struct.get $DictImpl $hamt (call $as_impl (local.get $rec)))
       (local.get $key))
   )
 
@@ -1484,7 +1636,7 @@
     (param $rec (ref null any)) (param $key (ref null any))
     (result (ref null any))
     (call $get
-      (ref.cast (ref $Dict) (local.get $rec))
+      (local.get $rec)
       (ref.cast (ref eq) (local.get $key))))
 
   ;; -- Structural equality --------------------------------------------
@@ -1496,14 +1648,14 @@
   ;; nesting is recursive. Direct-style — used by the == operator's $Dict
   ;; arm and by deep_eq for structural rec keys.
   (func $rec_deep_eq (@pub)
-    (param $a (ref $Dict)) (param $b (ref $Dict)) (result i32)
+    (param $a (ref null any)) (param $b (ref null any)) (result i32)
     (local $a_node (ref $HamtNode))
     (local $b_node (ref $HamtNode))
 
     (local.set $a_node
-      (struct.get $DictImpl $hamt (ref.cast (ref $DictImpl) (local.get $a))))
+      (struct.get $DictImpl $hamt (call $as_impl (local.get $a))))
     (local.set $b_node
-      (struct.get $DictImpl $hamt (ref.cast (ref $DictImpl) (local.get $b))))
+      (struct.get $DictImpl $hamt (call $as_impl (local.get $b))))
 
     ;; Differing sizes can't be equal.
     (if (i32.ne
@@ -1613,19 +1765,19 @@
 
     (i32.const 1))
 
-  (func $op_in (@impl "std/operators.fnk:op_in" _ $Dict)
-    (param $rec (ref $Dict)) (param $key (ref eq))
+  (func $op_in
+    (param $rec (ref null any)) (param $key (ref eq))
     (result i32)
     (ref.is_null
       (call $hamt_get
-        (struct.get $DictImpl $hamt (ref.cast (ref $DictImpl) (local.get $rec)))
+        (struct.get $DictImpl $hamt (call $as_impl (local.get $rec)))
         (local.get $key)))
     (i32.const 1)
     (i32.xor)
   )
 
-  (func $op_not_in (@impl "std/operators.fnk:op_notin" _ $Dict)
-    (param $rec (ref $Dict)) (param $key (ref eq))
+  (func $op_not_in
+    (param $rec (ref null any)) (param $key (ref eq))
     (result i32)
     (i32.eqz (call $op_in (local.get $rec) (local.get $key)))
   )
@@ -1668,15 +1820,15 @@
   )
 
   (func $size (@pub)
-    (param $rec (ref $Dict)) (result i32)
+    (param $rec (ref null any)) (result i32)
     (call $hamt_size
-      (struct.get $DictImpl $hamt (ref.cast (ref $DictImpl) (local.get $rec))))
+      (struct.get $DictImpl $hamt (call $as_impl (local.get $rec))))
   )
 
   ;; Predicate: is this record empty?
-  (func $op_empty (@impl "std/operators.fnk:op_empty" $Dict)
+  (func $op_empty
     (param $val (ref null any)) (result i32)
-    (i32.eqz (call $size (ref.cast (ref $DictImpl) (local.get $val))))
+    (i32.eqz (call $size (local.get $val)))
   )
 
   ;; CPS wrappers — compiler-facing interface
@@ -1694,45 +1846,47 @@
   ;; Direct-style rec field setter — used by the emitter for module import rec construction.
   ;; Takes (rec, key, val) as (ref null any) and returns (ref null any).
   ;; Avoids CPS overhead for compile-time-known field sets.
-  (func $_set_field (@pub) (@impl "std/rec.fnk:_set_field")
+  (func $_set_field (@pub)
     (param $rec (ref null any)) (param $key (ref null any)) (param $val (ref null any))
     (result (ref null any))
     (call $_rec_set
-      (ref.cast (ref $DictImpl) (local.get $rec))
+      (call $as_impl (local.get $rec))
       (ref.cast (ref eq) (local.get $key))
       (ref.cast (ref eq) (local.get $val))))
 
-  (func $rec_put (@pub) (@impl "std/rec.fnk:put")
+  (func $rec_put (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $rec (ref null any)) (param $key (ref null any))
     (param $val (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
       (local.get $ctx)
-      (call $_rec_set
-        (ref.cast (ref $DictImpl) (local.get $rec))
-        (ref.cast (ref eq) (local.get $key))
-        (ref.cast (ref eq) (local.get $val)))
+      (call $wrap_rec
+        (call $_rec_set
+          (call $as_impl (local.get $rec))
+          (ref.cast (ref eq) (local.get $key))
+          (ref.cast (ref eq) (local.get $val))))
       (local.get $cont)))
 
-  (func $rec_merge (@pub) (@impl "std/rec.fnk:merge")
+  (func $rec_merge (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $dest (ref null any)) (param $src (ref null any))
     (param $cont (ref null any))
     (return_call $apply_1
       (local.get $ctx)
-      (call $_rec_merge
-        (ref.cast (ref $DictImpl) (local.get $dest))
-        (ref.cast (ref $DictImpl) (local.get $src)))
+      (call $wrap_rec
+        (call $_rec_merge
+          (call $as_impl (local.get $dest))
+          (call $as_impl (local.get $src))))
       (local.get $cont)))
 
-  (func $rec_pop (@pub) (@impl "std/rec.fnk:pop")
+  (func $rec_pop (@pub)
       (param $ctx (ref null any))  ;; TODO ctx: not consulted
     (param $rec (ref null any)) (param $key (ref null any))
     (param $fail (ref null any)) (param $succ (ref null any))
     (local $val (ref null eq))
     (local $rest (ref $DictImpl))
     (call $_rec_pop
-      (ref.cast (ref $DictImpl) (local.get $rec))
+      (call $as_impl (local.get $rec))
       (ref.cast (ref eq) (local.get $key)))
     (local.set $rest)
     (local.set $val)
@@ -1740,20 +1894,20 @@
     (if (ref.is_null (local.get $val))
       (then (return_call $apply_0
       (local.get $ctx) (local.get $fail))))
-    ;; found → pass (value, rest) to succ
+    ;; found → pass (value, rest-as-record) to succ. Rest stays a record.
     (return_call $apply_2_vals
       (local.get $ctx)
       (local.get $val)
-      (local.get $rest)
+      (call $wrap_rec (local.get $rest))
       (local.get $succ)))
 
-  (func $op_dot (@impl "std/operators.fnk:op_dot" $Dict _)
+  (func $op_dot
     (param $ctx (ref null any))
     (param $rec (ref null any)) (param $key (ref null any)) (param $cont (ref null any))
     (return_call $apply_1
       (local.get $ctx)
       (call $get
-        (ref.cast (ref $DictImpl) (local.get $rec))
+        (call $as_impl (local.get $rec))
         (ref.cast (ref eq) (local.get $key)))
       (local.get $cont)))
 
@@ -1832,371 +1986,5 @@
     (i32.const 1)
   )
 
-  ;; _fmt_key_len : (ref eq) -> i32
-  ;; Byte length of a formatted record key.
-  ;; symbol (field key) / $Str (string key): repr len -- repr renders a symbol
-  ;; bare-or-quoted and a string quoted. Other (computed value key): fmt len + 2
-  ;; for surrounding parens.
-  (func $_fmt_key_len (param $key (ref eq)) (result i32)
-    (if (i32.or
-          (call $is_symbol (local.get $key))
-          (ref.test (ref $Str) (local.get $key)))
-      (then (return
-        (call $_str_len (call $repr_val (ref.cast (ref any) (local.get $key)))))))
-    (i32.add
-      (call $_str_len
-        (call $str_fmt_val (ref.cast (ref any) (local.get $key))))
-      (i32.const 2))
-  )
-
-  ;; _fmt_size_node : (ref $HamtNode) -> i32
-  ;; Compute total bytes for all entries in a HAMT node (key + ": " + val).
-  ;; Does NOT include separators between entries or braces.
-  (func $_fmt_size_node
-    (param $node (ref $HamtNode))
-    (result i32)
-
-    (local $children (ref $HamtChildren))
-    (local $len i32)
-    (local $i i32)
-    (local $total i32)
-    (local $child (ref null struct))
-    (local $leaf (ref $HamtLeaf))
-
-    (local.set $children
-      (struct.get $HamtNode $children (local.get $node)))
-    (local.set $len
-      (array.len (local.get $children)))
-    (local.set $total (i32.const 0))
-    (local.set $i (i32.const 0))
-
-    (block $done
-      (loop $walk
-        (br_if $done
-          (i32.ge_u (local.get $i) (local.get $len)))
-
-        (local.set $child
-          (array.get $HamtChildren
-            (local.get $children)
-            (local.get $i)))
-
-        (if (ref.test (ref $HamtLeaf) (local.get $child))
-          (then
-            (local.set $leaf
-              (ref.cast (ref $HamtLeaf) (local.get $child)))
-            (local.set $total
-              (i32.add (local.get $total)
-                (i32.add
-                  (i32.add
-                    (call $_fmt_key_len
-                      (struct.get $HamtLeaf $key (local.get $leaf)))
-                    (i32.const 2))
-                  (call $_str_len
-                    (call $repr_val
-                      (ref.cast (ref any)
-                        (struct.get $HamtLeaf $val (local.get $leaf))))))))))
-
-        (if (ref.test (ref $HamtNode) (local.get $child))
-          (then
-            (local.set $total
-              (i32.add (local.get $total)
-                (call $_fmt_size_node
-                  (ref.cast (ref $HamtNode) (local.get $child)))))))
-
-        (if (ref.test (ref $HamtCollision) (local.get $child))
-          (then
-            (local.set $total
-              (i32.add (local.get $total)
-                (call $_fmt_size_collision
-                  (struct.get $HamtCollision $col_leaves
-                    (ref.cast (ref $HamtCollision) (local.get $child))))))))
-
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $walk)))
-
-    (local.get $total)
-  )
-
-  ;; _fmt_size_collision : (ref $HamtChildren) -> i32
-  (func $_fmt_size_collision
-    (param $leaves (ref $HamtChildren))
-    (result i32)
-
-    (local $len i32)
-    (local $i i32)
-    (local $total i32)
-    (local $leaf (ref $HamtLeaf))
-
-    (local.set $len (array.len (local.get $leaves)))
-    (local.set $total (i32.const 0))
-    (local.set $i (i32.const 0))
-
-    (block $done
-      (loop $walk
-        (br_if $done
-          (i32.ge_u (local.get $i) (local.get $len)))
-        (local.set $leaf
-          (ref.cast (ref $HamtLeaf)
-            (array.get $HamtChildren (local.get $leaves) (local.get $i))))
-        (local.set $total
-          (i32.add (local.get $total)
-            (i32.add
-              (i32.add
-                (call $_fmt_key_len
-                  (struct.get $HamtLeaf $key (local.get $leaf)))
-                (i32.const 2))
-              (call $_str_len
-                (call $repr_val
-                  (ref.cast (ref any)
-                    (struct.get $HamtLeaf $val (local.get $leaf))))))))
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $walk)))
-
-    (local.get $total)
-  )
-
-  ;; _fmt_copy_key : (key, buf, pos) -> new_pos
-  ;; Copy a formatted record key into buf.
-  ;; symbol (field key) / $Str (string key): its repr (symbol bare-or-quoted,
-  ;; string quoted). Other (computed value key): (fmt) in parens.
-  (func $_fmt_copy_key
-    (param $key (ref eq))
-    (param $buf (ref $ByteArray))
-    (param $pos i32)
-    (result i32)
-
-    (if (i32.or
-          (call $is_symbol (local.get $key))
-          (ref.test (ref $Str) (local.get $key)))
-      (then (return
-        (call $_str_copy_to
-          (call $repr_val (ref.cast (ref any) (local.get $key)))
-          (local.get $buf)
-          (local.get $pos)))))
-
-    (array.set $ByteArray (local.get $buf) (local.get $pos) (i32.const 0x28)) ;; '('
-    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-    (local.set $pos
-      (call $_str_copy_to
-        (call $str_fmt_val (ref.cast (ref any) (local.get $key)))
-        (local.get $buf)
-        (local.get $pos)))
-    (array.set $ByteArray (local.get $buf) (local.get $pos) (i32.const 0x29)) ;; ')'
-    (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-
-    (local.get $pos)
-  )
-
-  ;; _fmt_copy_node : (node, buf, pos, written) -> new_pos
-  ;; Copy formatted entries into buf. written = entries written so far
-  ;; (used to decide whether to prepend ", ").
-  (func $_fmt_copy_node
-    (param $node (ref $HamtNode))
-    (param $buf (ref $ByteArray))
-    (param $pos i32)
-    (param $written i32)
-    (result i32)
-
-    (local $children (ref $HamtChildren))
-    (local $len i32)
-    (local $i i32)
-    (local $child (ref null struct))
-    (local $leaf (ref $HamtLeaf))
-
-    (local.set $children
-      (struct.get $HamtNode $children (local.get $node)))
-    (local.set $len
-      (array.len (local.get $children)))
-    (local.set $i (i32.const 0))
-
-    (block $done
-      (loop $walk
-        (br_if $done
-          (i32.ge_u (local.get $i) (local.get $len)))
-
-        (local.set $child
-          (array.get $HamtChildren
-            (local.get $children)
-            (local.get $i)))
-
-        (if (ref.test (ref $HamtLeaf) (local.get $child))
-          (then
-            (local.set $leaf
-              (ref.cast (ref $HamtLeaf) (local.get $child)))
-
-            (if (local.get $written)
-              (then
-                (array.set $ByteArray (local.get $buf) (local.get $pos)
-                  (i32.const 0x2C))
-                (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-                (array.set $ByteArray (local.get $buf) (local.get $pos)
-                  (i32.const 0x20))
-                (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
-
-            (local.set $pos
-              (call $_fmt_copy_key
-                (struct.get $HamtLeaf $key (local.get $leaf))
-                (local.get $buf) (local.get $pos)))
-
-            (array.set $ByteArray (local.get $buf) (local.get $pos)
-              (i32.const 0x3A))
-            (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-            (array.set $ByteArray (local.get $buf) (local.get $pos)
-              (i32.const 0x20))
-            (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-
-            (local.set $pos
-              (call $_str_copy_to
-                (call $repr_val
-                  (ref.cast (ref any)
-                    (struct.get $HamtLeaf $val (local.get $leaf))))
-                (local.get $buf)
-                (local.get $pos)))
-
-            (local.set $written
-              (i32.add (local.get $written) (i32.const 1)))))
-
-        (if (ref.test (ref $HamtNode) (local.get $child))
-          (then
-            (local.set $pos
-              (call $_fmt_copy_node
-                (ref.cast (ref $HamtNode) (local.get $child))
-                (local.get $buf) (local.get $pos) (local.get $written)))
-            (local.set $written
-              (i32.add (local.get $written)
-                (call $_hamt_size_node
-                  (ref.cast (ref $HamtNode) (local.get $child)))))))
-
-        (if (ref.test (ref $HamtCollision) (local.get $child))
-          (then
-            (local.set $pos
-              (call $_fmt_copy_collision
-                (struct.get $HamtCollision $col_leaves
-                  (ref.cast (ref $HamtCollision) (local.get $child)))
-                (local.get $buf) (local.get $pos) (local.get $written)))
-            (local.set $written
-              (i32.add (local.get $written)
-                (array.len
-                  (struct.get $HamtCollision $col_leaves
-                    (ref.cast (ref $HamtCollision) (local.get $child))))))))
-
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $walk)))
-
-    (local.get $pos)
-  )
-
-  ;; _fmt_copy_collision : (leaves, buf, pos, written) -> new_pos
-  (func $_fmt_copy_collision
-    (param $leaves (ref $HamtChildren))
-    (param $buf (ref $ByteArray))
-    (param $pos i32)
-    (param $written i32)
-    (result i32)
-
-    (local $len i32)
-    (local $i i32)
-    (local $leaf (ref $HamtLeaf))
-
-    (local.set $len (array.len (local.get $leaves)))
-    (local.set $i (i32.const 0))
-
-    (block $done
-      (loop $walk
-        (br_if $done
-          (i32.ge_u (local.get $i) (local.get $len)))
-
-        (local.set $leaf
-          (ref.cast (ref $HamtLeaf)
-            (array.get $HamtChildren (local.get $leaves) (local.get $i))))
-
-        (if (i32.or (local.get $written) (local.get $i))
-          (then
-            (array.set $ByteArray (local.get $buf) (local.get $pos)
-              (i32.const 0x2C))
-            (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-            (array.set $ByteArray (local.get $buf) (local.get $pos)
-              (i32.const 0x20))
-            (local.set $pos (i32.add (local.get $pos) (i32.const 1)))))
-
-        (local.set $pos
-          (call $_fmt_copy_key
-            (struct.get $HamtLeaf $key (local.get $leaf))
-            (local.get $buf) (local.get $pos)))
-
-        (array.set $ByteArray (local.get $buf) (local.get $pos)
-          (i32.const 0x3A))
-        (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-        (array.set $ByteArray (local.get $buf) (local.get $pos)
-          (i32.const 0x20))
-        (local.set $pos (i32.add (local.get $pos) (i32.const 1)))
-
-        (local.set $pos
-          (call $_str_copy_to
-            (call $repr_val
-              (ref.cast (ref any)
-                (struct.get $HamtLeaf $val (local.get $leaf))))
-            (local.get $buf)
-            (local.get $pos)))
-
-        (local.set $i (i32.add (local.get $i) (i32.const 1)))
-        (br $walk)))
-
-    (local.get $pos)
-  )
-
-  ;; fmt : (ref $Dict) -> (ref $Str)
-  ;; Format a record as "{key: val, key2: val2}". Empty record formats as "{}".
-  ;; Two-pass: first compute total byte length, then copy into a single buffer.
-  (func $fmt (@pub) (@impl "std/str.fnk:fmt" $Dict) (param $rec (ref $Dict)) (result (ref $Str))
-    (local $node (ref $HamtNode))
-    (local $total i32)
-    (local $entry_count i32)
-    (local $buf (ref $ByteArray))
-    (local $pos i32)
-
-    (local.set $node
-      (struct.get $DictImpl $hamt
-        (ref.cast (ref $DictImpl) (local.get $rec))))
-
-    (local.set $entry_count
-      (call $size (ref.cast (ref $Dict) (local.get $rec))))
-
-    (if (i32.eqz (local.get $entry_count))
-      (then
-        (return (call $_str_from_ascii_2
-          (i32.const 0x7B) ;; '{'
-          (i32.const 0x7D) ;; '}'
-        ))))
-
-    (local.set $total
-      (i32.add
-        (i32.const 2)
-        (i32.add
-          (call $_fmt_size_node (local.get $node))
-          (i32.mul
-            (i32.sub (local.get $entry_count) (i32.const 1))
-            (i32.const 2)))))
-
-    (local.set $buf
-      (array.new $ByteArray (i32.const 0) (local.get $total)))
-
-    (array.set $ByteArray (local.get $buf) (i32.const 0) (i32.const 0x7B))
-    (local.set $pos (i32.const 1))
-
-    (local.set $pos
-      (call $_fmt_copy_node
-        (local.get $node) (local.get $buf) (local.get $pos)
-        (i32.const 0)))
-
-    (array.set $ByteArray (local.get $buf) (local.get $pos) (i32.const 0x7D))
-
-    (call $str_from_bytes (local.get $buf))
-  )
-
-  ;; repr — same as fmt for records (their fmt already calls repr on values).
-  (func $repr (@pub) (@impl "std/repr.fnk:repr" $Dict)
-    (param $rec (ref $Dict)) (result (ref $Str))
-    (return_call $fmt (local.get $rec)))
 
 )

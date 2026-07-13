@@ -1,0 +1,118 @@
+{test, equals, not_equals} = import 'std/testing.fnk'
+{fmt} = import 'std/fmt.fnk'
+{tuple} = import 'std/tuple.fnk'
+{int} = import 'std/int.fnk'
+
+
+# --- A `[...]` literal is a tuple ---
+
+test 'a literal is a tuple', fn:
+  t = [1, 2]
+
+  equals
+    match t:
+      tuple _: 'tuple'
+      _: 'other'
+    'tuple'
+
+
+test 'fmt formats a tuple', fn:
+  equals
+    fmt [1, 2, 3]
+    '[1, 2, 3]'
+
+
+# --- pop-then-rest: [a, ..rest] ---
+#
+# The rest is a base tuple: it holds a strict prefix-removed row, so it can
+# never carry a nominal tag. It equals the base-tuple shape and matches `tuple _`.
+
+test 'pop-then-rest is a base tuple', fn:
+  [a, ..rest] = [1, 2, 3]
+
+  equals
+    match rest:
+      tuple _: 'tuple'
+      _: 'other'
+    'tuple'
+
+
+test 'pop-then-rest equals base shape', fn:
+  [a, ..rest] = [1, 2, 3]
+
+  equals
+    rest
+    [2, 3]
+
+
+# --- pure rest: [..rest] ---
+#
+# `[..]` names no type, so it projects to the BASE tuple: even a typed source
+# decays to an anonymous tuple. It equals the base shape, and is NOT equal to
+# the typed instance it came from.
+
+test 'pure-rest of a plain tuple is a base tuple', fn:
+  [..rest] = [1, 2, 3]
+
+  equals
+    match rest:
+      tuple _: 'tuple'
+      _: 'other'
+    'tuple'
+
+
+test 'pure-rest of a typed tuple decays to a base tuple', fn:
+  Foo = type: int, int
+  [..foo] = Foo 1, 2
+
+  equals
+    foo
+    [1, 2]
+
+  not_equals
+    foo
+    Foo 1, 2
+
+
+test 'a typed tuple is not equal to its base shape', fn:
+  Foo = type: int, int
+
+  not_equals
+    Foo 1, 2
+    [1, 2]
+
+
+test 'pure-rest of a typed tuple matches tuple _, not Foo _', fn:
+  Foo = type: int, int
+  [..foo] = Foo 1, 2
+
+  equals
+    match foo:
+      Foo _: 'foo'
+      tuple _: 'tuple'
+      _: 'other'
+    'tuple'
+
+
+
+# --- Formatting ---
+
+test 'tuple format empty', fn:
+  equals
+    '${ [] }'
+    '[]'
+
+test 'tuple format', fn:
+  equals
+    '${ [1, 2, 3] }'
+    '[1, 2, 3]'
+
+test 'tuple format nested', fn:
+  equals
+    '${ [1, [2, 3]] }'
+    '[1, [2, 3]]'
+
+test 'tuple format nested strings', fn:
+  equals
+    '${ ['foo bar \' spam'] }'
+    '[\'foo bar \\\' spam\']'

@@ -161,6 +161,10 @@ pub fn run_tests(
   }
 
   let mut src = String::from("{test_all} = import 'std/testing.fnk'\n");
+  // Load the standard prelude for effect so intrinsics' protocol impls (fmt,
+  // ...) are registered regardless of which test files import them. The
+  // aggregator is synthesized (no user source), so this shifts no locs.
+  src.push_str("import 'std/prelude.fnk'\n");
   for f in &selected {
     src.push_str(&format!("import './{f}'\n"));
   }

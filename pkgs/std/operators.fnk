@@ -1,0 +1,149 @@
+{
+  set_protocol_OpPlus, set_protocol_OpMinus, set_protocol_OpMul
+  set_protocol_OpDiv, set_protocol_OpIntDiv, set_protocol_OpRem
+  set_protocol_OpIntMod, set_protocol_OpDivMod, set_protocol_OpPow
+  set_protocol_OpEq, set_protocol_OpNeq, set_protocol_OpLt
+  set_protocol_OpLte, set_protocol_OpGt, set_protocol_OpGte
+  set_protocol_OpDisjoint, set_protocol_OpAnd, set_protocol_OpOr
+  set_protocol_OpXor, set_protocol_OpShl, set_protocol_OpShr
+  set_protocol_OpRotL, set_protocol_OpRotR, set_protocol_OpIn
+  set_protocol_OpNotIn, set_protocol_OpNot, set_protocol_OpDot
+  set_protocol_OpRngExcl, set_protocol_OpRngIncl, set_protocol_OpRngFrom
+  set_protocol_OpEmpty
+} = import 'rt/operators.wat'
+
+{bool} = import 'std/bool.fnk'
+{protocol} = import 'std/protocols.fnk'
+
+
+op_plus = protocol type T1, T2:
+  fn T1, T2: _
+
+op_minus = protocol type T1, T2:
+  fn T1, T2: _
+
+op_mul = protocol type T1, T2:
+  fn T1, T2: _
+
+op_div = protocol type T1, T2:
+  fn T1, T2: _
+
+op_int_div = protocol type T1, T2:
+  fn T1, T2: _
+
+op_rem = protocol type T1, T2:
+  fn T1, T2: _
+
+op_int_mod = protocol type T1, T2:
+  fn T1, T2: _
+
+op_div_mod = protocol type T1, T2:
+  fn T1, T2: _
+
+op_pow = protocol type T1, T2:
+  fn T1, T2: _
+
+op_eq = protocol type T1, T2:
+  fn T1, T2: bool
+
+op_neq = protocol type T1, T2:
+  fn T1, T2: bool
+
+op_lt = protocol type T1, T2:
+  fn T1, T2: bool
+
+op_lte = protocol type T1, T2:
+  fn T1, T2: bool
+
+op_gt = protocol type T1, T2:
+  fn T1, T2: bool
+
+op_gte = protocol type T1, T2:
+  fn T1, T2: bool
+
+op_disjoint = protocol type T1, T2:
+  fn T1, T2: bool
+
+op_and = protocol type T1, T2:
+  fn T1, T2: _
+
+op_or = protocol type T1, T2:
+  fn T1, T2: _
+
+op_xor = protocol type T1, T2:
+  fn T1, T2: _
+
+op_shl = protocol type T1, T2:
+  fn T1, T2: _
+
+op_shr = protocol type T1, T2:
+  fn T1, T2: _
+
+op_rot_l = protocol type T1, T2:
+  fn T1, T2: _
+
+op_rot_r = protocol type T1, T2:
+  fn T1, T2: _
+
+op_in = protocol type T1, T2:
+  fn T1, T2: bool
+
+op_not_in = protocol type T1, T2:
+  fn T1, T2: bool
+
+op_not = protocol type T1:
+  fn T1: _
+
+op_dot = protocol type T1, T2:
+  fn T1, T2: _
+
+# `..` exclusive range, `...` inclusive range (both binary).
+op_rng_excl = protocol type T1, T2:
+  fn T1, T2: _
+
+op_rng_incl = protocol type T1, T2:
+  fn T1, T2: _
+
+# `a..` open-from range (unary).
+op_rng_from = protocol type T1:
+  fn T1: _
+
+# `empty x` -- iteration predicate (unary). Compiler-internal today
+# (emitted by match lowering); the keystone for a future iter protocol
+# that `[..]`/destructuring resolves against.
+
+op_empty = protocol type T1:
+  fn T1: bool
+
+
+set_protocol_OpPlus op_plus
+set_protocol_OpMinus op_minus
+set_protocol_OpMul op_mul
+set_protocol_OpDiv op_div
+set_protocol_OpIntDiv op_int_div
+set_protocol_OpRem op_rem
+set_protocol_OpIntMod op_int_mod
+set_protocol_OpDivMod op_div_mod
+set_protocol_OpPow op_pow
+set_protocol_OpEq op_eq
+set_protocol_OpNeq op_neq
+set_protocol_OpLt op_lt
+set_protocol_OpLte op_lte
+set_protocol_OpGt op_gt
+set_protocol_OpGte op_gte
+set_protocol_OpDisjoint op_disjoint
+set_protocol_OpAnd op_and
+set_protocol_OpOr op_or
+set_protocol_OpXor op_xor
+set_protocol_OpShl op_shl
+set_protocol_OpShr op_shr
+set_protocol_OpRotL op_rot_l
+set_protocol_OpRotR op_rot_r
+set_protocol_OpIn op_in
+set_protocol_OpNotIn op_not_in
+set_protocol_OpNot op_not
+set_protocol_OpDot op_dot
+set_protocol_OpRngExcl op_rng_excl
+set_protocol_OpRngIncl op_rng_incl
+set_protocol_OpRngFrom op_rng_from
+set_protocol_OpEmpty op_empty

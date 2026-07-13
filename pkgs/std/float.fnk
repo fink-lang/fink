@@ -1,5 +1,18 @@
 # The built-in `float` type, reified as a first-class value: usable as a
 # match/guard arm (`match x: float f: ...`).
-{FloatType} = import 'rt/float.wat'
+{FloatType, float_to_str} = import 'rt/float.wat'
+
+{fmt} = import 'std/fmt.fnk'
+{impl} = import 'std/protocols.fnk'
+{repr} = import 'std/repr.fnk'
+
 
 float = FloatType
+
+
+impl fmt, [float], fn v:
+  float_to_str v
+
+
+impl repr, [float], fn v:
+  float_to_str v
