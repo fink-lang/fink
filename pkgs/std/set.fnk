@@ -10,12 +10,15 @@ set = SetType
 
 # Elements render via `repr` (strings quoted/escaped) -- how a collection
 # shows its contents.
-fmt_set = fn items:
+repr_set = fn items:
   match items:
     []: '_'
     [item]: '${repr item}'
-    [item, ..rest]: '${repr item}, ${fmt_set rest}'
+    [item, ..rest]: '${repr item}, ${repr_set rest}'
 
 
 impl fmt, [set], fn val:
-  'set ${fmt_set val}'
+  'set ${repr_set val}'
+
+impl repr, [set], fn val:
+  'set ${repr_set val}'

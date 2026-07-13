@@ -93,3 +93,26 @@ test 'pure-rest of a typed tuple matches tuple _, not Foo _', fn:
       _: 'other'
     'tuple'
 
+
+
+# --- Formatting ---
+
+test 'tuple format empty', fn:
+  equals
+    '${ [] }'
+    '[]'
+
+test 'tuple format', fn:
+  equals
+    '${ [1, 2, 3] }'
+    '[1, 2, 3]'
+
+test 'tuple format nested', fn:
+  equals
+    '${ [1, [2, 3]] }'
+    '[1, [2, 3]]'
+
+test 'tuple format nested strings', fn:
+  equals
+    '${ ['foo bar \' spam'] }'
+    '[\'foo bar \\\' spam\']'

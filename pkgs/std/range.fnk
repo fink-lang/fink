@@ -9,6 +9,7 @@
 
 {fmt} = import 'std/fmt.fnk'
 {impl} = import 'std/protocols.fnk'
+{repr} = import 'std/repr.fnk'
 
 
 # The base `range` type: a `range _` guard matches any flavour (excl/incl/from).
@@ -33,5 +34,18 @@ impl fmt, [RangeIncl], fn r:
   '${s}...${e}'
 
 impl fmt, [RangeFrom], fn r:
+  (RangeFrom s) = r
+  '${s}..'
+
+
+impl repr, [RangeExcl], fn r:
+  (RangeExcl s, e) = r
+  '${s}..${e}'
+
+impl repr, [RangeIncl], fn r:
+  (RangeIncl s, e) = r
+  '${s}...${e}'
+
+impl repr, [RangeFrom], fn r:
   (RangeFrom s) = r
   '${s}..'

@@ -17,17 +17,21 @@ tuple = TupleType
 
 # Elements render via `repr` (strings quoted/escaped, nested collections
 # recurse) -- how a collection shows its contents.
-fmt_items = fn items:
+repr_items = fn items:
   match items:
     []: ''
     [val]:
       '${repr val}'
     [val, ..rest]:
-      '${repr val}, ${fmt_items rest}'
+      '${repr val}, ${repr_items rest}'
 
 
 
 # fmt a tuple: `[a, b, ...]`, reprs each element (so nested
 # tuples/records recurse).
 impl fmt, [tuple], fn t:
-  '[${fmt_items t}]'
+  '[${repr_items t}]'
+
+
+impl repr, [tuple], fn t:
+  '[${repr_items t}]'

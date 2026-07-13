@@ -47,8 +47,6 @@
   (import "rt/str.wat" "Str"       (type $Str       (sub any) (struct)))
   (import "rt/str.wat" "ByteArray" (type $ByteArray (array (mut i8))))
   (import "rt/symbols.wat" "is_symbol" (func $is_symbol (param (ref null any)) (result i32)))
-  (import "rt/symbols.wat" "symbol_to_str"
-    (func $symbol_to_str (param $sym (ref eq)) (result (ref null any))))
 
   ;; $List for rec_entries: a record reified as [[key, val], ...].
   (import "rt/list.wat" "List" (type $List (sub any) (struct)))
@@ -1473,9 +1471,9 @@
 
 
   ;; rec_entries(rec) -> [[key, val], ...]. Reflection stop-gap: reify a record
-  ;; as a list of two-element [key, val] lists, keys rendered as $Str names
-  ;; (symbol keys via symbol_to_str; non-symbol keys pass through). Entry order
-  ;; is the record's HAMT storage order (same walk fmt uses) -- NOT insertion
+  ;; as a list of two-element [key, val] lists. Keys pass through RAW -- a
+  ;; symbol key stays a symbol so userland can discriminate it when rendering.
+  ;; Entry order is the record's HAMT storage order (same walk fmt uses) -- NOT insertion
   ;; order, and not stable across builds (symbol ids are assigned at link time).
   ;; Walks children high->low and prepends, so the O(1) prepend yields the same
   ;; forward order fmt renders. The $entries getter fronts this as an Fn3 closure
@@ -1559,20 +1557,14 @@
         (br $walk)))
     (local.get $acc))
 
-  ;; A leaf -> the [key_str, val] two-element list. Symbol keys render to their
-  ;; source name; any other key value passes through unchanged.
+  ;; A leaf -> the [key, val] two-element list. The key passes through RAW --
+  ;; a symbol key stays a symbol (not flattened to its name), so userland can
+  ;; discriminate a field key (symbol -> bare) from a string/computed key
+  ;; (quoted / parenthesized) when rendering. `is_symbol` + `symbol_to_str`
+  ;; (rt/symbols.wat) recover the name.
   (func $_entry_pair (param $leaf (ref $HamtLeaf)) (result (ref $List))
-    (local $key (ref eq))
-    (local $key_out (ref null any))
-
-    (local.set $key (struct.get $HamtLeaf $key (local.get $leaf)))
-    (if (call $is_symbol (local.get $key))
-      (then
-        (local.set $key_out (call $symbol_to_str (local.get $key))))
-      (else
-        (local.set $key_out (local.get $key))))
-
-    (call $list_prepend (ref.as_non_null (local.get $key_out))
+    (call $list_prepend
+      (ref.cast (ref any) (struct.get $HamtLeaf $key (local.get $leaf)))
       (call $list_prepend
         (struct.get $HamtLeaf $val (local.get $leaf))
         (call $list_empty))))

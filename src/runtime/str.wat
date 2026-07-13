@@ -2310,6 +2310,29 @@
     (global.get $concat_closure))
 
 
+  ;; quote -- the quoted, escaped representation of a string ('a\nb' -> "'a\\nb'").
+  ;; The primitive `repr` uses to render strings; userland builds string repr on
+  ;; top of it. Wraps the direct $Str escaper (str_repr) as a fink-callable fn.
+  (elem declare func $quote_apply)
+
+  (func $quote_apply (type $Fn3)
+    (param $_caps (ref null any)) (param $ctx (ref null any)) (param $args (ref null any))
+    (local $cont (ref null any))
+    (local $s (ref null any))
+    (local.set $cont (call $args_head (local.get $args)))
+    (local.set $s    (call $args_head (call $args_tail (local.get $args))))
+    (return_call $apply_1
+      (local.get $ctx)
+      (call $repr (ref.cast (ref $Str) (local.get $s)))
+      (local.get $cont)))
+
+  (global $quote_closure (ref $Closure)
+    (struct.new $Closure (ref.func $quote_apply) (ref.null $Captures)))
+
+  (func $quote (@pub) (@impl "std/str.fnk:quote") (result (ref any))
+    (global.get $quote_closure))
+
+
   ;; The userland template formatter (std/fmt.fnk:fmt_tmpl), stashed by
   ;; register_fmt_tmpl. `_fmt_inner` routes every `${...}` template through
   ;; it: parts in (pre-processed), the rendered $Str out. Registered by the

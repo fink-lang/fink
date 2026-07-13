@@ -1,9 +1,13 @@
 # The built-in `str` type, reified as a first-class value: usable as a
 # match/guard arm (`match x: str s: ...`), a union member, etc.
-{StrType, concat: rt_concat} = import 'rt/str.wat'
+{StrType, concat: rt_concat, quote: rt_quote} = import 'rt/str.wat'
 
 str = StrType
 
 # Concatenate string parts into one string, without `+` (which routes
 # through templating). The primitive userland uses to build strings.
 concat = rt_concat
+
+# The quoted, escaped representation of a string ('a\nb' -> "'a\\nb'").
+# The primitive `repr` builds string rendering on.
+quote = rt_quote

@@ -4,10 +4,15 @@
 
 {fmt} = import 'std/fmt.fnk'
 {impl} = import 'std/protocols.fnk'
+{repr} = import 'std/repr.fnk'
 
 
 float = FloatType
 
 
 impl fmt, [float], fn v:
+  float_to_str v
+
+
+impl repr, [float], fn v:
   float_to_str v

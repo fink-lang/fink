@@ -2,6 +2,7 @@
 # match/guard arm (`match x: bool b: ...`). Matches a boolean (i31 0/1).
 {BoolType} = import 'rt/bool.wat'
 {fmt} = import 'std/fmt.fnk'
+{repr} = import 'std/repr.fnk'
 {impl} = import 'std/protocols.fnk'
 
 
@@ -9,5 +10,10 @@ bool = BoolType
 
 
 impl fmt, [bool], fn match v:
+  true: 'true'
+  false: 'false'
+
+
+impl repr, [bool], fn match v:
   true: 'true'
   false: 'false'

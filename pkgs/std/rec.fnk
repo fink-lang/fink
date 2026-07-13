@@ -5,27 +5,46 @@
 # it through the uniform $Inst path.
 {RecType} = import 'rt/types.wat'
 {entries: rt_entries} = import 'rt/dict.wat'
+{is_symbol_fn: is_symbol, symbol_to_str_fn: symbol_to_str} = import 'rt/symbols.wat'
 
+{impl} = import 'std/protocols.fnk'
 {fmt} = import 'std/fmt.fnk'
 {repr} = import 'std/repr.fnk'
-{impl} = import 'std/protocols.fnk'
+{str} = import 'std/str.fnk'
 
 
 rec = RecType
 
 
+repr_kv = fn key, val:
+  match key:
+    is_symbol name:
+      '${symbol_to_str name}: ${repr val}'
+    str key:
+      '${repr key}: ${repr val}'
+    key:
+      '(${repr key}): ${repr val}'
+
 
 # Nested values render via `repr` (strings quoted/escaped), matching how a
 # collection shows its elements -- distinct from the bare `fmt` of the whole.
-fmt_rec = fn items:
+repr_rec = fn items:
   match items:
     []: ''
     [[name, val]]:
-      '${name}: ${repr val}'
+      '${repr_kv name, val}'
     [[name, val], ..rest]:
-      '${name}: ${repr val}, ${fmt_rec rest}'
+      '${repr_kv name, val}, ${repr_rec rest}'
 
 
 
 impl fmt, [rec], fn r:
-  '{${fmt_rec rt_entries r}}'
+  '{${repr_rec rt_entries r}}'
+
+
+impl repr, [rec], fn r:
+  '{${repr_rec rt_entries r}}'
+
+
+
+

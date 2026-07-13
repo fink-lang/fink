@@ -4,11 +4,16 @@
 
 {fmt} = import 'std/fmt.fnk'
 {impl} = import 'std/protocols.fnk'
+{repr} = import 'std/repr.fnk'
 
 
 int = IntType
 
 
 impl fmt, [int], fn n:
+  int_to_str n
+
+
+impl repr, [int], fn n:
   int_to_str n
 

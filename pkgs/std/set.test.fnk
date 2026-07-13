@@ -270,3 +270,32 @@ test 'fmt formats a three-element set', fn:
   equals
     fmt set 1, 2, 3
     'set 1, 2, 3'
+
+
+# --- Template formatting ---
+
+test 'set format empty', fn:
+  equals
+    '${set _}'
+    'set _'
+
+test 'set format single', fn:
+  equals
+    '${set 1}'
+    'set 1'
+
+test 'set format', fn:
+  equals
+    '${set 1, 2, 3}'
+    'set 1, 2, 3'
+
+test 'set format string element', fn:
+  equals
+    '${set 'foo \n bar'}'
+    'set \'foo \\n bar\''
+
+test 'set format in template', fn:
+  s = set 1, 2
+  equals
+    'got: ${s}'
+    'got: set 1, 2'
