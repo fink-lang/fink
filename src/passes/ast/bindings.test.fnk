@@ -331,7 +331,8 @@ test 'right-hand binding with sequence destructure', fn:
 
 test 'right-hand binding with record destructure', fn:
   ast ƒink:
-    get_point foo |= {x, y}
+    get_point foo
+    |= {x, y}
   | equals ?, snapshot ƒink:
     Module
       BindRight '|=',
@@ -344,7 +345,8 @@ test 'right-hand binding with record destructure', fn:
 
 test 'right-hand binding with nested destructure', fn:
   ast ƒink:
-    compute foo |= {x, y: [a, b]}
+    compute foo
+    |= {x, y: [a, b]}
   | equals ?, snapshot ƒink:
     Module
       BindRight '|=',

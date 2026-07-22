@@ -1,0 +1,702 @@
+//! The capture walk — AST in, flow graph out.
+//!
+//! Total by construction: every function here records, none decides. There is
+//! no error path, no diagnostic, and no lattice. If the source says something
+//! structural, it lands in the graph; if it does not, nothing is invented.
+//!
+//! Runs POST-desugar. That position is forced and safe:
+//!
+//! - forced, because implicit-`pub` markers are injected by desugar
+//!   (`ast_desugar::inject_implicit_pub`) and interface emission keys off them;
+//! - safe, because desugar is only the partial-application pass — it rewrites
+//!   `?` into fns, injects `pub`, and rewrites `f _` into a no-arg call. It
+//!   never touches patterns (`// lhs is a pattern — skip`), so spread
+//!   structure, field order, and pattern shape all survive intact.
+//!
+//! See `capture-model.md` for the model this implements.
+
+use std::collections::HashMap;
+
+use crate::passes::ast::{Ast, AstId, Exprs, NodeKind};
+use crate::passes::scopes::{BindId, BindOrigin, ScopeResult};
+
+use super::ir::*;
+
+// ---------------------------------------------------------------------------
+// Entry point
+// ---------------------------------------------------------------------------
+
+/// Walk the post-desugar AST and record the flow graph.
+pub fn capture(ast: &Ast<'_>, scope: &ScopeResult) -> CaptureResult {
+  // `resolution` maps a REFERENCE to its binding; a binding SITE is not a
+  // reference to itself, so it has no entry. Index the reverse direction from
+  // each BindInfo's origin so pattern targets resolve to their own hub.
+  let mut def_sites: HashMap<u32, BindId> = HashMap::new();
+  for i in 0..scope.binds.len() {
+    let bid = BindId(i as u32);
+    if let BindOrigin::Ast(ast_id) = scope.binds.get(bid).origin {
+      def_sites.insert(ast_id.0, bid);
+    }
+  }
+
+  let mut ctx = Ctx {
+    ast,
+    scope,
+    def_sites,
+    edges: Vec::new(),
+    shapes: Vec::new(),
+    exports: Vec::new(),
+    anon_count: 0,
+  };
+
+  let root = ast.nodes.get(ast.root);
+  if let NodeKind::Module { exprs, .. } = &root.kind {
+    for &id in exprs.items.iter() {
+      ctx.stmt(id);
+    }
+  }
+
+  CaptureResult {
+    edges: ctx.edges,
+    shapes: ctx.shapes,
+    exports: ctx.exports,
+    anon_count: ctx.anon_count,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Walk context
+// ---------------------------------------------------------------------------
+
+struct Ctx<'a, 'src> {
+  ast: &'a Ast<'src>,
+  scope: &'a ScopeResult,
+  /// AstId of a binding site → its BindId. The reverse of `resolution`.
+  def_sites: HashMap<u32, BindId>,
+  edges: Vec<Edge>,
+  shapes: Vec<(NodeRef, Alt)>,
+  exports: Vec<(String, NodeRef)>,
+  anon_count: u32,
+}
+
+impl<'src> Ctx<'_, 'src> {
+  fn kind(&self, id: AstId) -> &NodeKind<'src> {
+    &self.ast.nodes.get(id).kind
+  }
+
+  fn edge(&mut self, from: NodeRef, to: NodeRef, kind: EdgeKind, origin: AstId) {
+    self.edges.push(Edge { from, to, kind, origin });
+  }
+
+  fn shape(&mut self, node: NodeRef, shape: Shape, origin: AstId) {
+    self.shapes.push((node, Alt { shape, origin }));
+  }
+
+  fn anon(&mut self) -> NodeRef {
+    let n = self.anon_count;
+    self.anon_count += 1;
+    NodeRef::Anon(n)
+  }
+
+  /// The hub node for a name at `id`, whether it is a USE or a DEFINITION.
+  ///
+  /// Uses resolve through `resolution` (scopes already did the work — reusing
+  /// it is why capture needs no name resolution of its own). Definition sites
+  /// have no `resolution` entry (a bind is not a reference to itself), so they
+  /// resolve through the reverse index. Both land on the same `BindId`, which
+  /// is what makes the name a single fan-in/fan-out hub.
+  fn resolved(&self, id: AstId) -> Option<NodeRef> {
+    if let Some(bid) = self.scope.resolution.try_get(id).copied().flatten() {
+      return Some(NodeRef::Bind(bid));
+    }
+    self.def_sites.get(&id.0).copied().map(NodeRef::Bind)
+  }
+
+  // -------------------------------------------------------------------------
+  // Statements
+  // -------------------------------------------------------------------------
+
+  fn stmt(&mut self, id: AstId) {
+    match self.kind(id).clone() {
+      NodeKind::Bind { lhs, rhs, .. } => self.bind(lhs, rhs, id),
+      // `|=` is value-on-the-left; same relation, mirrored.
+      NodeKind::BindRight { lhs, rhs, .. } => self.bind(rhs, lhs, id),
+      _ => {
+        self.expr(id);
+      }
+    }
+  }
+
+  /// `lhs = rhs`. The LHS may be a plain name, a `pub`-wrapped name (desugar's
+  /// export marker), or a destructure pattern.
+  fn bind(&mut self, lhs: AstId, rhs: AstId, origin: AstId) {
+    let value = self.expr(rhs);
+
+    // Unwrap desugar's `Apply(Ident "pub", <lhs>)` export marker. The inner
+    // node id is the ORIGINAL user-written lhs — desugar deliberately reuses
+    // it rather than synthesising a fresh one — so provenance points at the
+    // name the user typed.
+    let (target, exported) = match self.pub_marker(lhs) {
+      Some(inner) => (inner, true),
+      None => (lhs, false),
+    };
+
+    if exported
+      && let NodeKind::Ident(name) = self.kind(target)
+      && let Some(node) = self.resolved(target)
+    {
+      self.exports.push((name.to_string(), node));
+    }
+
+    self.pattern(target, value, origin);
+  }
+
+  /// `Apply(Ident "pub", [inner])` → `Some(inner)`.
+  fn pub_marker(&self, id: AstId) -> Option<AstId> {
+    let NodeKind::Apply { func, args } = self.kind(id) else { return None };
+    let NodeKind::Ident("pub") = self.kind(*func) else { return None };
+    args.items.first().copied()
+  }
+
+  // -------------------------------------------------------------------------
+  // Patterns — the demand side
+  // -------------------------------------------------------------------------
+
+  /// Record how `pat` carves up `value`.
+  ///
+  /// A destructure does two things at once and both must land: it DEMANDS
+  /// structure of the source (a lower bound — "has at least these"), and it
+  /// DEFINES each target as a slice of it. Only the second is a value flow;
+  /// the first is what the slice label encodes.
+  fn pattern(&mut self, pat: AstId, value: NodeRef, origin: AstId) {
+    match self.kind(pat).clone() {
+      NodeKind::Ident(_) | NodeKind::SynthIdent(_) => {
+        if let Some(target) = self.resolved(pat) {
+          self.edge(value, target, EdgeKind::Flow, origin);
+        }
+      }
+
+      // `_` binds nothing — no edge, deliberately.
+      NodeKind::Wildcard => {}
+
+      NodeKind::LitRec { items, .. } => self.rec_pattern(&items, value, pat),
+
+      NodeKind::LitSeq { items, .. } => self.seq_pattern(&items, value, pat),
+
+      // A guard (`int i`, `Foo f`) is a call in pattern position: the head is
+      // the test, the args are the sub-patterns it guards. The subject flows
+      // on to whatever the args bind, AND the head is recorded against the
+      // subject — every guard is a call and every operator a protocol, so the
+      // head IS the constraint. Dropping it would lose a source fact no later
+      // phase can recover.
+      NodeKind::Apply { func, args } => {
+        let head = self.expr(func);
+        self.edge(head, value, EdgeKind::Guard, pat);
+        for &arg in args.items.iter() {
+          self.pattern(arg, value, origin);
+        }
+      }
+
+      _ => {}
+    }
+  }
+
+  /// `{a, b}` / `{a, ..rest}` / `{name = key: pat}`.
+  fn rec_pattern(&mut self, items: &Exprs<'src>, value: NodeRef, pat: AstId) {
+    let mut selected: Vec<String> = Vec::new();
+    let mut rest: Option<AstId> = None;
+
+    for &item in items.items.iter() {
+      match self.kind(item).clone() {
+        // `{a}` — shorthand: select field `a`, bind name `a`.
+        NodeKind::Ident(name) => {
+          selected.push(name.to_string());
+          if let Some(target) = self.resolved(item) {
+            self.edge(
+              value,
+              target,
+              EdgeKind::Slice(Slice::Select(Keys::Names(vec![name.to_string()]))),
+              item,
+            );
+          }
+        }
+
+        // `{a: sub}` — select `a`, then destructure the result. The interior
+        // is an anon node: it corresponds to no name, which is exactly why
+        // the slice cannot be collapsed away.
+        NodeKind::NamedValue { name, value: sub, .. } => {
+          let NodeKind::Ident(field) = self.kind(name) else { continue };
+          let field = field.to_string();
+          selected.push(field.clone());
+
+          let mid = self.anon();
+          self.edge(
+            value,
+            mid,
+            EdgeKind::Slice(Slice::Select(Keys::Names(vec![field]))),
+            item,
+          );
+          self.pattern(sub, mid, item);
+        }
+
+        NodeKind::Spread { inner, .. } => rest = inner,
+
+        _ => {}
+      }
+    }
+
+    // `..rest` = source minus everything named. Symbolic: it needs the
+    // source's exact key set, which may never arrive — and that deferral is
+    // the design, not a gap.
+    if let Some(rest_pat) = rest {
+      let rest_node = self.anon();
+      self.edge(
+        value,
+        rest_node,
+        EdgeKind::Slice(Slice::Minus(Keys::Names(selected.clone()))),
+        rest_pat,
+      );
+      self.pattern(rest_pat, rest_node, rest_pat);
+    }
+
+    // The demand itself: this pattern requires at least these fields, and — if
+    // it spreads — permits any others. Keyed patterns match partially, so the
+    // `Open` term is what keeps this a lower bound instead of an exact set.
+    let mut terms = vec![KeyTerm::Known(selected)];
+    if rest.is_some() {
+      terms.push(KeyTerm::Open);
+    }
+    self.shape(value, Shape::Rec(KeyExpr { terms }), pat);
+  }
+
+  /// `[a, b]` / `[a, ..rest]` / `[a, b, .., c, d]`.
+  ///
+  /// Indices are assigned front-anchored before the spread and back-anchored
+  /// after it. The negatives are what make a back-anchored destructure
+  /// specifiable while the middle length is unknown — `[a, b, .., c, d]`
+  /// gives c=-2, d=-1 without anyone knowing how long the middle is.
+  fn seq_pattern(&mut self, items: &Exprs<'src>, value: NodeRef, pat: AstId) {
+    let spread_at = items.items.iter().position(|&i| {
+      matches!(self.kind(i), NodeKind::Spread { .. })
+    });
+
+    let (front, back): (Vec<AstId>, Vec<AstId>) = match spread_at {
+      Some(n) => (
+        items.items[..n].to_vec(),
+        items.items[n + 1..].to_vec(),
+      ),
+      None => (items.items.to_vec(), Vec::new()),
+    };
+
+    let mut touched: Vec<i32> = Vec::new();
+
+    for (i, &item) in front.iter().enumerate() {
+      let idx = i as i32;
+      touched.push(idx);
+      let mid = self.anon();
+      self.edge(
+        value,
+        mid,
+        EdgeKind::Slice(Slice::Select(Keys::Indices(vec![idx]))),
+        item,
+      );
+      self.pattern(item, mid, item);
+    }
+
+    let back_len = back.len() as i32;
+    for (i, &item) in back.iter().enumerate() {
+      let idx = i as i32 - back_len;
+      touched.push(idx);
+      let mid = self.anon();
+      self.edge(
+        value,
+        mid,
+        EdgeKind::Slice(Slice::Select(Keys::Indices(vec![idx]))),
+        item,
+      );
+      self.pattern(item, mid, item);
+    }
+
+    if let Some(n) = spread_at
+      && let NodeKind::Spread { inner: Some(rest_pat), .. } = self.kind(items.items[n]).clone()
+    {
+      let rest_node = self.anon();
+      self.edge(
+        value,
+        rest_node,
+        EdgeKind::Slice(Slice::Minus(Keys::Indices(touched.clone()))),
+        rest_pat,
+      );
+      self.pattern(rest_pat, rest_node, rest_pat);
+    }
+
+    // Demand floor: this pattern needs at least this many elements, and — if
+    // it spreads — says nothing about the total. The `Open` term is what makes
+    // that "at least" legible: without it a 4-position spread pattern would
+    // record `4`, exactly what the literal `[1,2,3,4]` records, and resolve
+    // would pin the source to a 4-tuple. A pattern never supplies a ceiling;
+    // only a construction does, and whether one ever arrives is the tuple/list
+    // answer.
+    let min = front.len() as u32 + back.len() as u32;
+    let mut terms = vec![SizeTerm::Known(min)];
+    if spread_at.is_some() {
+      terms.push(SizeTerm::Open);
+    }
+    self.shape(value, Shape::Seq(SizeExpr { terms }), pat);
+  }
+
+  // -------------------------------------------------------------------------
+  // Expressions — the supply side
+  // -------------------------------------------------------------------------
+
+  /// Record `id`'s structure and return the node that carries its value.
+  fn expr(&mut self, id: AstId) -> NodeRef {
+    let me = NodeRef::Expr(id);
+
+    match self.kind(id).clone() {
+      NodeKind::Ident(_) | NodeKind::SynthIdent(_) => {
+        // A name use IS its binding — no intermediate node. This is the
+        // fan-out hub working: every use reads the same node.
+        self.resolved(id).unwrap_or(me)
+      }
+
+      NodeKind::LitInt(_) => { self.shape(me, Shape::Scalar(ScalarKind::Int), id); me }
+      NodeKind::LitFloat(_) => { self.shape(me, Shape::Scalar(ScalarKind::Float), id); me }
+      NodeKind::LitDecimal(_) => { self.shape(me, Shape::Scalar(ScalarKind::Decimal), id); me }
+      NodeKind::LitBool(_) => { self.shape(me, Shape::Scalar(ScalarKind::Bool), id); me }
+      NodeKind::LitStr { .. } => { self.shape(me, Shape::Scalar(ScalarKind::Str), id); me }
+
+      NodeKind::StrTempl { children, .. } | NodeKind::StrRawTempl { children, .. } => {
+        for &c in children.iter() {
+          self.expr(c);
+        }
+        self.shape(me, Shape::Scalar(ScalarKind::Str), id);
+        me
+      }
+
+      NodeKind::LitRec { items, .. } => { self.rec_literal(&items, me, id); me }
+
+      NodeKind::LitSeq { items, .. } => { self.seq_literal(&items, me, id); me }
+
+      NodeKind::Fn { params, body, .. } => {
+        let arity = match self.kind(params) {
+          NodeKind::Patterns(ps) => ps.items.len() as u32,
+          _ => 0,
+        };
+        // A param list is a tuple destructure of the arg-tuple, so each param
+        // is a slot of the fn identified by POSITION — the demand side of the
+        // same algebra a call site supplies with `Arg(i)`. Matching `Elem(i)`
+        // to `Arg(i)` on the same fn is what lets every call site's argument
+        // reach the param, so the param is the fan-in hub where their arities
+        // meet. That fan-in is the whole reason names are their own node
+        // space, and it is why the slot hangs off the fn rather than off any
+        // one call.
+        if let NodeKind::Patterns(ps) = self.kind(params).clone() {
+          for (i, &p) in ps.items.iter().enumerate() {
+            let slot = self.anon();
+            self.edge(me, slot, EdgeKind::Elem(i as u32), p);
+            self.pattern(p, slot, p);
+          }
+        }
+        for &b in body.items.iter() {
+          self.stmt(b);
+        }
+        self.shape(me, Shape::Fn { params: SizeExpr::known(arity) }, id);
+        me
+      }
+
+      NodeKind::Apply { func, args } => {
+        let f = self.expr(func);
+        let arg_nodes: Vec<(NodeRef, AstId)> = args.items.iter()
+          .map(|&a| (self.expr(a), a))
+          .collect();
+        self.call(f, &arg_nodes, me, id);
+        me
+      }
+
+      // Every arm's value reaches the match result — as a separate
+      // alternative. They are never met here; that is resolve's call, and
+      // keeping them apart is what preserves both blame sites and leaves the
+      // door open to per-arm conditions later.
+      NodeKind::Match { subjects, arms, .. } => {
+        let subject_nodes: Vec<NodeRef> = subjects.items.iter()
+          .map(|&s| self.expr(s))
+          .collect();
+
+        for &arm in arms.items.iter() {
+          let NodeKind::Arm { lhs, body, .. } = self.kind(arm).clone() else { continue };
+
+          if let NodeKind::Patterns(ps) = self.kind(lhs).clone() {
+            for (i, &p) in ps.items.iter().enumerate() {
+              if let Some(&subj) = subject_nodes.get(i) {
+                self.pattern(p, subj, p);
+              }
+            }
+          }
+
+          let mut last = None;
+          for &b in body.items.iter() {
+            last = Some(self.stmt_value(b));
+          }
+          if let Some(v) = last {
+            self.edge(v, me, EdgeKind::Flow, arm);
+          }
+        }
+        me
+      }
+
+      NodeKind::Group { inner, .. } => self.expr(inner),
+
+      // Type declarations produce no value, so they have no flow node — but a
+      // named-type interface section will need them, and they are real nodes
+      // here. Not yet captured; see capture-model.md.
+      NodeKind::Type { .. } | NodeKind::Enum { .. } | NodeKind::Union { .. } => me,
+
+      NodeKind::Member { lhs, rhs, .. } => {
+        let src = self.expr(lhs);
+        // `r.x` demands field x — a lower bound on the source, recorded as a
+        // select slice.
+        if let NodeKind::Ident(field) = self.kind(rhs) {
+          let field = field.to_string();
+          self.edge(
+            src,
+            me,
+            EdgeKind::Slice(Slice::Select(Keys::Names(vec![field]))),
+            id,
+          );
+        } else {
+          self.expr(rhs);
+          self.edge(src, me, EdgeKind::Flow, id);
+        }
+        me
+      }
+
+      NodeKind::InfixOp { lhs, rhs, .. } => {
+        let l = self.expr(lhs);
+        let r = self.expr(rhs);
+        // Every operator is a protocol dispatch; the operands reach the
+        // result through it. The op's identity is a type fact for the
+        // lattice, read off the node — not encoded as an edge kind.
+        self.edge(l, me, EdgeKind::Flow, id);
+        self.edge(r, me, EdgeKind::Flow, id);
+        me
+      }
+
+      NodeKind::UnaryOp { operand, .. } => {
+        let v = self.expr(operand);
+        self.edge(v, me, EdgeKind::Flow, id);
+        me
+      }
+
+      NodeKind::PostfixOp { lhs, .. } => {
+        let v = self.expr(lhs);
+        self.edge(v, me, EdgeKind::Flow, id);
+        me
+      }
+
+      // `a > b > c` — every operand reaches the result through a chain of
+      // protocol dispatches. Not recursing here would silently swallow real
+      // uses: `fn a: 1 < a < 3` would record no reference to `a` at all.
+      NodeKind::ChainedCmp(parts) => {
+        for p in parts.iter() {
+          if let crate::passes::ast::CmpPart::Operand(n) = p {
+            let v = self.expr(*n);
+            self.edge(v, me, EdgeKind::Flow, id);
+          }
+        }
+        me
+      }
+
+      // `x?` — the value passes through; the failure path is a control-flow
+      // fact, not a flow one.
+      NodeKind::Try(inner) => {
+        let v = self.expr(inner);
+        self.edge(v, me, EdgeKind::Flow, id);
+        me
+      }
+
+      // `a | b | c` means `c(b(a))` — each segment after the first is a CALL
+      // taking the previous segment's value as its argument. Recording it as a
+      // plain flow would say the value BECOMES the function, losing the call
+      // relation entirely, so it goes through the same construct as Apply.
+      NodeKind::Pipe(exprs) => {
+        let mut prev: Option<NodeRef> = None;
+        for (i, &seg) in exprs.items.iter().enumerate() {
+          match prev {
+            None => prev = Some(self.expr(seg)),
+            Some(arg) => {
+              let f = self.expr(seg);
+              // Each stage's result is its own node — the last one is the
+              // pipe's value.
+              let out = if i == exprs.items.len() - 1 { me } else { self.anon() };
+              self.call(f, &[(arg, seg)], out, seg);
+              prev = Some(out);
+            }
+          }
+        }
+        me
+      }
+
+      // Inert here, each for its own reason:
+      //   Wildcard  — binds nothing.
+      //   Partial   — desugar has already rewritten every `?` into a fn.
+      //   Token     — punctuation, not a value.
+      //   Spread    — only meaningful inside a literal or pattern, whose
+      //               walker reads it directly rather than recursing here.
+      //   Block     — `ƒink:`/`ƒtok:` bodies are opaque source text.
+      //   Patterns  — reached only via Fn/Arm, which walk their items.
+      //   NamedValue / KeyValue / Arm — reached only via their container.
+      //   Bind / BindRight — statements; `stmt` owns them.
+      // Listing these explicitly rather than using `_` means a NEW node kind
+      // fails to compile here instead of being silently dropped forever.
+      NodeKind::Wildcard
+      | NodeKind::Partial
+      | NodeKind::Token(_)
+      | NodeKind::Spread { .. }
+      | NodeKind::Block { .. }
+      | NodeKind::Patterns(_)
+      | NodeKind::NamedValue { .. }
+      | NodeKind::KeyValue { .. }
+      | NodeKind::Arm { .. }
+      | NodeKind::Bind { .. }
+      | NodeKind::BindRight { .. }
+      | NodeKind::Module { .. } => me,
+    }
+  }
+
+  /// Record a call: `callee` applied to `args`, producing `site`.
+  ///
+  /// The call SITE is the node everything attaches to, never the callee's hub.
+  /// A call constructs an arg-tuple (supply) and the callee's param list
+  /// destructures it (demand) — the same slice algebra, from opposite ends —
+  /// so each arg attaches by POSITION and the callee is named separately.
+  ///
+  /// This is what keeps call sites as alternatives. Every site is its own node
+  /// reaching the same params, unjoined and individually blamed, which is what
+  /// meet-over-callers reads and what makes an arity conflict detectable with
+  /// both ends. Flowing args into the callee instead would lose their
+  /// position, lose which site they came from, and conflate the arguments with
+  /// the function itself — a join, and by the rule, unrecoverable.
+  fn call(&mut self, callee: NodeRef, args: &[(NodeRef, AstId)], site: NodeRef, origin: AstId) {
+    self.edge(callee, site, EdgeKind::Callee, origin);
+    for (i, &(arg, arg_origin)) in args.iter().enumerate() {
+      self.edge(arg, site, EdgeKind::Arg(i as u32), arg_origin);
+    }
+  }
+
+  /// A statement in value position (an arm/fn body's last expression).
+  fn stmt_value(&mut self, id: AstId) -> NodeRef {
+    match self.kind(id).clone() {
+      NodeKind::Bind { lhs, rhs, .. } => {
+        self.bind(lhs, rhs, id);
+        NodeRef::Expr(id)
+      }
+      NodeKind::BindRight { lhs, rhs, .. } => {
+        self.bind(rhs, lhs, id);
+        NodeRef::Expr(id)
+      }
+      _ => self.expr(id),
+    }
+  }
+
+  /// `{a: 1, b: 2}` / `{..r, c: 3}` / `{c: 3, ..r}`.
+  ///
+  /// Terms are recorded IN SOURCE ORDER. Order is not layout — layout is a
+  /// property of the resolved key set. Order is UPDATE PRECEDENCE: later
+  /// wins. `{..r, c: 3}` where r has c is the update form (same key set, only
+  /// a value moves); `{c: 3, ..r}` writes c and then spreads r over it, so
+  /// the write is dead if r has c. Keeping the order is what lets resolve say
+  /// so.
+  fn rec_literal(&mut self, items: &Exprs<'src>, me: NodeRef, id: AstId) {
+    let mut terms: Vec<KeyTerm> = Vec::new();
+    let mut pending: Vec<String> = Vec::new();
+
+    for &item in items.items.iter() {
+      match self.kind(item).clone() {
+        // `{foo}` — shorthand for `{foo: foo}`.
+        NodeKind::Ident(name) => {
+          let v = self.expr(item);
+          self.edge(v, me, EdgeKind::Field(name.to_string()), item);
+          pending.push(name.to_string());
+        }
+
+        NodeKind::NamedValue { name, value, .. } => {
+          let NodeKind::Ident(field) = self.kind(name) else { continue };
+          let field = field.to_string();
+          let v = self.expr(value);
+          self.edge(v, me, EdgeKind::Field(field.clone()), item);
+          pending.push(field);
+        }
+
+        // A computed key supplies a field whose name nobody can read here, so
+        // the key set is genuinely open — recording nothing would leave it
+        // looking closed, and resolve would reject an access the computed key
+        // may well supply.
+        NodeKind::KeyValue { key, value, .. } => {
+          self.expr(key);
+          let v = self.expr(value);
+          self.edge(v, me, EdgeKind::Flow, item);
+          if !pending.is_empty() {
+            terms.push(KeyTerm::Known(std::mem::take(&mut pending)));
+          }
+          terms.push(KeyTerm::Open);
+        }
+
+        NodeKind::Spread { inner: Some(src), .. } => {
+          if !pending.is_empty() {
+            terms.push(KeyTerm::Known(std::mem::take(&mut pending)));
+          }
+          let s = self.expr(src);
+          self.edge(s, me, EdgeKind::Spread, item);
+          terms.push(KeyTerm::KeysOf(s));
+        }
+
+        _ => {}
+      }
+    }
+
+    if !pending.is_empty() {
+      terms.push(KeyTerm::Known(pending));
+    }
+
+    self.shape(me, Shape::Rec(KeyExpr { terms }), id);
+  }
+
+  /// `[1, 2]` / `[1, 2, ..xs]`.
+  ///
+  /// The size is a symbolic sum, never a count-with-a-verdict. Whether this
+  /// is a tuple or a list is not asked here: it is whether the expression
+  /// pins, which is resolve's read. `[1,2]` pins trivially (one Known term);
+  /// `[1,2,..xs]` pins iff xs does, and xs may itself spread — so it chains.
+  fn seq_literal(&mut self, items: &Exprs<'src>, me: NodeRef, id: AstId) {
+    let mut terms: Vec<SizeTerm> = Vec::new();
+    let mut known: u32 = 0;
+    let mut pos: u32 = 0;
+
+    for &item in items.items.iter() {
+      match self.kind(item).clone() {
+        NodeKind::Spread { inner: Some(src), .. } => {
+          if known > 0 {
+            terms.push(SizeTerm::Known(known));
+            known = 0;
+          }
+          let s = self.expr(src);
+          self.edge(s, me, EdgeKind::Spread, item);
+          terms.push(SizeTerm::SizeOf(s));
+        }
+        _ => {
+          let v = self.expr(item);
+          self.edge(v, me, EdgeKind::Elem(pos), item);
+          pos += 1;
+          known += 1;
+        }
+      }
+    }
+
+    if known > 0 {
+      terms.push(SizeTerm::Known(known));
+    }
+
+    self.shape(me, Shape::Seq(SizeExpr { terms }), id);
+  }
+}

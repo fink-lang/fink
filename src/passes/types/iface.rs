@@ -1,0 +1,160 @@
+//! Interface emission — resolved types as an `.ifnk` file.
+//!
+//! The interface is ORDINARY FINK: `type:` declarations and bindings. There is
+//! no bespoke interface grammar, and that is a discipline, not a convenience —
+//! if inference ever infers something `type:` cannot spell, the
+//! type-declaration surface has to grow to cover it, which keeps the inferred
+//! and surface type languages unified.
+//!
+//! **The interface is the module with types where the values were**, binding for
+//! binding:
+//!
+//! ```text
+//!   Point = type:              Point = type:
+//!     x: int                     x: int
+//!     y: int          emits      y: int
+//!
+//!   origin = {x: 0, y: 0}      origin = Point
+//!   foo = {bar: 'spam'}        ·T_1 = type:
+//!                                bar: str
+//!                              foo = ·T_1
+//! ```
+//!
+//! A userland type declaration is re-listed verbatim, because a type
+//! declaration already IS its own type. There is no `Exports` record wrapping
+//! the rest: that would state the same relationship in a second notation
+//! (record fields) beside the bindings, splitting one idea across two forms.
+//!
+//! Anonymous record types are hoisted to named declarations because a record
+//! type has to be referable from the binding that carries it (and, later, from
+//! itself — recursive types cannot be inlined structurally without being
+//! infinite).
+//!
+//! The `·` sigil marks a compiler-synthesised name, matching CPS's `·v_<id>` /
+//! `·foo_<id>`. It is not writable in user source, so a generated type name can
+//! never collide with a user's own — `T0001` could.
+//!
+//! NUMBERING IS PROVISIONAL: Nth anon type in emission order. A real scheme must
+//! be content-derived so that an unrelated edit does not renumber every type in
+//! the file (which matters for incremental builds). Deliberately deferred — it
+//! is orthogonal to whether the model works.
+
+use std::collections::HashMap;
+
+use super::ir::ScalarKind;
+use super::resolve::{ResolveResult, Type};
+
+/// How an unnarrowed type is spelled. `_` is fink's existing wildcard, so the
+/// interface stays parseable rather than needing new syntax for "unknown".
+const WIDE: &str = "_";
+
+pub fn emit(result: &ResolveResult) -> String {
+  let mut e = Emitter { decls: Vec::new(), interned: HashMap::new() };
+
+  // Resolve each export to a type EXPRESSION, hoisting anon records to named
+  // declarations as we go.
+  //
+  // A wide export is LISTED, not dropped. Omitting it would say the module does
+  // not export that name, when in truth it does and only its type is unknown —
+  // and a consumer must know the name exists in order to fall back to the
+  // dynamic path for it.
+  let exports: Vec<(String, String)> = result
+    .exports
+    .iter()
+    .map(|(name, ty)| {
+      let t = e.type_expr(ty).unwrap_or_else(|| WIDE.to_string());
+      (name.clone(), t)
+    })
+    .collect();
+
+  let mut out = String::new();
+  for d in &e.decls {
+    out.push_str(d);
+    out.push('\n');
+  }
+
+  // Each export is a BINDING whose value is its type — the interface is the
+  // module with types where the values were, name for name.
+  //
+  // There is no `Exports` wrapper: it would state the same relationship in a
+  // second notation (record fields) alongside the bindings a type declaration
+  // already is. A userland `Point = type: ...` is re-listed verbatim in the
+  // interface, because a type declaration IS its own type; wrapping only some
+  // of the file in a record would split one idea across two forms.
+  for (name, ty) in &exports {
+    out.push_str(&format!("{name} = {ty}\n"));
+  }
+  // No trailing newline: it is not part of the interface, and a block-string
+  // expectation cannot carry one.
+  out.truncate(out.trim_end().len());
+  out
+}
+
+struct Emitter {
+  decls: Vec<String>,
+  /// Declared record types, keyed by their BODY. An anonymous record type is
+  /// structural — it has no declared name to be nominal about — so two records
+  /// with the same fields and field types ARE the same type and share one
+  /// declaration. (A user-declared `type Foo:` is a different matter: it mints
+  /// its own identity and must never be merged with a structural twin.)
+  interned: HashMap<String, String>,
+}
+
+impl Emitter {
+  /// The type expression to write at a use site. `None` for a wide type: it
+  /// publishes nothing rather than claiming a type it does not have.
+  fn type_expr(&mut self, ty: &Type) -> Option<String> {
+    match ty {
+      Type::Wide => None,
+      Type::Scalar(k) => Some(scalar_name(*k).to_string()),
+      Type::Rec(fields) => {
+        // Resolve field types FIRST: a nested record hoists its own
+        // declaration, and it must be declared before the one referring to it.
+        let mut rendered = Vec::with_capacity(fields.len());
+        for (name, t) in fields {
+          rendered.push((name.clone(), self.type_expr(t)?));
+        }
+        let mut body = String::new();
+        for (name, t) in rendered {
+          body.push_str(&format!("  {name}: {t}\n"));
+        }
+        // Field types are resolved before interning, so structurally equal
+        // types produce an identical body and collapse to one declaration.
+        self.declare("type", body)
+      }
+      Type::Union(members) => {
+        // Members resolve first, for the same reason record fields do: each
+        // may hoist its own declaration, which must precede the union's.
+        let mut body = String::new();
+        for m in members {
+          body.push_str(&format!("  {}\n", self.type_expr(m)?));
+        }
+        self.declare("union", body)
+      }
+    }
+  }
+}
+
+impl Emitter {
+  /// Declare a hoisted type with the given keyword and body, reusing an
+  /// existing declaration when one has the identical body.
+  fn declare(&mut self, kw: &str, body: String) -> Option<String> {
+    if let Some(id) = self.interned.get(&body) {
+      return Some(id.clone());
+    }
+    let id = format!("·T_{}", self.decls.len() + 1);
+    self.decls.push(format!("{id} = {kw}:\n{body}"));
+    self.interned.insert(body, id.clone());
+    Some(id)
+  }
+}
+
+fn scalar_name(k: ScalarKind) -> &'static str {
+  match k {
+    ScalarKind::Int => "int",
+    ScalarKind::Float => "float",
+    ScalarKind::Decimal => "decimal",
+    ScalarKind::Str => "str",
+    ScalarKind::Bool => "bool",
+  }
+}

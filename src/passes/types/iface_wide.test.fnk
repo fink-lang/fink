@@ -1,0 +1,48 @@
+{test, skip, equals, snapshot} = import 'std/testing.fnk'
+{ƒink} = import 'fink/blocks.fnk'
+{types} = import 'fink/compile.fnk'
+
+
+---
+What does NOT narrow, and why.
+
+A binding that does not narrow is listed as `name = _` rather than dropped: the
+name exists, only its type is unknown, and a consumer needs to know it is there
+in order to fall back to the dynamic path. Correctness never depends on this
+pass, so a wide type just means the dynamic path stands.
+
+Two kinds of `_` live here, and the distinction matters:
+  - UNKNOWABLE -- no amount of later work makes it concrete (an open row).
+  - UNIMPLEMENTED -- a real gap; the type IS knowable and we do not compute it
+    yet. Those are `skip`ped with the expectation they should meet.
+
+See iface_recs.test.fnk for the interface's shape and conventions.
+---
+
+
+--- Fn types are not resolved yet, so `f` currently publishes `_`. That is a
+    GAP, not the answer: the identity function has a knowable type, and `_`
+    asserts otherwise. The expectation below is what it should be; un-skip when
+    resolve handles fns. ---
+skip test 'identity function', fn:
+  types ƒink:
+    f = fn a:
+      a
+  | equals ?, snapshot ƒink:
+    ·T_1 = type T:
+      fn T: T
+
+    f = ·T_1
+
+
+test 'open row does not narrow', fn:
+  --- a param's field set is never learned, so `rest` has no closed key set.
+      Wide is the RIGHT answer here -- unlike the fn gap above, no amount of
+      later work makes this concrete (though it should eventually read as an
+      open-row type rather than a bare `_`). ---
+  types ƒink:
+    g = fn r:
+      {a, ..rest} = r
+      rest
+  | equals ?, snapshot ƒink:
+    g = _

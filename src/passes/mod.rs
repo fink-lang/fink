@@ -25,6 +25,7 @@ pub mod cps;
 pub mod debug_marks;
 pub mod modules;
 pub mod scopes;
+pub mod types;
 pub mod wasm;
 
 /// Raw parsed AST — for display/formatting only.

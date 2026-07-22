@@ -19,6 +19,7 @@ The stage chain lives in [mod.rs](mod.rs). Most callers enter via the `to_ast` /
 - [ast/](ast/) — lexer, parser, AST arena, formatter, `Transform` trait.
 - [ast_desugar/](ast_desugar/) — AST-level desugaring (partial application `a | add ?`, wildcard call `f _`).
 - [scopes/](scopes/) — name resolution, scope graph, capture/recursion classification.
+- [types/](types/) — type inference: flow-graph capture over `DesugaredAst`, narrowed into an emitted interface (`type:` decls + `Exports`). Not part of the stage chain; reachable as the `capture` / `types` host services.
 - [cps/](cps/) — AST → CPS lowering and the CPS IR.
 - [closures/](closures/) — closure machinery as three sequential passes: `cont_lift` (lifts inline `Cont::Expr` args of user-fn / runtime-tail-call builtin calls into named LetFns), `convert` (closure conversion — every fn takes its captures as a `ƒcaps` record; the body destructures via `LetCaps`), `hoist` (flattens nested LetFns to top-level).
 - [wasm/](wasm/) — per-module WASM codegen: collect, emit, DWARF, WAT formatter, sourcemap.

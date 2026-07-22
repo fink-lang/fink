@@ -1,0 +1,314 @@
+{test, skip, equals, snapshot} = import 'std/testing.fnk'
+{ƒink} = import 'fink/blocks.fnk'
+{types} = import 'fink/compile.fnk'
+
+
+---
+Record types in the emitted interface -- and the interface's shape and
+conventions generally, which the sibling iface_*.test.fnk files rely on.
+
+The interface is the OBSERVABLE output of the type pipeline, and the only part
+of it worth pinning. (The flow graph underneath is an internal; see render.rs.)
+
+It is ordinary fink: the module with types where the values were, binding for
+binding. A userland type declaration is re-listed verbatim -- a type
+declaration already IS its own type -- so there is no `Exports` wrapper putting
+the same relationship in a second notation.
+
+Generated type names carry the `·` sigil (as CPS does), so they cannot clash
+with a user's own names. The NUMBERING is provisional -- Nth in emission order;
+a real scheme must be content-derived so an unrelated edit does not renumber
+the file.
+---
+
+
+---
+concrete records
+---
+
+test 'monomorphic record', fn:
+  --- one known field of a known scalar type: narrows fully. ---
+  types ƒink:
+    foo = {bar: 'spam'}
+
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      bar: str
+
+    foo = ·T_1
+
+
+test 'several fields', fn:
+  types ƒink:
+    foo = {bar: 'spam', ni: 42}
+
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      bar: str
+      ni: int
+
+    foo = ·T_1
+
+
+test 'nested record hoists inner first', fn:
+  types ƒink:
+    deep = {inner: {x: 1}}
+
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      x: int
+
+    ·T_2 = type:
+      inner: ·T_1
+
+    deep = ·T_2
+
+
+---
+structural identity
+---
+
+test 'two records same shape', fn:
+  types ƒink:
+    foo = {bar: 'spam'}
+    ham = {bar: 'ni'}
+
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      bar: str
+
+    foo = ·T_1
+    ham = ·T_1
+
+
+test 'structural identity discriminates on names and types', fn:
+  types ƒink:
+    a = {bar: 'spam'}
+    b = {bar: 42}
+    c = {bar: 'ni'}
+    d = {baz: 'spam'}
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      bar: str
+
+    ·T_2 = type:
+      bar: int
+
+    ·T_3 = type:
+      baz: str
+
+    a = ·T_1
+    b = ·T_2
+    c = ·T_1
+    d = ·T_3
+
+
+test 'spread in construction', fn:
+  types ƒink:
+    foo = {a: 1, b: 2}
+    bar = {..foo, b: 3}
+    spam = {..bar, c: 4}
+
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      a: int
+      b: int
+
+    ·T_2 = type:
+      a: int
+      b: int
+      c: int
+
+    foo = ·T_1
+    bar = ·T_1
+    spam = ·T_2
+
+
+test 'destructured rest same shape as existing rec', fn:
+  types ƒink:
+    foo = {a: 1, b: 2}
+    bar = {b: 3}
+    {a, ..rest} = foo
+    out = rest
+
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      a: int
+      b: int
+
+    ·T_2 = type:
+      b: int
+
+    foo = ·T_1
+    bar = ·T_2
+    out = ·T_2
+
+
+---
+slices -- select and minus
+---
+test 'minus resolves when the source is closed', fn:
+  types ƒink:
+    r = {a: 1, b: 2}
+    {a, ..rest} = r
+    out = rest
+
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      a: int
+      b: int
+
+    ·T_2 = type:
+      b: int
+
+    r = ·T_1
+    out = ·T_2
+
+
+test 'select yields the field type, not a record', fn:
+  types ƒink:
+    r = {a: 1, b: 'two'}
+    x = r.a
+    y = r.b
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      a: int
+      b: str
+
+    r = ·T_1
+    x = int
+    y = str
+
+
+test 'named sub-destructure', fn:
+  types ƒink:
+    r = {a: 1, b: {c: 2}}
+    {sub=b: {c}} = r
+    out = sub
+    val = c
+
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      c: int
+
+    ·T_2 = type:
+      a: int
+      b: ·T_1
+
+    r = ·T_2
+    out = ·T_1
+    val = int
+
+
+# TODO: need to settle on |= vs =
+test 'named sub-destructure via reverse bind', fn:
+  --- the same meaning spelled with `|=`; must match the test above. ---
+  types ƒink:
+    r = {a: 1, b: {c: 2}}
+    {b: sub |= {c}} = r
+    out = sub
+    val = c
+
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      c: int
+
+    ·T_2 = type:
+      a: int
+      b: ·T_1
+
+    r = ·T_2
+    out = ·T_1
+    val = int
+
+
+test 'destructure bind does not export', fn:
+  types ƒink:
+    r = {a: 1}
+    {a} = r
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      a: int
+
+    r = ·T_1
+
+
+
+test 'alternative types via union', fn:
+  types ƒink:
+    foo = match bar:
+      true: {foo: 42}
+      false: {bar: 'spam'}
+
+
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      foo: int
+
+    ·T_2 = type:
+      bar: str
+
+    ·T_3 = union:
+      ·T_1
+      ·T_2
+
+    foo = ·T_3
+
+
+
+---
+nominal types -- NOT IMPLEMENTED
+---
+
+--- A userland type declaration is not captured at all yet (it produces no
+    value, so the walk's node space excludes it -- see capture-model.md), so
+    all three names currently publish `_`. Three separate pieces are missing:
+
+      1. capturing `Foo = type:` so it can be re-listed verbatim;
+      2. tagging `Foo{...}` construction nominally, so `foo` is `Foo` and not
+         a structural twin of `{a: int, b: int}`;
+      3. nominal-minus: take a field off a `Foo` and it can no longer BE a Foo,
+         so it falls back to an anonymous structural record.
+
+    That last point is the design content here: nominal identity survives
+    construction but not slicing. Un-skip when those land. ---
+skip test 'nominal rec type destructure', fn:
+  types ƒink:
+    Foo = type:
+      a: int
+      b: int
+
+    foo = Foo{a: 1, b: 2}
+    {a, ..rest} = foo
+    bar = rest
+
+  | equals ?, snapshot ƒink:
+    Foo = type:
+      a: int
+      b: int
+
+    ·T_1 = type:
+      b: int
+
+    foo = Foo
+    bar = ·T_1
+
+
+skip test 'rec destructure in fn', fn:
+  types ƒink:
+    foo = fn bar:
+      {a, b} = bar
+      a + b
+
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      a: _
+      b: _
+      .._
+
+    foo = type:
+      fn ·T_1: _
+
+
+
+

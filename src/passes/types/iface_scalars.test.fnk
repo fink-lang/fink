@@ -1,0 +1,32 @@
+{test, equals, snapshot} = import 'std/testing.fnk'
+{ƒink} = import 'fink/blocks.fnk'
+{types} = import 'fink/compile.fnk'
+
+
+---
+Scalar types in the emitted interface.
+
+See iface_recs.test.fnk for the interface's shape and conventions.
+---
+
+
+test 'scalar exports need no anon type', fn:
+  --- a scalar is spelled inline; only records need hoisting to a named
+      declaration. ---
+  types ƒink:
+    n = 42
+    s = 'hi'
+    t = true
+  | equals ?, snapshot ƒink:
+    n = int
+    s = str
+    t = bool
+
+
+test 'float and decimal', fn:
+  types ƒink:
+    f = 1.5
+    d = 1.5d
+  | equals ?, snapshot ƒink:
+    f = float
+    d = decimal
