@@ -553,26 +553,14 @@ impl<'src> Parser<'src> {
     Ok(head)
   }
 
-  // In argument position `=` is a field separator: a just-parsed arg `key`
-  // followed by `= value` becomes an `Arm '='` field argument (mirrors the
-  // `{key = value}` record-literal field). To LH-bind an application
-  // instead, the call site is parenthesized (`(Foo bar) = spam`), so a bare
-  // `=` here is unambiguously a field. Returns the arg unchanged when no `=`
-  // follows.
+  // `=` is not a field separator in argument position. A just-parsed arg
+  // followed by `= value` leaves the `=` for `parse_binding`, so `Head args
+  // = value` is a binding whose left side is the application `Head args` --
+  // the guard / nominal-pattern bind form. (Record fields, renames, and
+  // sub-destructures use `:`, handled elsewhere; only `=`-as-named-arg is
+  // gone.) Returns the arg unchanged: there is nothing to fold here.
   fn maybe_field_arg(&mut self, arg: AstId) -> ParseResult {
-    if self.at(TokenKind::Sep) && self.peek().src == "=" {
-      let sep = self.bump();
-      self.skip_block_tokens();
-      // The value stops at a strong `;` (terminating the field) but absorbs a
-      // weak `,` into its sub-application -- same as a rec-literal field value.
-      let saved = self.nested_apply;
-      self.nested_apply = true;
-      let val = self.parse_expr();
-      self.nested_apply = saved;
-      Ok(self.field_node(arg, sep, val?))
-    } else {
-      Ok(arg)
-    }
+    Ok(arg)
   }
 
   // Build a field node pairing `key` with `value` via `sep` (`:` or `=`). An

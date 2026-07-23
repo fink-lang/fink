@@ -85,6 +85,30 @@ pub struct BindInfo {
   pub scope: ScopeId,
   pub name: String,
   pub origin: BindOrigin,
+  pub vis: Visibility,
+}
+
+/// How far a binding's name reaches.
+///
+/// Scoping and module visibility are one axis, not two: a name is reachable
+/// from its own body, from its module, from its package, or from anywhere.
+/// The first two are lexical and answered by the scope tree; the last two are
+/// the module boundary, and are what `pub` selects between.
+///
+/// The package boundary is read off the importer's path spelling — a relative
+/// import (`./set.fnk`) can only name a file inside the same package, an
+/// absolute one (`std/set.fnk`) always crosses out of one — so nothing needs
+/// declaring for this to be decidable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Visibility {
+  /// Below module level. Never leaves the module.
+  #[default]
+  Local,
+  /// Module level. Reachable by a relative import, i.e. from inside the
+  /// same package. The default for a top-level binding.
+  Package,
+  /// Marked `pub`. Reachable by an absolute import, i.e. from anywhere.
+  Public,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -172,11 +196,23 @@ impl<'src> Ctx<'src> {
     id
   }
 
+  /// A binding's default reach, from the scope it lands in. Module-level
+  /// bindings are `Package`; everything nested is `Local`. `pub` overrides
+  /// this to `Public` — nothing else does.
+  fn default_vis(&self, scope: ScopeId) -> Visibility {
+    match self.scopes.get(scope).kind {
+      ScopeKind::Module => Visibility::Package,
+      _ => Visibility::Local,
+    }
+  }
+
   fn push_bind(&mut self, scope: ScopeId, name: &str, origin: BindOrigin) -> BindId {
+    let vis = self.default_vis(scope);
     let id = self.binds.push(BindInfo {
       scope,
       name: name.to_string(),
       origin,
+      vis,
     });
     self.scope_events.get_mut(scope).push(ScopeEvent::Bind(id));
     self.name_stack.push((name.to_string(), id, scope));
@@ -187,10 +223,12 @@ impl<'src> Ctx<'src> {
   /// Adds to name_stack for resolution but does NOT emit a bind event —
   /// the event is emitted later when the binding is encountered during walk.
   fn pre_register_bind(&mut self, scope: ScopeId, name: &str, origin: BindOrigin) -> BindId {
+    let vis = self.default_vis(scope);
     let id = self.binds.push(BindInfo {
       scope,
       name: name.to_string(),
       origin,
+      vis,
     });
     self.name_stack.push((name.to_string(), id, scope));
     id
@@ -322,10 +360,13 @@ impl<'src> Ctx<'src> {
     }
     // Create new.
     let idx = self.builtins.iter().position(|n| n == name).unwrap_or(0) as u32;
+    // Prelude names are not module bindings — they are never exported, so
+    // they carry no reach of their own regardless of the scope they surface in.
     self.binds.push(BindInfo {
       scope,
       name: name.to_string(),
       origin: BindOrigin::Builtin(idx),
+      vis: Visibility::Local,
     })
   }
 
@@ -437,6 +478,31 @@ fn binding_ident<'src>(ast: &Ast<'src>, id: AstId) -> Option<AstId> {
 /// Register bindings from the LHS of a bind pattern.
 fn register_pattern_binds<'src>(ast: &Ast<'src>, id: AstId, scope: ScopeId, ctx: &mut Ctx<'src>) {
   register_pattern_binds_inner(ast, id, scope, ctx, false);
+}
+
+/// Emit bind events for the binding sites of an already-pre-registered pattern.
+///
+/// Module-scope bindings are pre-registered in phase 1 (no event); phase 2
+/// emits the event once the RHS is walked. The Bind arm does this directly for
+/// a single-Ident LHS, but a pattern LHS whose head is not an Ident -- an
+/// application guard / nominal-pattern bind like `Foo a = ...` -- pre-registers
+/// its args without a matching emit. This walks such a pattern and emits the
+/// event for each binding-site Ident, mirroring the shapes
+/// `register_pattern_binds_inner` treats as binds.
+fn emit_pattern_bind_events<'src>(ast: &Ast<'src>, id: AstId, scope: ScopeId, ctx: &mut Ctx<'src>) {
+  match &ast.nodes.get(id).kind {
+    NodeKind::Ident(_) | NodeKind::SynthIdent(_) => {
+      ctx.emit_bind_event(scope, id);
+    }
+    NodeKind::Apply { args, .. } => {
+      for &arg_id in args.items.iter() {
+        emit_pattern_bind_events(ast, arg_id, scope, ctx);
+      }
+    }
+    NodeKind::InfixOp { lhs, .. } => emit_pattern_bind_events(ast, *lhs, scope, ctx),
+    NodeKind::Group { inner, .. } => emit_pattern_bind_events(ast, *inner, scope, ctx),
+    _ => {}
+  }
 }
 
 fn pre_register_pattern_binds<'src>(ast: &Ast<'src>, id: AstId, scope: ScopeId, ctx: &mut Ctx<'src>) {
@@ -761,12 +827,19 @@ fn walk_node<'src>(ast: &Ast<'src>, id: AstId, scope: ScopeId, ctx: &mut Ctx<'sr
         // For Ident LHS: if not pre-registered (e.g. a nested Bind inside a RHS expression),
         // fall back to sequential registration.
         // For InfixOp LHS (guard pattern): emit event for the Ident inside.
-        let needs_register = match binding_ident(ast, lhs) {
-          Some(ident_id) => !ctx.emit_bind_event(scope, ident_id),
-          None => false,
-        };
-        if needs_register {
-          register_pattern_binds(ast, lhs, scope, ctx);
+        match binding_ident(ast, lhs) {
+          // Single-Ident (or InfixOp / pub-wrapped) LHS: emit its one event,
+          // falling back to sequential registration if it was not pre-registered
+          // (e.g. a nested Bind inside a RHS expression).
+          Some(ident_id) => {
+            if !ctx.emit_bind_event(scope, ident_id) {
+              register_pattern_binds(ast, lhs, scope, ctx);
+            }
+          }
+          // Pattern LHS (destructure, or application guard / nominal-pattern
+          // bind like `Foo a = ...`): its binding sites were pre-registered in
+          // phase 1; emit their events now.
+          None => emit_pattern_bind_events(ast, lhs, scope, ctx),
         }
       } else {
         // Non-module scope, non-Ident LHS (destructure pattern): register
@@ -1053,8 +1126,18 @@ fn format_scope(scope_id: ScopeId, result: &ScopeResult, out: &mut String, inden
       ScopeEvent::Bind(bind_id) => {
         let bind = result.binds.get(*bind_id);
         write_indent(out, indent + 1);
+        // Reach is rendered only when the name leaves the module. `local` is
+        // the overwhelming majority and says nothing a reader cannot see from
+        // the nesting, so printing it would bury the cases that matter.
+        let vis = match bind.vis {
+          Visibility::Local => "",
+          Visibility::Package => ", pkg",
+          Visibility::Public => ", pub",
+        };
         match bind.origin {
-          BindOrigin::Ast(ast_id) => out.push_str(&format!("bind {}, '{}'\n", ast_id.0, bind.name)),
+          BindOrigin::Ast(ast_id) => {
+            out.push_str(&format!("bind {}, '{}'{}\n", ast_id.0, bind.name, vis))
+          }
           BindOrigin::Builtin(idx) => out.push_str(&format!("builtin {}, '{}'\n", idx, bind.name)),
         }
       }
@@ -1094,4 +1177,3 @@ fn write_indent(out: &mut String, level: usize) {
     out.push_str("  ");
   }
 }
-

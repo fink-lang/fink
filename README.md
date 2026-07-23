@@ -34,7 +34,7 @@ Save as `hello.fnk`:
 ```fink
 {stdout, write} = import 'std/io.fnk'
 
-main = fn ..args:
+pub main = fn ..args:
   write stdout, 'Hello, ƒink!'
   0
 ```

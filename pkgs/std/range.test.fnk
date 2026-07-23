@@ -24,7 +24,7 @@ test 'a range is a range', fn:
 # `RangeFrom` carries (start). They destructure positionally like any typed tuple.
 
 test 'exclusive range destructures into start and end', fn:
-  (RangeExcl s, e) = 0..10
+  RangeExcl s, e = 0..10
 
   equals
     [s, e]
@@ -32,7 +32,7 @@ test 'exclusive range destructures into start and end', fn:
 
 
 test 'inclusive range destructures into start and end', fn:
-  (RangeIncl s, e) = 0...10
+  RangeIncl s, e = 0...10
 
   equals
     [s, e]
@@ -40,7 +40,7 @@ test 'inclusive range destructures into start and end', fn:
 
 
 test 'open range destructures into start', fn:
-  (RangeFrom s) = 5..
+  RangeFrom s = 5..
 
   equals
     s

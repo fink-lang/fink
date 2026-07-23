@@ -19,7 +19,7 @@ test 'union members are references', fn:
       scope 4, 'union',
         unresolved 'SignedInt'
         unresolved 'UnsignedInt'
-      bind 0, 'Int'
+      bind 0, 'Int', pkg
 
 
 # record field names are declarations, not references; only the field type
@@ -33,7 +33,7 @@ test 'record field names are not references', fn:
 
       scope 5, 'type',
         unresolved 'u8'
-      bind 0, 'Foo'
+      bind 0, 'Foo', pkg
 
 
 # enum member names do NOT leak as lexical bindings (reached via Enum.Some /
@@ -51,4 +51,4 @@ test 'enum member names are not lexical binds', fn:
       scope 7, 'enum',
         bind 1, 'T'
         ref 'T', 1
-      bind 0, 'Option'
+      bind 0, 'Option', pkg

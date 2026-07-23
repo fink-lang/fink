@@ -16,7 +16,7 @@
 range = RangeType
 
 # The three flavour types, exported for userland (per-flavour protocol impls
-# and positional destructure: `(RangeExcl s, e) = r`).
+# and positional destructure: `RangeExcl s, e = r`).
 RangeExcl = rt_excl
 RangeIncl = rt_incl
 RangeFrom = rt_from
@@ -26,26 +26,26 @@ RangeFrom = rt_from
 # positional type: RangeExcl/RangeIncl carry (start, end); RangeFrom carries
 # (start)). A real userland formatter -- values render via fmt recursively.
 impl fmt, [RangeExcl], fn r:
-  (RangeExcl s, e) = r
+  RangeExcl s, e = r
   '${s}..${e}'
 
 impl fmt, [RangeIncl], fn r:
-  (RangeIncl s, e) = r
+  RangeIncl s, e = r
   '${s}...${e}'
 
 impl fmt, [RangeFrom], fn r:
-  (RangeFrom s) = r
+  RangeFrom s = r
   '${s}..'
 
 
 impl repr, [RangeExcl], fn r:
-  (RangeExcl s, e) = r
+  RangeExcl s, e = r
   '${s}..${e}'
 
 impl repr, [RangeIncl], fn r:
-  (RangeIncl s, e) = r
+  RangeIncl s, e = r
   '${s}...${e}'
 
 impl repr, [RangeFrom], fn r:
-  (RangeFrom s) = r
+  RangeFrom s = r
   '${s}..'

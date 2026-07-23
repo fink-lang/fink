@@ -13,7 +13,7 @@ Save as `hello.fnk`:
 ```fink
 {stdout, write} = import 'std/io.fnk'
 
-main = fn ..args:
+pub main = fn ..args:
   write stdout, 'Hello, ƒink!'
   0
 ```
@@ -26,7 +26,7 @@ fink hello.fnk
 
 `fink <file>` is shorthand for `fink run <file>` — `run` is the default subcommand.
 
-You'll see `Hello, ƒink!` on stdout. `main` returns an exit code — `0` for success. For more on `read` / `write`, see [IO](#io).
+You'll see `Hello, ƒink!` on stdout. `main` returns an exit code — `0` for success — and is marked `pub` because the runner calls it from outside; see [Visibility](#visibility). For more on `read` / `write`, see [IO](#io).
 
 ---
 
@@ -444,6 +444,22 @@ Any pattern position accepts a guard — a boolean expression that must hold for
 [head, ..middle, end] = [1, 2, 3, 4]
 ```
 
+#### binding values of sub patterns
+
+```fink
+# TODO settle on the idomatic forms
+{foo=b: {c, d}} = {a: 1, b: {c: 2, d: 3}}
+{b: foo={c, d}} = {a: 1, b: {c: 2, d: 3}}
+{b: foo |= {c, d}} = {a: 1, b: {c: 2, d: 3}}
+
+[foo=[bar, spam]] = [[1, 2]]
+[foo |= [bar, spam]] = [[1, 2]]
+# TODO inconsistent in tests
+[a, [b, c] |= d] = foo
+```
+
+
+
 ### Keyed patterns match partially; sequential patterns match exactly
 
 ```fink
@@ -719,20 +735,69 @@ match 'hello world':
 
 ## Modules
 
-A file is a module. Bind the exports you care about from the result of `import`.
+A file is a module.
+Use `import` to use values from other modules.
 
 ```fink
-{read, write} = import './files.fnk'
-{add, mul}    = import './math.fnk'
-{set}         = import 'std/set.fnk'
-```
+{write, stdout} = import 'std/io.fnk'
 
-Names bound at the top level of a module are exported by default; destructuring imports picks a subset.
+log = fn ..args:
+  write stdout, '${args}\n'
+
+pub main = fn ..args:
+  log ..args
+  0
+```
 
 Path resolution:
 
 - `./foo.fnk` and `../bar.fnk` — relative to the importing file.
-- `std/foo.fnk` — bundled standard library (e.g. `std/io.fnk`, `std/list.fnk`, `std/set.fnk`, `std/str.fnk`).
+- `std/*.fnk` — bundled standard library (e.g. `std/io.fnk`, `std/list.fnk`, `std/set.fnk`, `std/str.fnk`).
+
+### Visibility
+
+A relative path can only name a file inside the same package; an absolute path always crosses out of one. That distinction *is* the package boundary — there is no manifest and nothing to declare.
+
+Names bound at the top level of a module reach the whole **package**: importable by a
+relative path, invisible to an absolute one. Marking a binding `pub` makes it
+**public** — part of the package's API, importable from anywhere. Bindings
+below module level are neither; they never leave the module.
+
+```fink
+# package-wide — this package only
+helper = fn x:
+  x + 1
+
+# public API
+pub add = fn a, b:
+  a + b
+```
+
+`pub` marks the binding, whatever that binding binds — so a destructure
+publishes every name in its pattern:
+
+```fink
+pub {Some, None} = enum:
+  Some _
+  None
+```
+
+To publish only part of one, mark the names individually:
+
+```fink
+{Ok, Err, Retry} = result_types _
+pub Ok
+pub Err                      # Retry stays package-only
+```
+
+Ceremony falls on the API surface rather than on internals, which are usually
+the larger set: a library shares helpers across its own files for free, and
+says `pub` only where it means to make a promise. Forgetting `pub` surfaces as
+a failed import on the consumer's side — noisy, and easily fixed — where an
+accidental export would instead be a commitment you cannot quietly withdraw.
+
+A test importing `std/set.fnk` therefore exercises the public API exactly as a
+consumer sees it, while `./set.fnk` reaches the same file's internals.
 
 ---
 
@@ -742,12 +807,12 @@ stdio uses simple `read` / `write` calls on file descriptors imported from `std/
 
 ### `main` and stdio
 
-The runner calls `main` with `..args` — CLI argv. `main` returns an exit code. The fd constants (`stdin`, `stdout`, `stderr`) and the IO functions (`read`, `write`) come from `import 'std/io.fnk'`.
+The runner calls `main` with `..args` — CLI argv. `main` returns an exit code. It must be `pub`: the entry point is called from outside the package, so it is part of the public surface like any other externally-reachable name. The fd constants (`stdin`, `stdout`, `stderr`) and the IO functions (`read`, `write`) come from `import 'std/io.fnk'`.
 
 ```fink
 {stdout, write} = import 'std/io.fnk'
 
-main = fn ..args:
+pub main = fn ..args:
   write stdout, 'Hello, world'
   0
 ```

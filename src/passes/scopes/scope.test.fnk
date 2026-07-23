@@ -13,6 +13,11 @@ scope analysis tests
 #   fn      — sequential (binding visible to subsequent siblings)
 #   match   — per-arm, pattern bindings visible in arm body
 #
+# Binding reach — rendered only when the name leaves the module:
+#   bind 0, 'x'                  — local; never leaves the module
+#   bind 0, 'x', pkg             — module level; reachable by a relative import
+#   bind 0, 'x', pub             — reachable by an absolute import
+#
 # Reference kinds:
 #   ref 'name', 'B0'             — normal ref to binding B0
 #   ref 'name', 'B0', depth 1    — captured from parent scope (1 level up)
@@ -52,7 +57,7 @@ test 'single binding', fn:
     x = 1
   | equals ƒink:
     scope 7, 'module',
-      bind 0, 'x'
+      bind 0, 'x', pkg
 
 
 test 'nested bind in rhs is sequential', fn:
@@ -60,8 +65,8 @@ test 'nested bind in rhs is sequential', fn:
     foo = spam = 1
   | equals ƒink:
     scope 9, 'module',
-      bind 1, 'spam'
-      bind 0, 'foo'
+      bind 1, 'spam', pkg
+      bind 0, 'foo', pkg
 
 
 test 'guard pattern bind', fn:
@@ -70,7 +75,7 @@ test 'guard pattern bind', fn:
   | equals ƒink:
     scope 5, 'module',
       unresolved 'foo'
-      bind 0, 'a'
+      bind 0, 'a', pkg
       ref 'a', 0
 
 
@@ -86,7 +91,7 @@ test 'fn params in scope', fn:
         bind 2, 'b'
         ref 'a', 1
         ref 'b', 2
-      bind 0, 'f'
+      bind 0, 'f', pkg
 
 
 test 'partial application', fn:
@@ -98,7 +103,7 @@ test 'partial application', fn:
       scope 15, 'fn',
         bind 13, '·$_0'
         ref '·$_0', 13
-      bind 0, 'foo'
+      bind 0, 'foo', pkg
 
 
 test 'multiple partials — same param', fn:
@@ -111,7 +116,7 @@ test 'multiple partials — same param', fn:
         bind 14, '·$_0'
         ref '·$_0', 14
         ref '·$_0', 14
-      bind 0, 'foo'
+      bind 0, 'foo', pkg
 
 
 test 'wildcard _ does not bind', fn:
@@ -121,7 +126,7 @@ test 'wildcard _ does not bind', fn:
     scope 10, 'module',
 
       scope 4, 'fn'
-      bind 0, 'f'
+      bind 0, 'f', pkg
 
 
 test 'wildcard in destructure', fn:
@@ -130,7 +135,7 @@ test 'wildcard in destructure', fn:
     b
   | equals ƒink:
     scope 8, 'module',
-      bind 1, 'b'
+      bind 1, 'b', pkg
       ref 'b', 1
 
 
@@ -147,7 +152,7 @@ test 'wildcard in match arm', fn:
         ref 'x', 1
 
         scope 8, 'arm'
-      bind 0, 'f'
+      bind 0, 'f', pkg
 
 
 test 'sequential bindings in fn body', fn:
@@ -164,7 +169,7 @@ test 'sequential bindings in fn body', fn:
         ref 'x', 2
         bind 5, 'y'
         ref 'y', 5
-      bind 0, 'f'
+      bind 0, 'f', pkg
 
 
 test 'self-recursion', fn:
@@ -178,7 +183,7 @@ test 'self-recursion', fn:
         bind 1, 'n'
         self_ref 'fib', 0, depth 1
         ref 'n', 1
-      bind 0, 'fib'
+      bind 0, 'fib', pkg
 
 
 test 'nested fn — closure depth', fn:
@@ -196,7 +201,7 @@ test 'nested fn — closure depth', fn:
           bind 3, 'b'
           ref 'a', 1, depth 1
           ref 'b', 3
-      bind 0, 'f'
+      bind 0, 'f', pkg
 
 
 ---
@@ -215,15 +220,15 @@ test 'unresolved ref', fn:
   | equals ƒink:
     scope 29, 'module',
       unresolved 'spam'
-      bind 0, 'ni'
+      bind 0, 'ni', pkg
       ref 'ni', 0
-      bind 3, 'spam'
+      bind 3, 'spam', pkg
       ref 'spam', 3
-      bind 6, 'bar'
+      bind 6, 'bar', pkg
 
       scope 14, 'fn',
         unresolved 'foo'
-      bind 9, 'main'
+      bind 9, 'main', pkg
 
 
 
@@ -247,11 +252,11 @@ test 'two fns — main refs add', fn:
         bind 2, 'b'
         ref 'a', 1
         ref 'b', 2
-      bind 0, 'add'
+      bind 0, 'add', pkg
 
       scope 15, 'fn',
         ref 'add', 0, depth 1
-      bind 9, 'main'
+      bind 9, 'main', pkg
 
 
 test 'mutual recursion — is-even refs is-odd', fn:
@@ -278,7 +283,7 @@ test 'mutual recursion — is-even refs is-odd', fn:
         scope 16, 'arm',
           fwd_ref 'is-odd', 20, depth 2
           ref 'n', 1, depth 1
-      bind 0, 'is-even'
+      bind 0, 'is-even', pkg
 
       scope 38, 'fn',
         bind 21, 'n'
@@ -289,7 +294,7 @@ test 'mutual recursion — is-even refs is-odd', fn:
         scope 36, 'arm',
           ref 'is-even', 0, depth 2
           ref 'n', 21, depth 1
-      bind 20, 'is-odd'
+      bind 20, 'is-odd', pkg
 
 
 test 'match with binding in arm', fn:
@@ -310,7 +315,7 @@ test 'match with binding in arm', fn:
         scope 14, 'arm',
           bind 9, 'n'
           ref 'n', 9
-      bind 0, 'f'
+      bind 0, 'f', pkg
 
 
 test 'pipe — refs to fns', fn:
@@ -324,17 +329,17 @@ test 'pipe — refs to fns', fn:
       scope 6, 'fn',
         bind 1, 'x'
         ref 'x', 1
-      bind 0, 'double'
+      bind 0, 'double', pkg
 
       scope 14, 'fn',
         bind 9, 'x'
         ref 'x', 9
-      bind 8, 'inc'
+      bind 8, 'inc', pkg
 
       scope 22, 'fn',
         ref 'double', 0, depth 1
         ref 'inc', 8, depth 1
-      bind 16, 'main'
+      bind 16, 'main', pkg
 
 
 ---
@@ -361,7 +366,7 @@ test 'inner binding shadows outer', fn:
         bind 2, 'b'
         ref 'a', 1
         ref 'b', 2
-      bind 0, 'add'
+      bind 0, 'add', pkg
 
       scope 24, 'fn',
         bind 10, 'a'
@@ -374,11 +379,11 @@ test 'inner binding shadows outer', fn:
         ref 'a', 10
         ref 'add', 13
         ref 'b', 11
-      bind 9, 'sub'
+      bind 9, 'sub', pkg
 
       scope 32, 'fn',
         ref 'add', 0, depth 1
-      bind 26, 'main'
+      bind 26, 'main', pkg
 
 
 ---
@@ -391,8 +396,8 @@ test 'seq destructure', fn:
     a + b
   | equals ƒink:
     scope 10, 'module',
-      bind 0, 'a'
-      bind 1, 'b'
+      bind 0, 'a', pkg
+      bind 1, 'b', pkg
       ref 'a', 0
       ref 'b', 1
 
@@ -403,9 +408,9 @@ test 'nested seq destructure', fn:
     a + b + c
   | equals ƒink:
     scope 16, 'module',
-      bind 0, 'a'
-      bind 1, 'b'
-      bind 2, 'c'
+      bind 0, 'a', pkg
+      bind 1, 'b', pkg
+      bind 2, 'c', pkg
       ref 'a', 0
       ref 'b', 1
       ref 'c', 2
@@ -417,8 +422,8 @@ test 'record destructure', fn:
     x + y
   | equals ƒink:
     scope 14, 'module',
-      bind 0, 'x'
-      bind 1, 'y'
+      bind 0, 'x', pkg
+      bind 1, 'y', pkg
       ref 'x', 0
       ref 'y', 1
 
@@ -434,7 +439,7 @@ test 'fn with destructured params', fn:
         bind 2, 'b'
         ref 'a', 1
         ref 'b', 2
-      bind 0, 'f'
+      bind 0, 'f', pkg
 
 
 test 'spread in seq destructure', fn:
@@ -443,8 +448,8 @@ test 'spread in seq destructure', fn:
     a + rest
   | equals ƒink:
     scope 12, 'module',
-      bind 0, 'a'
-      bind 1, 'rest'
+      bind 0, 'a', pkg
+      bind 1, 'rest', pkg
       ref 'a', 0
       ref 'rest', 1
 
@@ -455,9 +460,9 @@ test 'bind-right destructure in seq pattern', fn:
     foo + bar + spam
   | equals ƒink:
     scope 16, 'module',
-      bind 0, 'foo'
-      bind 1, 'bar'
-      bind 2, 'spam'
+      bind 0, 'foo', pkg
+      bind 1, 'bar', pkg
+      bind 2, 'spam', pkg
       ref 'foo', 0
       ref 'bar', 1
       ref 'spam', 2
@@ -469,9 +474,9 @@ test 'left-hand substructure bind in seq pattern', fn:
     foo + bar + spam
   | equals ƒink:
     scope 16, 'module',
-      bind 0, 'foo'
-      bind 1, 'bar'
-      bind 2, 'spam'
+      bind 0, 'foo', pkg
+      bind 1, 'bar', pkg
+      bind 2, 'spam', pkg
       ref 'foo', 0
       ref 'bar', 1
       ref 'spam', 2
@@ -483,8 +488,8 @@ test 'left-hand substructure bind in rec pattern', fn:
     foo + bar
   | equals ƒink:
     scope 12, 'module',
-      bind 0, 'foo'
-      bind 2, 'bar'
+      bind 0, 'foo', pkg
+      bind 2, 'bar', pkg
       unresolved 'point'
       ref 'foo', 0
       ref 'bar', 2
@@ -501,7 +506,7 @@ test 'bind-right at statement top', fn:
       unresolved 'foo'
       unresolved 'arg1'
       unresolved 'arg2'
-      bind 5, 'result'
+      bind 5, 'result', pkg
       ref 'result', 5
 
 
@@ -510,8 +515,8 @@ test 'record destructure with field rename', fn:
     {x, y: z} = point
   | equals ƒink:
     scope 7, 'module',
-      bind 0, 'x'
-      bind 2, 'z'
+      bind 0, 'x', pkg
+      bind 2, 'z', pkg
       unresolved 'point'
 
 
@@ -525,9 +530,9 @@ test 'rec literal field value resolves ref', fn:
     r
   | equals ƒink:
     scope 17, 'module',
-      bind 0, 'v'
+      bind 0, 'v', pkg
       ref 'v', 0
-      bind 3, 'r'
+      bind 3, 'r', pkg
       ref 'r', 3
 
 
@@ -541,11 +546,11 @@ test 'rec literal computed key resolves refs', fn:
     r
   | equals ƒink:
     scope 26, 'module',
-      bind 0, 'k'
-      bind 5, 'v'
+      bind 0, 'k', pkg
+      bind 5, 'v', pkg
       ref 'k', 0
       ref 'v', 5
-      bind 8, 'r'
+      bind 8, 'r', pkg
       ref 'r', 8
 
 
@@ -554,8 +559,8 @@ test 'predicate guard in seq pattern', fn:
     [a, is_even b] = foo
   | equals ƒink:
     scope 7, 'module',
-      bind 0, 'a'
-      bind 2, 'b'
+      bind 0, 'a', pkg
+      bind 2, 'b', pkg
       unresolved 'foo'
       unresolved 'is_even'
 
@@ -605,8 +610,8 @@ test 'member dynamic key resolves rhs binding', fn:
     r.(k)
   | equals ƒink:
     scope 22, 'module',
-      bind 0, 'r'
-      bind 6, 'k'
+      bind 0, 'r', pkg
+      bind 6, 'k', pkg
       ref 'r', 0
       ref 'k', 6
 
@@ -620,7 +625,7 @@ test 'import resolves to prelude', fn:
     {foo} = import './bar.fnk'
   | equals ƒink:
     scope 8, 'module',
-      bind 0, 'foo'
+      bind 0, 'foo', pkg
       ref 'import', builtin 0
 
 
@@ -640,7 +645,7 @@ test 'typed guard-only head resolves', fn:
     scope 17, 'module',
 
       scope 2, 'type'
-      bind 0, 'Foo'
+      bind 0, 'Foo', pkg
       unresolved 'foo'
 
       scope 11, 'arm',
@@ -655,7 +660,7 @@ test 'typed destructure binds positionals in arm', fn:
     scope 18, 'module',
 
       scope 2, 'type'
-      bind 0, 'Foo'
+      bind 0, 'Foo', pkg
       unresolved 'foo'
 
       scope 12, 'arm',
@@ -670,10 +675,10 @@ test 'typed whole-value bind registers name', fn:
     Foo ..whole = foo
   | equals ƒink:
     scope 14, 'module',
-      bind 5, 'whole'
+      bind 5, 'whole', pkg
 
       scope 2, 'type'
-      bind 0, 'Foo'
+      bind 0, 'Foo', pkg
       unresolved 'foo'
       ref 'Foo', 0
 
@@ -686,10 +691,84 @@ test 'typed fn param resolves the type tag', fn:
     scope 19, 'module',
 
       scope 2, 'type'
-      bind 0, 'Foo'
+      bind 0, 'Foo', pkg
 
       scope 10, 'fn',
         bind 6, 'a'
         ref 'Foo', 0, depth 1
         ref 'a', 6
-      bind 4, 'app'
+      bind 4, 'app', pkg
+
+
+---
+visibility
+
+How far a binding's name reaches. Rendered only when it leaves the module --
+`local` is the majority and is already visible from the nesting.
+
+Module level is `pkg`: reachable by a relative import, which by
+construction means from inside the same package. `pub` widens that to the
+whole world. Nothing below module level reaches at all.
+---
+
+test 'top-level bind reaches the package', fn:
+  scope ƒink:
+    foo = 1
+  | equals ƒink:
+    scope 7, 'module',
+      bind 0, 'foo', pkg
+
+
+test 'nested bindings do not reach', fn:
+  --- a fn param and a body binding are both local, so neither renders a
+      reach. Only `f` itself leaves the module. ---
+  scope ƒink:
+    f = fn a:
+      b = a
+      b
+  | equals ƒink:
+    scope 13, 'module',
+
+      scope 7, 'fn',
+        bind 1, 'a'
+        ref 'a', 1
+        bind 3, 'b'
+        ref 'b', 3
+      bind 0, 'f', pkg
+
+
+test 'every name in a top-level destructure reaches the package', fn:
+  --- the reach follows the scope a name lands in, not the shape of the
+      pattern that bound it. ---
+  scope ƒink:
+    {x, y} = point
+  | equals ƒink:
+    scope 5, 'module',
+      bind 0, 'x', pkg
+      bind 1, 'y', pkg
+      unresolved 'point'
+
+
+---
+guard / nominal-pattern binds at module level
+
+`Foo a = value` is a binding whose left side is the application `Foo a` -- the
+head is a constructor reference, the arg is a binding. An application-headed
+pattern binds its args at module level just as a destructure pattern does.
+---
+
+test 'module-level guard bind binds its arg', fn:
+  scope ƒink:
+    Foo = type: int
+    Foo a = Foo 1
+    a
+  | equals ƒink:
+    scope 17, 'module',
+
+      scope 3, 'type',
+        unresolved 'int'
+      bind 0, 'Foo', pkg
+      ref 'Foo', 0
+      bind 6, 'a', pkg
+      ref 'Foo', 0
+      ref 'a', 6

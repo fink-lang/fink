@@ -77,7 +77,7 @@ test 'bool type guard rejects a string', fn:
 
 
 test 'bool guard binds via destructure', fn:
-  (bool v) = 3 > 2
+  bool v = 3 > 2
   equals v, true
 
 
