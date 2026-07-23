@@ -4,21 +4,17 @@
 //! no error path, no diagnostic, and no lattice. If the source says something
 //! structural, it lands in the graph; if it does not, nothing is invented.
 //!
-//! Runs POST-desugar. That position is forced and safe:
-//!
-//! - forced, because implicit-`pub` markers are injected by desugar
-//!   (`ast_desugar::inject_implicit_pub`) and interface emission keys off them;
-//! - safe, because desugar is only the partial-application pass — it rewrites
-//!   `?` into fns, injects `pub`, and rewrites `f _` into a no-arg call. It
-//!   never touches patterns (`// lhs is a pattern — skip`), so spread
-//!   structure, field order, and pattern shape all survive intact.
+//! Runs POST-desugar, and safely so: desugar is only the partial-application
+//! pass -- it rewrites `?` into fns and `f _` into a no-arg call. It never
+//! touches patterns, so spread structure, field order, and pattern shape all
+//! survive intact. Export intent is read from scope visibility, not the AST.
 //!
 //! See `capture-model.md` for the model this implements.
 
 use std::collections::HashMap;
 
 use crate::passes::ast::{Ast, AstId, Exprs, NodeKind};
-use crate::passes::scopes::{BindId, BindOrigin, ScopeResult};
+use crate::passes::scopes::{BindId, BindOrigin, ScopeResult, Visibility};
 
 use super::ir::*;
 
@@ -127,35 +123,33 @@ impl<'src> Ctx<'_, 'src> {
     }
   }
 
-  /// `lhs = rhs`. The LHS may be a plain name, a `pub`-wrapped name (desugar's
-  /// export marker), or a destructure pattern.
+  /// `lhs = rhs`. The LHS is a plain name or a destructure pattern; whether
+  /// each bound name is exported is read from scope visibility, not the AST.
   fn bind(&mut self, lhs: AstId, rhs: AstId, origin: AstId) {
     let value = self.expr(rhs);
 
-    // Unwrap desugar's `Apply(Ident "pub", <lhs>)` export marker. The inner
-    // node id is the ORIGINAL user-written lhs — desugar deliberately reuses
-    // it rather than synthesising a fresh one — so provenance points at the
-    // name the user typed.
-    let (target, exported) = match self.pub_marker(lhs) {
-      Some(inner) => (inner, true),
-      None => (lhs, false),
-    };
-
-    if exported
-      && let NodeKind::Ident(name) = self.kind(target)
-      && let Some(node) = self.resolved(target)
+    // A plain-Ident LHS is an export when scopes marks it non-`Local` (i.e.
+    // module-scope). Destructure patterns are handled by `pattern`; their
+    // leaves become exports the same way if any consumer reads them, but the
+    // interface currently publishes only whole-binding exports.
+    if let NodeKind::Ident(name) = self.kind(lhs)
+      && self.is_exported(lhs)
+      && let Some(node) = self.resolved(lhs)
     {
       self.exports.push((name.to_string(), node));
     }
 
-    self.pattern(target, value, origin);
+    self.pattern(lhs, value, origin);
   }
 
-  /// `Apply(Ident "pub", [inner])` → `Some(inner)`.
-  fn pub_marker(&self, id: AstId) -> Option<AstId> {
-    let NodeKind::Apply { func, args } = self.kind(id) else { return None };
-    let NodeKind::Ident("pub") = self.kind(*func) else { return None };
-    args.items.first().copied()
+  /// Whether the binding at site `id` leaves the module -- read from scope
+  /// visibility (`vis != Local`), the same signal CPS uses to decide exports.
+  fn is_exported(&self, id: AstId) -> bool {
+    self
+      .def_sites
+      .get(&id.0)
+      .map(|&bid| self.scope.binds.get(bid).vis != Visibility::Local)
+      .unwrap_or(false)
   }
 
   // -------------------------------------------------------------------------

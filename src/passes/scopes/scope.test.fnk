@@ -39,13 +39,10 @@ scope analysis tests
 #       ref 'add', 'B0', depth 1
 
 
-{test, equals: eq} = import 'std/testing.fnk'
+{test, equals, snapshot} = import 'std/testing.fnk'
 {ƒink} = import 'fink/blocks.fnk'
 {scope} = import 'fink/compile.fnk'
 
-
-equals = fn expected: fn actual:
-  eq actual, expected
 
 
 ---
@@ -55,16 +52,16 @@ basic bindings
 test 'single binding', fn:
   scope ƒink:
     x = 1
-  | equals ƒink:
-    scope 7, 'module',
+  | equals ?, snapshot ƒink:
+    scope 3, 'module',
       bind 0, 'x', pkg
 
 
 test 'nested bind in rhs is sequential', fn:
   scope ƒink:
     foo = spam = 1
-  | equals ƒink:
-    scope 9, 'module',
+  | equals ?, snapshot ƒink:
+    scope 5, 'module',
       bind 1, 'spam', pkg
       bind 0, 'foo', pkg
 
@@ -72,7 +69,7 @@ test 'nested bind in rhs is sequential', fn:
 test 'guard pattern bind', fn:
   scope ƒink:
     a > 0 = foo
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 5, 'module',
       unresolved 'foo'
       bind 0, 'a', pkg
@@ -83,8 +80,8 @@ test 'fn params in scope', fn:
   scope ƒink:
     f = fn a, b:
       a + b
-  | equals ƒink:
-    scope 13, 'module',
+  | equals ?, snapshot ƒink:
+    scope 9, 'module',
 
       scope 7, 'fn',
         bind 1, 'a'
@@ -97,33 +94,33 @@ test 'fn params in scope', fn:
 test 'partial application', fn:
   scope ƒink:
     foo = 2 + ?
-  | equals ƒink:
-    scope 17, 'module',
+  | equals ?, snapshot ƒink:
+    scope 13, 'module',
 
-      scope 15, 'fn',
-        bind 13, '·$_0'
-        ref '·$_0', 13
+      scope 11, 'fn',
+        bind 9, '·$_0'
+        ref '·$_0', 9
       bind 0, 'foo', pkg
 
 
 test 'multiple partials — same param', fn:
   scope ƒink:
     foo = ? + ?
-  | equals ƒink:
-    scope 18, 'module',
+  | equals ?, snapshot ƒink:
+    scope 14, 'module',
 
-      scope 16, 'fn',
-        bind 14, '·$_0'
-        ref '·$_0', 14
-        ref '·$_0', 14
+      scope 12, 'fn',
+        bind 10, '·$_0'
+        ref '·$_0', 10
+        ref '·$_0', 10
       bind 0, 'foo', pkg
 
 
 test 'wildcard _ does not bind', fn:
   scope ƒink:
     f = fn _: 42
-  | equals ƒink:
-    scope 10, 'module',
+  | equals ?, snapshot ƒink:
+    scope 6, 'module',
 
       scope 4, 'fn'
       bind 0, 'f', pkg
@@ -133,7 +130,7 @@ test 'wildcard in destructure', fn:
   scope ƒink:
     [_, b] = [1, 2]
     b
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 8, 'module',
       bind 1, 'b', pkg
       ref 'b', 1
@@ -144,8 +141,8 @@ test 'wildcard in match arm', fn:
     f = fn x:
       match x:
         _: 42
-  | equals ƒink:
-    scope 16, 'module',
+  | equals ?, snapshot ƒink:
+    scope 12, 'module',
 
       scope 10, 'fn',
         bind 1, 'x'
@@ -161,8 +158,8 @@ test 'sequential bindings in fn body', fn:
       x = 1
       y = x + 1
       y
-  | equals ƒink:
-    scope 17, 'module',
+  | equals ?, snapshot ƒink:
+    scope 13, 'module',
 
       scope 11, 'fn',
         bind 2, 'x'
@@ -176,8 +173,8 @@ test 'self-recursion', fn:
   scope ƒink:
     fib = fn n:
       fib n - 1
-  | equals ƒink:
-    scope 14, 'module',
+  | equals ?, snapshot ƒink:
+    scope 10, 'module',
 
       scope 8, 'fn',
         bind 1, 'n'
@@ -191,8 +188,8 @@ test 'nested fn — closure depth', fn:
     f = fn a:
       fn b:
         a + b
-  | equals ƒink:
-    scope 15, 'module',
+  | equals ?, snapshot ƒink:
+    scope 11, 'module',
 
       scope 9, 'fn',
         bind 1, 'a'
@@ -217,8 +214,8 @@ test 'unresolved ref', fn:
     main = fn:
       foo 1
 
-  | equals ƒink:
-    scope 29, 'module',
+  | equals ?, snapshot ƒink:
+    scope 16, 'module',
       unresolved 'spam'
       bind 0, 'ni', pkg
       ref 'ni', 0
@@ -244,8 +241,8 @@ test 'two fns — main refs add', fn:
     main = fn:
       add 3, 4
 
-  | equals ƒink:
-    scope 24, 'module',
+  | equals ?, snapshot ƒink:
+    scope 17, 'module',
 
       scope 7, 'fn',
         bind 1, 'a'
@@ -271,8 +268,8 @@ test 'mutual recursion — is-even refs is-odd', fn:
         0: false
         _: is-even n - 1
 
-  | equals ƒink:
-    scope 47, 'module',
+  | equals ?, snapshot ƒink:
+    scope 40, 'module',
 
       scope 18, 'fn',
         bind 1, 'n'
@@ -303,8 +300,8 @@ test 'match with binding in arm', fn:
       match x:
         0: 42
         n: n + 1
-  | equals ƒink:
-    scope 22, 'module',
+  | equals ?, snapshot ƒink:
+    scope 18, 'module',
 
       scope 16, 'fn',
         bind 1, 'x'
@@ -323,8 +320,8 @@ test 'pipe — refs to fns', fn:
     double = fn x: x * 2
     inc = fn x: x + 1
     main = fn: 5 | double | inc
-  | equals ƒink:
-    scope 34, 'module',
+  | equals ?, snapshot ƒink:
+    scope 24, 'module',
 
       scope 6, 'fn',
         bind 1, 'x'
@@ -358,8 +355,8 @@ test 'inner binding shadows outer', fn:
 
     main = fn: add 3, 4
 
-  | equals ƒink:
-    scope 44, 'module',
+  | equals ?, snapshot ƒink:
+    scope 34, 'module',
 
       scope 7, 'fn',
         bind 1, 'a'
@@ -394,7 +391,7 @@ test 'seq destructure', fn:
   scope ƒink:
     [a, b] = [1, 2]
     a + b
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 10, 'module',
       bind 0, 'a', pkg
       bind 1, 'b', pkg
@@ -406,7 +403,7 @@ test 'nested seq destructure', fn:
   scope ƒink:
     [a, [b, c]] = [1, [2, 3]]
     a + b + c
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 16, 'module',
       bind 0, 'a', pkg
       bind 1, 'b', pkg
@@ -420,7 +417,7 @@ test 'record destructure', fn:
   scope ƒink:
     {x, y} = {x: 1, y: 2}
     x + y
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 14, 'module',
       bind 0, 'x', pkg
       bind 1, 'y', pkg
@@ -431,8 +428,8 @@ test 'record destructure', fn:
 test 'fn with destructured params', fn:
   scope ƒink:
     f = fn [a, b]: a + b
-  | equals ƒink:
-    scope 14, 'module',
+  | equals ?, snapshot ƒink:
+    scope 10, 'module',
 
       scope 8, 'fn',
         bind 1, 'a'
@@ -446,7 +443,7 @@ test 'spread in seq destructure', fn:
   scope ƒink:
     [a, ..rest] = [1, 2, 3]
     a + rest
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 12, 'module',
       bind 0, 'a', pkg
       bind 1, 'rest', pkg
@@ -458,7 +455,7 @@ test 'bind-right destructure in seq pattern', fn:
   scope ƒink:
     [foo |= [bar, spam]] = [[1, 2]]
     foo + bar + spam
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 16, 'module',
       bind 0, 'foo', pkg
       bind 1, 'bar', pkg
@@ -472,7 +469,7 @@ test 'left-hand substructure bind in seq pattern', fn:
   scope ƒink:
     [foo = [bar, spam]] = [[1, 2]]
     foo + bar + spam
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 16, 'module',
       bind 0, 'foo', pkg
       bind 1, 'bar', pkg
@@ -486,7 +483,7 @@ test 'left-hand substructure bind in rec pattern', fn:
   scope ƒink:
     {foo = spam: {bar}} = point
     foo + bar
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 12, 'module',
       bind 0, 'foo', pkg
       bind 2, 'bar', pkg
@@ -501,7 +498,7 @@ test 'bind-right at statement top', fn:
       arg2
     |= result
     result
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 8, 'module',
       unresolved 'foo'
       unresolved 'arg1'
@@ -513,7 +510,7 @@ test 'bind-right at statement top', fn:
 test 'record destructure with field rename', fn:
   scope ƒink:
     {x, y: z} = point
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 7, 'module',
       bind 0, 'x', pkg
       bind 2, 'z', pkg
@@ -528,8 +525,8 @@ test 'rec literal field value resolves ref', fn:
     v = 1
     r = {foo: v}
     r
-  | equals ƒink:
-    scope 17, 'module',
+  | equals ?, snapshot ƒink:
+    scope 10, 'module',
       bind 0, 'v', pkg
       ref 'v', 0
       bind 3, 'r', pkg
@@ -544,8 +541,8 @@ test 'rec literal computed key resolves refs', fn:
     v = 1
     r = {(k): v}
     r
-  | equals ƒink:
-    scope 26, 'module',
+  | equals ?, snapshot ƒink:
+    scope 16, 'module',
       bind 0, 'k', pkg
       bind 5, 'v', pkg
       ref 'k', 0
@@ -557,7 +554,7 @@ test 'rec literal computed key resolves refs', fn:
 test 'predicate guard in seq pattern', fn:
   scope ƒink:
     [a, is_even b] = foo
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 7, 'module',
       bind 0, 'a', pkg
       bind 2, 'b', pkg
@@ -569,7 +566,7 @@ test 'str templ pattern', fn:
   scope ƒink:
     'foo${bar}spam' = val
     bar
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 9, 'module',
       unresolved 'val'
       ref 'bar', 2
@@ -578,7 +575,7 @@ test 'str templ pattern capture all', fn:
   scope ƒink:
     '${x}' = val
     x
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 5, 'module',
       unresolved 'val'
       ref 'x', 0
@@ -588,7 +585,7 @@ test 'str templ pattern in match', fn:
     match val:
       'foo${x}bar': x
       _: 0
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 16, 'module',
       unresolved 'val'
 
@@ -608,8 +605,8 @@ test 'member dynamic key resolves rhs binding', fn:
     r = {a: 42}
     k = 'a'
     r.(k)
-  | equals ƒink:
-    scope 22, 'module',
+  | equals ?, snapshot ƒink:
+    scope 15, 'module',
       bind 0, 'r', pkg
       bind 6, 'k', pkg
       ref 'r', 0
@@ -623,7 +620,7 @@ prelude
 test 'import resolves to prelude', fn:
   scope ƒink:
     {foo} = import './bar.fnk'
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 8, 'module',
       bind 0, 'foo', pkg
       ref 'import', builtin 0
@@ -641,8 +638,8 @@ test 'typed guard-only head resolves', fn:
     Foo = type _
     match foo:
       Foo ..: 1
-  | equals ƒink:
-    scope 17, 'module',
+  | equals ?, snapshot ƒink:
+    scope 13, 'module',
 
       scope 2, 'type'
       bind 0, 'Foo', pkg
@@ -656,8 +653,8 @@ test 'typed destructure binds positionals in arm', fn:
     Foo = type _
     match foo:
       Foo a, b: a
-  | equals ƒink:
-    scope 18, 'module',
+  | equals ?, snapshot ƒink:
+    scope 14, 'module',
 
       scope 2, 'type'
       bind 0, 'Foo', pkg
@@ -673,8 +670,8 @@ test 'typed whole-value bind registers name', fn:
   scope ƒink:
     Foo = type _
     Foo ..whole = foo
-  | equals ƒink:
-    scope 14, 'module',
+  | equals ?, snapshot ƒink:
+    scope 10, 'module',
       bind 5, 'whole', pkg
 
       scope 2, 'type'
@@ -687,8 +684,8 @@ test 'typed fn param resolves the type tag', fn:
   scope ƒink:
     Foo = type _
     app = fn Foo a: a
-  | equals ƒink:
-    scope 19, 'module',
+  | equals ?, snapshot ƒink:
+    scope 12, 'module',
 
       scope 2, 'type'
       bind 0, 'Foo', pkg
@@ -714,8 +711,8 @@ whole world. Nothing below module level reaches at all.
 test 'top-level bind reaches the package', fn:
   scope ƒink:
     foo = 1
-  | equals ƒink:
-    scope 7, 'module',
+  | equals ?, snapshot ƒink:
+    scope 3, 'module',
       bind 0, 'foo', pkg
 
 
@@ -726,8 +723,8 @@ test 'nested bindings do not reach', fn:
     f = fn a:
       b = a
       b
-  | equals ƒink:
-    scope 13, 'module',
+  | equals ?, snapshot ƒink:
+    scope 9, 'module',
 
       scope 7, 'fn',
         bind 1, 'a'
@@ -742,7 +739,7 @@ test 'every name in a top-level destructure reaches the package', fn:
       pattern that bound it. ---
   scope ƒink:
     {x, y} = point
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     scope 5, 'module',
       bind 0, 'x', pkg
       bind 1, 'y', pkg
@@ -762,8 +759,8 @@ test 'module-level guard bind binds its arg', fn:
     Foo = type: int
     Foo a = Foo 1
     a
-  | equals ƒink:
-    scope 17, 'module',
+  | equals ?, snapshot ƒink:
+    scope 13, 'module',
 
       scope 3, 'type',
         unresolved 'int'
