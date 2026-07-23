@@ -480,9 +480,6 @@ fn lower_bind_stmt(
   rhs: AstId,
   origin: Option<AstId>,
 ) -> Vec<Pending> {
-  // Peel the synthetic `pub` modifier wrapper from the LHS, if present.
-  // See `unwrap_modifier_lhs` and `lower_bind`.
-  let lhs = unwrap_modifier_lhs(g.ast, lhs);
   let (val, mut pending) = lower_bind_rhs(g, lhs, rhs);
   match &g.node(lhs).kind {
     NodeKind::Wildcard => {
@@ -530,10 +527,8 @@ fn lower_bind(
   origin: Option<AstId>,
 ) -> Lower {
   // Peel the synthetic `pub` modifier wrapper from the LHS, if present.
-  // CPS lowers a `pub`-wrapped bind exactly like a plain bind; the export
-  // intent is recovered separately by `collect_module_exports` walking the
-  // unpeeled AST and is realised by `inject_export_calls`.
-  let lhs = unwrap_modifier_lhs(g.ast, lhs);
+  // CPS lowering does not decide exports: `collect_module_exports` reads
+  // scope visibility and `inject_export_calls` emits the `·ƒexport` sites.
   let (val, mut pending) = lower_bind_rhs(g, lhs, rhs);
   match &g.node(lhs).kind {
     NodeKind::Wildcard => {
@@ -2473,16 +2468,6 @@ fn walk_bind_lhs(
   bind_site_to_cps: &std::collections::HashMap<u32, CpsId>,
   out: &mut Vec<(CpsId, String)>,
 ) {
-  // Peel the `pub` modifier wrapper if present — the inner subtree is
-  // the real bind LHS for module-locals purposes.
-  let id = if let NodeKind::Apply { func, args } = &ast.nodes.get(id).kind
-    && args.items.len() == 1
-    && matches!(&ast.nodes.get(*func).kind, NodeKind::Ident("pub"))
-  {
-    args.items[0]
-  } else {
-    id
-  };
   let kind = ast.nodes.get(id).kind.clone();
   match kind {
     NodeKind::Ident(name) => {
@@ -4288,22 +4273,6 @@ fn extract_bind_ast_id(g: &Gen, id: AstId) -> AstId {
     }
     other => panic!("extract_bind_ast_id: expected ident in pattern lhs, got {:?}", other),
   }
-}
-
-/// If `id` is the synthetic `pub` wrapper `Apply(Ident "pub", [inner])`
-/// emitted by ast_desugar, return the inner AstId. Otherwise return `id`
-/// unchanged. Modifier wrappers like `pub` are transparent to CPS
-/// lowering — the inner subtree is the actual bind LHS. The export
-/// intent is recovered separately by `collect_module_exports`, which
-/// looks for the same wrapper shape in the AST.
-fn unwrap_modifier_lhs(ast: &Ast<'_>, id: AstId) -> AstId {
-  if let NodeKind::Apply { func, args } = &ast.nodes.get(id).kind
-    && args.items.len() == 1
-    && matches!(&ast.nodes.get(*func).kind, NodeKind::Ident("pub"))
-  {
-    return args.items[0];
-  }
-  id
 }
 
 /// Render the module-level CPS IR (with a base64url source-map line) for a
