@@ -9,7 +9,7 @@
 //! Walker helpers take two contexts side-by-side:
 //!
 //! * `LowerCtx` — module-scoped. Bundles `cps`, `ast`, `rt`, `frag`,
-//!   `pub_globals`, `fqn_prefix`. Constructed once in `lower()` and
+//!   `export_globals`, `fqn_prefix`. Constructed once in `lower()` and
 //!   threaded as `&mut LowerCtx` through every helper.
 //! * `FnCtx` — per-function state (params, locals, instrs, binds,
 //!   `fn_syms`). A fresh `FnCtx` is built per `lower_fn` call;
@@ -149,15 +149,15 @@ pub fn lower(cps: &CpsResult, ast: &Ast<'_>, fqn_prefix: &str, module_id: Module
     panic!("lower: unsupported CPS root shape (expected App(FinkModule, [Cont::Expr]))");
   };
 
-  // Scan for ·ƒpub apps and pre-allocate one exported global per
+  // Scan for ·ƒexport apps and pre-allocate one exported global per
   // exported binding. Pub apps may occur inside hoisted LetFn bodies
   // (lifted conts that pub a captured slot — the slot's actual cell
   // lives at module scope but the pub'd CpsId is the lifted body's
   // local-rebind). Scanning from `cps.root` covers both module body
   // and every hoisted fn body uniformly.
   let mut pubs: Vec<(CpsId, String)> = Vec::new();
-  find_pub_apps(&cps.root, cps, ast, &mut pubs);
-  let mut pub_globals: HashMap<CpsId, (GlobalSym, String)> = HashMap::new();
+  find_export_apps(&cps.root, cps, ast, &mut pubs);
+  let mut export_globals: HashMap<CpsId, (GlobalSym, String)> = HashMap::new();
   for (id, name) in &pubs {
     let qualified = format!("{fqn_prefix}{name}");
     // No WASM-level export. User-binding globals are addressable
@@ -177,7 +177,7 @@ pub fn lower(cps: &CpsResult, ast: &Ast<'_>, fqn_prefix: &str, module_id: Module
       &qualified,
       None,
     );
-    pub_globals.insert(*id, (sym, name.clone()));
+    export_globals.insert(*id, (sym, name.clone()));
   }
 
   // Lower the module body as the `fink_module` function. Double-colon
@@ -188,7 +188,7 @@ pub fn lower(cps: &CpsResult, ast: &Ast<'_>, fqn_prefix: &str, module_id: Module
   let bind_kinds = crate::passes::cps::ir::collect_bind_kinds(&cps.root);
   let mut slot_ids: std::collections::HashSet<CpsId> = std::collections::HashSet::new();
   collect_slot_ids(&cps.root, &mut slot_ids);
-  // Per-slot wasm global. Pub'd slots reuse their `pub_globals`
+  // Per-slot wasm global. Pub'd slots reuse their `export_globals`
   // GlobalSym; non-pub'd slots get a fresh synth-named global so the
   // Cell ref has somewhere to live. The Cell-ref globals are not
   // exported and not registered with the runtime — they're just
@@ -200,7 +200,7 @@ pub fn lower(cps: &CpsResult, ast: &Ast<'_>, fqn_prefix: &str, module_id: Module
   let mut sorted_slot_ids: Vec<CpsId> = slot_ids.iter().copied().collect();
   sorted_slot_ids.sort_by_key(|id| id.0);
   for id in &sorted_slot_ids {
-    if let Some((g, _)) = pub_globals.get(id) {
+    if let Some((g, _)) = export_globals.get(id) {
       slot_globals.insert(*id, *g);
       continue;
     }
@@ -224,7 +224,7 @@ pub fn lower(cps: &CpsResult, ast: &Ast<'_>, fqn_prefix: &str, module_id: Module
   {
     let mut lcx = LowerCtx {
       cps, ast, rt: &rt, frag: &mut frag,
-      pub_globals: &pub_globals, fqn_prefix,
+      export_globals: &export_globals, fqn_prefix,
       bind_kinds: &bind_kinds,
       slot_ids: &slot_ids,
       slot_globals: &slot_globals,
@@ -514,7 +514,7 @@ struct LowerCtx<'a> {
   /// by `resolve_id_as_operand` / `emit_val_into` to materialise a
   /// `global.get` operand for cross-fn references to a pub'd
   /// binding. Built once in `lower()` before any FnCtx is created.
-  pub_globals: &'a HashMap<CpsId, (GlobalSym, String)>,
+  export_globals: &'a HashMap<CpsId, (GlobalSym, String)>,
   /// FQN prefix for emitted symbol display names. Empty for single-
   /// fragment compiles; `"<canonical_url>:"` for multi-fragment
   /// package compiles. See `lower()` doc.
@@ -530,7 +530,7 @@ struct LowerCtx<'a> {
   /// body.
   slot_ids: &'a std::collections::HashSet<CpsId>,
   /// Per-slot wasm global storage. Every module-level LetRec slot
-  /// gets one — pub'd slots share their GlobalSym with `pub_globals`;
+  /// gets one — pub'd slots share their GlobalSym with `export_globals`;
   /// non-pub'd slots get a synth-named global allocated here.
   slot_globals: &'a HashMap<CpsId, GlobalSym>,
 }
@@ -806,7 +806,7 @@ fn resolve_id_as_operand(
   if let Some(local) = ctx.binds.get(&id).copied() {
     return op_local(local);
   }
-  if let Some(&(gsym, _)) = lcx.pub_globals.get(&id) {
+  if let Some(&(gsym, _)) = lcx.export_globals.get(&id) {
     return op_global(gsym);
   }
   if let Some(fn_sym) = ctx.try_lookup_fn_sym(id) {
@@ -927,8 +927,8 @@ fn lower_expr(
       lower_cont(lcx, ctx, cont);
     }
 
-    ExprKind::App { func: Callable::BuiltIn(BuiltIn::Pub), args } => {
-      // `·ƒpub ctx, val, cont` — register `val` as a module-level export.
+    ExprKind::App { func: Callable::BuiltIn(BuiltIn::Export), args } => {
+      // `·ƒexport ctx, val, cont` — register `val` as a module-level export.
       // After thread_ctx, args[0] is ctx (currently ignored by Pub's
       // side-effects but threaded through uniformly per the design).
       //
@@ -941,7 +941,7 @@ fn lower_expr(
       // Then descend into the cont body inline.
       //
       // The fqn url is `lcx.fqn_prefix` minus the trailing `:` separator;
-      // the source name comes from `pub_globals` alongside the global.
+      // the source name comes from `export_globals` alongside the global.
       // Peel the ctx arg (currently unused by Pub).
       let Some(Arg::Val(_ctx_val)) = args.first() else {
         panic!("lower: Pub expects [ctx, val, cont], missing ctx");
@@ -950,7 +950,7 @@ fn lower_expr(
         panic!("lower: Pub expects [ctx, val, cont], missing val");
       };
       let id = cps_id_of_ref(val);
-      let (gsym, src_name) = lcx.pub_globals.get(&id)
+      let (gsym, src_name) = lcx.export_globals.get(&id)
         .cloned()
         .unwrap_or_else(|| panic!("lower: Pub val CpsId {:?} has no pre-allocated global", id));
 
@@ -969,7 +969,7 @@ fn lower_expr(
       let name_local = ctx.alloc_local(&format!(":pub_name_{}", cps_ident(lcx.cps, lcx.ast, id)));
       let i_name = box_symbol(lcx.frag, lcx.rt, src_name.as_bytes(), name_local);
       ctx.instrs.push(i_name);
-      let i_pub = push_call(lcx.frag, lcx.rt.modules_pub(),
+      let i_pub = push_call(lcx.frag, lcx.rt.modules_export(),
         vec![op_local(url_local), op_local(name_local), op_local(val_local)],
         None);
       ctx.instrs.push(i_pub);
@@ -2208,7 +2208,7 @@ fn emit_val_into(
       if let Some(local) = ctx.binds.get(&id).copied() {
         return push_local_set(lcx.frag, into, op_local(local));
       }
-      if let Some(&(gsym, _)) = lcx.pub_globals.get(&id) {
+      if let Some(&(gsym, _)) = lcx.export_globals.get(&id) {
         return push_local_set(lcx.frag, into, op_global(gsym));
       }
       if let Some(fn_sym) = ctx.try_lookup_fn_sym(id) {
@@ -2233,7 +2233,7 @@ fn emit_val_into(
       if let Some(local) = ctx.binds.get(id).copied() {
         return push_local_set(lcx.frag, into, op_local(local));
       }
-      if let Some(&(gsym, _)) = lcx.pub_globals.get(id) {
+      if let Some(&(gsym, _)) = lcx.export_globals.get(id) {
         return push_local_set(lcx.frag, into, op_global(gsym));
       }
       let src = ctx.lookup(*id);
@@ -2605,17 +2605,17 @@ fn collect_slot_ids(expr: &Expr, out: &mut std::collections::HashSet<CpsId>) {
   }
 }
 
-/// Scan the CPS tree for every `App(BuiltIn::Pub, [Val, Cont])` and
+/// Scan the CPS tree for every `App(BuiltIn::Export, [Val, Cont])` and
 /// return `(exported CpsId, source name)` pairs in encounter order.
 /// Mirrors `collect.rs::find_export_app` (the Pub-only branch).
-fn find_pub_apps(
+fn find_export_apps(
   expr: &Expr,
   cps: &CpsResult,
   ast: &Ast<'_>,
   out: &mut Vec<(CpsId, String)>,
 ) {
   match &expr.kind {
-    ExprKind::App { func: Callable::BuiltIn(BuiltIn::Pub), args } => {
+    ExprKind::App { func: Callable::BuiltIn(BuiltIn::Export), args } => {
       // After thread_ctx: Pub args are [ctx, target_val, cont]. Only
       // the target_val (args[1]) is the exported binding; args[0] is
       // the threaded ctx and args[2] is the continuation.
@@ -2626,50 +2626,50 @@ fn find_pub_apps(
       }
       for arg in args {
         if let Arg::Cont(Cont::Expr { body, .. }) = arg {
-          find_pub_apps(body, cps, ast, out);
+          find_export_apps(body, cps, ast, out);
         }
       }
     }
     ExprKind::App { args, .. } => {
       for arg in args {
         match arg {
-          Arg::Cont(Cont::Expr { body, .. }) => find_pub_apps(body, cps, ast, out),
-          Arg::Expr(e) => find_pub_apps(e, cps, ast, out),
+          Arg::Cont(Cont::Expr { body, .. }) => find_export_apps(body, cps, ast, out),
+          Arg::Expr(e) => find_export_apps(e, cps, ast, out),
           _ => {}
         }
       }
     }
     ExprKind::LetFn { fn_body, cont, .. } => {
-      find_pub_apps(fn_body, cps, ast, out);
+      find_export_apps(fn_body, cps, ast, out);
       if let Cont::Expr { body, .. } = cont {
-        find_pub_apps(body, cps, ast, out);
+        find_export_apps(body, cps, ast, out);
       }
     }
     ExprKind::LetVal { cont, .. } => {
       if let Cont::Expr { body, .. } = cont {
-        find_pub_apps(body, cps, ast, out);
+        find_export_apps(body, cps, ast, out);
       }
     }
     ExprKind::If { then, else_, .. } => {
-      find_pub_apps(then, cps, ast, out);
-      find_pub_apps(else_, cps, ast, out);
+      find_export_apps(then, cps, ast, out);
+      find_export_apps(else_, cps, ast, out);
     }
     ExprKind::LetRec { body, .. } => {
-      find_pub_apps(body, cps, ast, out);
+      find_export_apps(body, cps, ast, out);
     }
     ExprKind::Set { cont, .. } => {
       if let Cont::Expr { body, .. } = cont {
-        find_pub_apps(body, cps, ast, out);
+        find_export_apps(body, cps, ast, out);
       }
     }
     ExprKind::Closure { cont, .. } => {
       if let Cont::Expr { body, .. } = cont {
-        find_pub_apps(body, cps, ast, out);
+        find_export_apps(body, cps, ast, out);
       }
     }
     ExprKind::LetCaps { cont, .. } => {
       if let Cont::Expr { body, .. } = cont {
-        find_pub_apps(body, cps, ast, out);
+        find_export_apps(body, cps, ast, out);
       }
     }
   }

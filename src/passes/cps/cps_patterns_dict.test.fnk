@@ -1,16 +1,13 @@
-{test, equals: eq} = import 'std/testing.fnk'
+{test, equals, snapshot} = import 'std/testing.fnk'
 {ƒink} = import 'fink/blocks.fnk'
 {cps_module} = import 'fink/compile.fnk'
 
-
-equals = fn expected: fn actual:
-  eq actual, expected
 
 
 test 'dict — field rename', fn:
   cps_module ƒink:
     {'foo bar': z} = {'foo bar': 42}
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_43, ·ƒret_1:
       ·rec_put ·ƒctx_43, {}, 'foo bar', (i8 42), fn ·ƒctx_46, ·ƒv_5:
         ·fn
@@ -37,11 +34,11 @@ test 'dict — runtime key', fn:
   cps_module ƒink:
     x = 'foobar'
     {(x): val} = {'foobar': 42}
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_50, ·ƒret_2:
       ·letrec fn ·x_0:
         ·set ·x_0, 'foobar', fn:
-          ·ƒpub ·ƒctx_50, ·x_0, fn ·ƒctx_53:
+          ·ƒexport ·ƒctx_50, ·x_0, fn ·ƒctx_53:
             ·rec_put ·ƒctx_53, {}, 'foobar', (i8 42), fn ·ƒctx_55, ·ƒv_7:
               ·fn
                 fn ·ƒctx_56, ·ƒv_12:
@@ -59,4 +56,4 @@ test 'dict — runtime key', fn:
                       ·fn
                         fn ·ƒctx_65: ·panic ·ƒctx_65
                         fn ·ƒv_36: ·ƒv_27 ·ƒctx_55, ·ƒv_33, ·ƒv_36, ·ƒv_7
-    # sm:kwEAAQAoAAEAKCQBACgYARobEgACAAYBGSgAAQAoGAEAAQoAAgAKAQAMAAEADAwBAAEKAAQBCAgAAQAIAgEACAwBAAgCAAgAAgAOAQcBAAEAARAAFAAEAQABCgAKABQAAgASATYMAAEADBQAFAAEAQEOAAEADgIBAA4CAAQBAggAAQAIAgEACAwBAAgCAAYBFAIAAQACBgEAAgYACgAYARMMDgACABYBGxsAAQAbCAAgABgBABsQAAIAHgECAwABAAMMAQEbEAAKAQwDDgACACIBCxsAAQAbFAEAGxQABAEMAw4AIAELGxAAAgAeAQAbAAEAGwgAKAAYABoAGgEAGw4AAgAmAQAbAAEAGxwAFAAEAQAbHAAEAQAbDgACADAAGAEAGxAAAgAuAQAbAAEAGxQAFAAEAQAbEAAEAQQBCgAEAQMbFgAKABgBABsUAQAbEAACADIBABsAAQAbGAAUAAQBABsQADAAFAAEAQAbAAEAGxgAFAAoAQAbEAACACYBABsAAQAbCAAwABQABAEAGwABABsQABQAMAEAGxAABAEAGwABABsSABQABAEAGxAABAEAGxAABAEcDA
+    # sm:kwEAAQAoAAEAKCQBACgYARobEgACAAYBGSgAAQAoGAEAAQoAAgAKAQAMAAEADAwBAAEKAAQBCAgAAQAIAgEACAwBAAgCAAgAAgAOAQcBAAEAARYAFAAEAQABCgAKABQAAgASATYMAAEADBQAFAAEAQEOAAEADgIBAA4CAAQBAggAAQAIAgEACAwBAAgCAAYBFAIAAQACBgEAAgYACgAYARMMDgACABYBGxsAAQAbCAAgABgBABsQAAIAHgECAwABAAMMAQEbEAAKAQwDDgACACIBCxsAAQAbFAEAGxQABAEMAw4AIAELGxAAAgAeAQAbAAEAGwgAKAAYABoAGgEAGw4AAgAmAQAbAAEAGxwAFAAEAQAbHAAEAQAbDgACADAAGAEAGxAAAgAuAQAbAAEAGxQAFAAEAQAbEAAEAQQBCgAEAQMbFgAKABgBABsUAQAbEAACADIBABsAAQAbGAAUAAQBABsQADAAFAAEAQAbAAEAGxgAFAAoAQAbEAACACYBABsAAQAbCAAwABQABAEAGwABABsQABQAMAEAGxAABAEAGwABABsSABQABAEAGxAABAEAGxAABAEcDA

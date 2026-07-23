@@ -532,7 +532,7 @@ fn lower_bind(
   // Peel the synthetic `pub` modifier wrapper from the LHS, if present.
   // CPS lowers a `pub`-wrapped bind exactly like a plain bind; the export
   // intent is recovered separately by `collect_module_exports` walking the
-  // unpeeled AST and is realised by `inject_pub_calls`.
+  // unpeeled AST and is realised by `inject_export_calls`.
   let lhs = unwrap_modifier_lhs(g.ast, lhs);
   let (val, mut pending) = lower_bind_rhs(g, lhs, rhs);
   match &g.node(lhs).kind {
@@ -2579,10 +2579,10 @@ pub fn lower_module<'src>(ast: &'src Ast<'src>, exprs: &[AstId], scope: &ScopeRe
   } else {
     // Lower the module body as a sequence — same as any function body.
     let body = lower_seq_with_tail(&mut g, exprs, Cont::Ref(cont_id));
-    // Post-process: inject ·ƒpub calls after each exported LetVal binding.
+    // Post-process: inject ·ƒexport calls after each exported LetVal binding.
     // TODO: move export detection to an AST desugaring pass; the CPS
     // transform shouldn't know about implicit module-level pub semantics.
-    let body = if export_ids.is_empty() { body } else { inject_pub_calls(&mut g, body, &export_ids) };
+    let body = if export_ids.is_empty() { body } else { inject_export_calls(&mut g, body, &export_ids) };
     // Wrap the module body in a `LetRec` declaring slots for every
     // module-level binding. References to these slots resolve via slot
     // read; reading an empty slot traps at runtime. LetVal nodes that
@@ -2611,9 +2611,9 @@ pub fn lower_module<'src>(ast: &'src Ast<'src>, exprs: &[AstId], scope: &ScopeRe
 }
 
 /// Walk a lowered module body and wrap each exported LetVal's continuation
-/// with a `·ƒpub name, fn: <original cont>` call. This injects per-binding
+/// with a `·ƒexport name, fn: <original cont>` call. This injects per-binding
 /// export side effects without changing the tail-forwarding structure.
-fn inject_pub_calls(
+fn inject_export_calls(
   g: &mut Gen,
   expr: Expr,
   export_ids: &std::collections::HashSet<CpsId>,
@@ -2625,19 +2625,19 @@ fn inject_pub_calls(
       let cont = match cont {
         Cont::Ref(_) => cont,
         Cont::Expr { args, body } => {
-          let body = inject_pub_calls(g, *body, export_ids);
+          let body = inject_export_calls(g, *body, export_ids);
           Cont::Expr { args, body: Box::new(body) }
         }
       };
       if is_exported {
-        // Wrap: LetVal name = val; ·ƒpub name, fn: <original cont body>
+        // Wrap: LetVal name = val; ·ƒexport name, fn: <original cont body>
         let origin = g.origin.try_get(name.id).and_then(|o| *o);
         let val_ref = g.val(ValKind::Ref(Ref::Synth(name.id)), origin);
         let cont_body = match cont {
           Cont::Expr { args, body } => {
-            // Build: ·ƒpub val_ref, fn: <body>
+            // Build: ·ƒexport val_ref, fn: <body>
             let pub_app = g.expr(ExprKind::App {
-              func: Callable::BuiltIn(BuiltIn::Pub),
+              func: Callable::BuiltIn(BuiltIn::Export),
               args: vec![
                 Arg::Val(val_ref),
                 Arg::Cont(Cont::Expr { args: vec![], body }),
@@ -2646,7 +2646,7 @@ fn inject_pub_calls(
             Cont::Expr { args, body: Box::new(pub_app) }
           }
           Cont::Ref(cont_id) => {
-            // Cont is a direct ref — wrap in ƒpub then forward.
+            // Cont is a direct ref — wrap in ƒexport then forward.
             let cont_val = g.val(ValKind::ContRef(cont_id), origin);
             let fwd_val = g.val(ValKind::Ref(Ref::Synth(name.id)), origin);
             let forward = g.expr(ExprKind::App {
@@ -2654,7 +2654,7 @@ fn inject_pub_calls(
               args: vec![Arg::Val(fwd_val)],
             }, origin);
             let pub_app = g.expr(ExprKind::App {
-              func: Callable::BuiltIn(BuiltIn::Pub),
+              func: Callable::BuiltIn(BuiltIn::Export),
               args: vec![
                 Arg::Val(val_ref),
                 Arg::Cont(Cont::Expr { args: vec![], body: Box::new(forward) }),
@@ -2674,26 +2674,26 @@ fn inject_pub_calls(
       // scope, not separate user scopes. For CpsFunction (user-defined fns), skip
       // fn_body — those are independent scopes.
       let fn_body = if fn_kind == CpsFnKind::CpsClosure {
-        Box::new(inject_pub_calls(g, *fn_body, export_ids))
+        Box::new(inject_export_calls(g, *fn_body, export_ids))
       } else {
         fn_body
       };
       let cont = match cont {
         Cont::Ref(_) => cont,
         Cont::Expr { args, body } => {
-          let body = inject_pub_calls(g, *body, export_ids);
+          let body = inject_export_calls(g, *body, export_ids);
           Cont::Expr { args, body: Box::new(body) }
         }
       };
       Expr { id: expr.id, kind: ExprKind::LetFn { name, params, fn_kind, fn_body, cont } }
     }
     // App at module level — recurse into Cont::Expr args to find LetVals
-    // that need ·ƒpub wrapping (e.g. `s = add 1, 2` produces an App whose
+    // that need ·ƒexport wrapping (e.g. `s = add 1, 2` produces an App whose
     // cont body contains the LetVal for `s`).
     ExprKind::App { func, args } => {
       let args = args.into_iter().map(|a| match a {
         Arg::Cont(Cont::Expr { args: ca, body }) => {
-          let body = inject_pub_calls(g, *body, export_ids);
+          let body = inject_export_calls(g, *body, export_ids);
           Arg::Cont(Cont::Expr { args: ca, body: Box::new(body) })
         }
         other => other,
@@ -2701,12 +2701,12 @@ fn inject_pub_calls(
       Expr { id: expr.id, kind: ExprKind::App { func, args } }
     }
     ExprKind::If { cond, then, else_ } => {
-      let then = inject_pub_calls(g, *then, export_ids);
-      let else_ = inject_pub_calls(g, *else_, export_ids);
+      let then = inject_export_calls(g, *then, export_ids);
+      let else_ = inject_export_calls(g, *else_, export_ids);
       Expr { id: expr.id, kind: ExprKind::If { cond, then: Box::new(then), else_: Box::new(else_) } }
     }
     ExprKind::LetRec { slots, body } => {
-      let body = inject_pub_calls(g, *body, export_ids);
+      let body = inject_export_calls(g, *body, export_ids);
       Expr { id: expr.id, kind: ExprKind::LetRec { slots, body: Box::new(body) } }
     }
     ExprKind::Set { name, val, cont } => {
@@ -2714,7 +2714,7 @@ fn inject_pub_calls(
       let cont = match cont {
         Cont::Ref(_) => cont,
         Cont::Expr { args, body } => {
-          let body = inject_pub_calls(g, *body, export_ids);
+          let body = inject_export_calls(g, *body, export_ids);
           Cont::Expr { args, body: Box::new(body) }
         }
       };
@@ -2724,7 +2724,7 @@ fn inject_pub_calls(
       let cont = match cont {
         Cont::Ref(_) => cont,
         Cont::Expr { args, body } => {
-          let body = inject_pub_calls(g, *body, export_ids);
+          let body = inject_export_calls(g, *body, export_ids);
           Cont::Expr { args, body: Box::new(body) }
         }
       };
@@ -2734,7 +2734,7 @@ fn inject_pub_calls(
       let cont = match cont {
         Cont::Ref(_) => cont,
         Cont::Expr { args, body } => {
-          let body = inject_pub_calls(g, *body, export_ids);
+          let body = inject_export_calls(g, *body, export_ids);
           Cont::Expr { args, body: Box::new(body) }
         }
       };

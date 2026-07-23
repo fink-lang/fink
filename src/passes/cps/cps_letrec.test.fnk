@@ -23,13 +23,10 @@ Three motivations:
 Test format mirrors test_module.fnk.
 ---
 
-{test, equals: eq} = import 'std/testing.fnk'
+{test, equals, snapshot} = import 'std/testing.fnk'
 {ƒink} = import 'fink/blocks.fnk'
 {cps_module} = import 'fink/compile.fnk'
 
-
-equals = fn expected: fn actual:
-  eq actual, expected
 
 
 ---
@@ -42,13 +39,13 @@ chain becomes `·letrec fn ·foo_0: ·set ·foo_0, (i8 1); ...`.
 test 'letrec single binding', fn:
   cps_module ƒink:
     foo = 1
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_11, ·ƒret_1:
       ·letrec fn ·foo_0:
         ·set ·foo_0, (i8 1), fn:
-          ·ƒpub ·ƒctx_11, ·foo_0, fn ·ƒctx_14:
+          ·ƒexport ·ƒctx_11, ·foo_0, fn ·ƒctx_14:
             ·ƒret_1 ·ƒctx_14, ·foo_0
-    # sm:IwABAAcAAQAHJAEABxgBAAcSAAIABgEABwABAAcYAQADDgACAAoBAAcAAQAHDAEAAw4ABgEMAQABAAEGAQABBAAIAAIADgELAwABAAMQABQABAEAAw4ACgAUAAIAEgEAAwABAAMUABQABAEAAw
+    # sm:IwABAAcAAQAHJAEABxgBAAcSAAIABgEABwABAAcYAQADDgACAAoBAAcAAQAHDAEAAw4ABgEMAQABAAEGAQABBAAIAAIADgELAwABAAMWABQABAEAAw4ACgAUAAIAEgEAAwABAAMUABQABAEAAw
 
 
 ---
@@ -60,15 +57,15 @@ test 'letrec two bindings', fn:
   cps_module ƒink:
     foo = 1
     bar = 2
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_17, ·ƒret_2:
       ·letrec fn ·foo_0, ·bar_1:
         ·set ·foo_0, (i8 1), fn:
-          ·ƒpub ·ƒctx_17, ·foo_0, fn ·ƒctx_20:
+          ·ƒexport ·ƒctx_17, ·foo_0, fn ·ƒctx_20:
             ·set ·bar_1, (i8 2), fn:
-              ·ƒpub ·ƒctx_20, ·bar_1, fn ·ƒctx_22:
+              ·ƒexport ·ƒctx_20, ·bar_1, fn ·ƒctx_22:
                 ·ƒret_2 ·ƒctx_22, ·bar_1
-    # sm:NwABAA8AAQAPJAEADxgBEAcSAAIABgEPDwABAA8YAQADEgEQAw4AAgAKAQ8HAAEABwwBAAMOAAYBDAEAAQABBgEAAQQACAACAA4BCwMAAQADEAAUAAQBAAMOAAoAFAACABIBEAcAAQAHDAEAAw4ABgEMAQABAAEGAQABBAAIAAIAFgELAwABAAMQABQABAEAAw4ACgAUAAIAGgEAAwABAAMUABQABAEAAw
+    # sm:NwABAA8AAQAPJAEADxgBEAcSAAIABgEPDwABAA8YAQADEgEQAw4AAgAKAQ8HAAEABwwBAAMOAAYBDAEAAQABBgEAAQQACAACAA4BCwMAAQADFgAUAAQBAAMOAAoAFAACABIBEAcAAQAHDAEAAw4ABgEMAQABAAEGAQABBAAIAAIAFgELAwABAAMWABQABAEAAw4ACgAUAAIAGgEAAwABAAMUABQABAEAAw
 
 
 ---
@@ -81,21 +78,21 @@ test 'letrec mutual recursion', fn:
   cps_module ƒink:
     ping = fn x: pong x
     pong = fn x: ping x
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_37, ·ƒret_4:
       ·letrec fn ·ping_0, ·pong_1:
         ·fn
           fn ·ƒctx_39, ·ƒret_6, ·x_2: ·pong_1 ·ƒctx_39, ·ƒret_6, ·x_2
           fn ·ƒv_5:
             ·set ·ping_0, ·ƒv_5, fn:
-              ·ƒpub ·ƒctx_37, ·ping_0, fn ·ƒctx_42:
+              ·ƒexport ·ƒctx_37, ·ping_0, fn ·ƒctx_42:
                 ·fn
                   fn ·ƒctx_43, ·ƒret_14, ·x_3: ·ping_0 ·ƒctx_43, ·ƒret_14, ·x_3
                   fn ·ƒv_13:
                     ·set ·pong_1, ·ƒv_13, fn:
-                      ·ƒpub ·ƒctx_42, ·pong_1, fn ·ƒctx_46:
+                      ·ƒexport ·ƒctx_42, ·pong_1, fn ·ƒctx_46:
                         ·ƒret_4 ·ƒctx_46, ·pong_1
-    # sm:VwABACcAAQAnJAEAJxgBKBMSAAIABgEnJwABACcYAQAEFAEoBBAAAgAKARkMAAEADAgAFAAYAQwGFgEFAQoABAEGBgABAAQSABQABAEABhIABAEKAQoAFAEVDA4AAgASAQ0TAAEAEwwBAAQQAAQBDgwOAAgAAgAWAQ0EAAEABBAAFAAEAQAEEAAKABQAAgAaATYMAAEADAgAJAAYAQwGGAEFAQoABAEGBgABAAQSABQABAEABhQABAEKAQoAJAEVDBAAAgAiAQ0TAAEAEwwBAAQQAAQBDgwQAAgAAgAmAQ0EAAEABBAAFAAEAQAEEAAKABQAAgAqAQAEAAEABBQAFAAEAQAE
+    # sm:VwABACcAAQAnJAEAJxgBKBMSAAIABgEnJwABACcYAQAEFAEoBBAAAgAKARkMAAEADAgAFAAYAQwGFgEFAQoABAEGBgABAAQSABQABAEABhIABAEKAQoAFAEVDA4AAgASAQ0TAAEAEwwBAAQQAAQBDgwOAAgAAgAWAQ0EAAEABBYAFAAEAQAEEAAKABQAAgAaATYMAAEADAgAJAAYAQwGGAEFAQoABAEGBgABAAQSABQABAEABhQABAEKAQoAJAEVDBAAAgAiAQ0TAAEAEwwBAAQQAAQBDgwQAAgAAgAmAQ0EAAEABBYAFAAEAQAEEAAKABQAAgAqAQAEAAEABBQAFAAEAQAE
 
 
 ---
@@ -107,7 +104,7 @@ call to it can occur.
 test 'letrec self-recursion', fn:
   cps_module ƒink:
     fib = fn n: fib n - 1
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_26, ·ƒret_2:
       ·letrec fn ·fib_0:
         ·fn
@@ -116,9 +113,9 @@ test 'letrec self-recursion', fn:
               ·fib_0 ·ƒctx_30, ·ƒret_4, ·ƒv_8
           fn ·ƒv_3:
             ·set ·fib_0, ·ƒv_3, fn:
-              ·ƒpub ·ƒctx_26, ·fib_0, fn ·ƒctx_33:
+              ·ƒexport ·ƒctx_26, ·fib_0, fn ·ƒctx_33:
                 ·ƒret_2 ·ƒctx_33, ·fib_0
-    # sm:QgABABUAAQAVJAEAFRgBABUSAAIABgEAFQABABUYAQADDgACAAoBDA8AAQAPCAAUABgBDAkWAQUBCgACABIBDgUAAQAFFgAUAAQBAAEKAAYBCAEAAQABBgEAAQQACgAYAQcFDgACABYBBwkAAQADEAAUAAQBAAkSAAQBCAUOABQBEw8OAAIAEgELFQABABUMAQADDgAEAQwPDgAIAAIAFgELAwABAAMQABQABAEAAw4ACgAUAAIAGgEAAwABAAMUABQABAEAAw
+    # sm:QgABABUAAQAVJAEAFRgBABUSAAIABgEAFQABABUYAQADDgACAAoBDA8AAQAPCAAUABgBDAkWAQUBCgACABIBDgUAAQAFFgAUAAQBAAEKAAYBCAEAAQABBgEAAQQACgAYAQcFDgACABYBBwkAAQADEAAUAAQBAAkSAAQBCAUOABQBEw8OAAIAEgELFQABABUMAQADDgAEAQwPDgAIAAIAFgELAwABAAMWABQABAEAAw4ACgAUAAIAGgEAAwABAAMUABQABAEAAw
 
 
 ---
@@ -134,23 +131,23 @@ test 'letrec fn val mixed', fn:
     foo = fn x: x
     spam = 1234
     bar = fn y: foo y
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_41, ·ƒret_5:
       ·letrec fn ·foo_0, ·spam_1, ·bar_2:
         ·fn
           fn ·ƒctx_43, ·ƒret_7, ·x_3: ·ƒret_7 ·ƒctx_43, ·x_3
           fn ·ƒv_6:
             ·set ·foo_0, ·ƒv_6, fn:
-              ·ƒpub ·ƒctx_41, ·foo_0, fn ·ƒctx_46:
+              ·ƒexport ·ƒctx_41, ·foo_0, fn ·ƒctx_46:
                 ·set ·spam_1, (i16 1234), fn:
-                  ·ƒpub ·ƒctx_46, ·spam_1, fn ·ƒctx_48:
+                  ·ƒexport ·ƒctx_46, ·spam_1, fn ·ƒctx_48:
                     ·fn
                       fn ·ƒctx_49, ·ƒret_14, ·y_4: ·foo_0 ·ƒctx_49, ·ƒret_14, ·y_4
                       fn ·ƒv_13:
                         ·set ·bar_2, ·ƒv_13, fn:
-                          ·ƒpub ·ƒctx_48, ·bar_2, fn ·ƒctx_52:
+                          ·ƒexport ·ƒctx_48, ·bar_2, fn ·ƒctx_52:
                             ·ƒret_5 ·ƒctx_52, ·bar_2
-    # sm:aQABACsAAQArJAEAKxgBNBESAAIABgEzKwABACsYAQADEgEcBBQBGAMOAAIACgEnBwABAAcIABQAGAEMARYBBQEKAAQBBgEAAQABFAAUAAQBAAEKABQBCwcOAAIAEgELDQABAA0MAQADDgAEAQwHDgAIAAIAFgELAwABAAMQABQABAEAAw4ACgAUAAIAGgEcCwABAAsMAQAEEAAGAQ4EAAEABAgBAAQKAAgAAgAeAQ0EAAEABBAAFAAEAQAEEAAKABQAAgAiASQLAAEACwgALAAYAQwFGAEFAQoABAEGBQABAAMQABQABAEABRQABAEIAQoALAETCxAAAgAqAQsRAAEAEQwBAAMOAAQBDAsQAAgAAgAuAQsDAAEAAxAAFAAEAQADDgAKABQAAgAyAQADAAEAAxQAFAAEAQAD
+    # sm:aQABACsAAQArJAEAKxgBNBESAAIABgEzKwABACsYAQADEgEcBBQBGAMOAAIACgEnBwABAAcIABQAGAEMARYBBQEKAAQBBgEAAQABFAAUAAQBAAEKABQBCwcOAAIAEgELDQABAA0MAQADDgAEAQwHDgAIAAIAFgELAwABAAMWABQABAEAAw4ACgAUAAIAGgEcCwABAAsMAQAEEAAGAQ4EAAEABAgBAAQKAAgAAgAeAQ0EAAEABBYAFAAEAQAEEAAKABQAAgAiASQLAAEACwgALAAYAQwFGAEFAQoABAEGBQABAAMQABQABAEABRQABAEIAQoALAETCxAAAgAqAQsRAAEAEQwBAAMOAAQBDAsQAAgAAgAuAQsDAAEAAxYAFAAEAQADDgAKABQAAgAyAQADAAEAAxQAFAAEAQAD
 
 
 ---
@@ -164,26 +161,26 @@ test 'letrec three-way mutual rec', fn:
     a = fn: b
     b = fn: c
     c = fn: a
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_44, ·ƒret_3:
       ·letrec fn ·a_0, ·b_1, ·c_2:
         ·fn
           fn ·ƒctx_46, ·ƒret_5: ·ƒret_5 ·ƒctx_46, ·b_1
           fn ·ƒv_4:
             ·set ·a_0, ·ƒv_4, fn:
-              ·ƒpub ·ƒctx_44, ·a_0, fn ·ƒctx_49:
+              ·ƒexport ·ƒctx_44, ·a_0, fn ·ƒctx_49:
                 ·fn
                   fn ·ƒctx_50, ·ƒret_11: ·ƒret_11 ·ƒctx_50, ·c_2
                   fn ·ƒv_10:
                     ·set ·b_1, ·ƒv_10, fn:
-                      ·ƒpub ·ƒctx_49, ·b_1, fn ·ƒctx_53:
+                      ·ƒexport ·ƒctx_49, ·b_1, fn ·ƒctx_53:
                         ·fn
                           fn ·ƒctx_54, ·ƒret_17: ·ƒret_17 ·ƒctx_54, ·a_0
                           fn ·ƒv_16:
                             ·set ·c_2, ·ƒv_16, fn:
-                              ·ƒpub ·ƒctx_53, ·c_2, fn ·ƒctx_57:
+                              ·ƒexport ·ƒctx_53, ·c_2, fn ·ƒctx_57:
                                 ·ƒret_3 ·ƒctx_57, ·c_2
-    # sm:cgABAB0AAQAdJAEAHRgBKAkSAAIABgEnHQABAB0YAQABDgEUAQ4BFAEKAAIACgEfBQABAAUIABQAGAEIARIABAEAAQABAAEUABQABAEAAQoAFAEHBQ4AAgASAQcJAAEACQwBAAEKAAQBCAUOAAgAAgAWAQcBAAEAARAAFAAEAQABCgAKABQAAgAaARwFAAEABQgAJAAYAQgBFAAEAQABAAEAARYAFAAEAQABCgAkAQcFEAACACIBBwkAAQAJDAEAAQoABAEIBRAACAACACYBBwEAAQABEAAUAAQBAAEKAAoAFAACACoBHAUAAQAFCAA0ABgBCAEUAAQBAAEAAQABFgAUAAQBAAEKADQBBwUQAAIAMgEHCQABAAkMAQABCgAEAQgFEAAIAAIANgEHAQABAAEQABQABAEAAQoACgAUAAIAOgEAAQABAAEUABQABAEAAQ
+    # sm:cgABAB0AAQAdJAEAHRgBKAkSAAIABgEnHQABAB0YAQABDgEUAQ4BFAEKAAIACgEfBQABAAUIABQAGAEIARIABAEAAQABAAEUABQABAEAAQoAFAEHBQ4AAgASAQcJAAEACQwBAAEKAAQBCAUOAAgAAgAWAQcBAAEAARYAFAAEAQABCgAKABQAAgAaARwFAAEABQgAJAAYAQgBFAAEAQABAAEAARYAFAAEAQABCgAkAQcFEAACACIBBwkAAQAJDAEAAQoABAEIBRAACAACACYBBwEAAQABFgAUAAQBAAEKAAoAFAACACoBHAUAAQAFCAA0ABgBCAEUAAQBAAEAAQABFgAUAAQBAAEKADQBBwUQAAIAMgEHCQABAAkMAQABCgAEAQgFEAAIAAIANgEHAQABAAEWABQABAEAAQoACgAUAAIAOgEAAQABAAEUABQABAEAAQ
 
 
 ---
@@ -198,7 +195,7 @@ test 'letrec nested fn body', fn:
       x = 1
       y = 2
       x + y
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_29, ·ƒret_3:
       ·letrec fn ·foo_0:
         ·fn
@@ -209,9 +206,9 @@ test 'letrec nested fn body', fn:
                   ·op_plus ·ƒctx_31, ·x_1, ·y_2, ·ƒret_5
           fn ·ƒv_4:
             ·set ·foo_0, ·ƒv_4, fn:
-              ·ƒpub ·ƒctx_29, ·foo_0, fn ·ƒctx_34:
+              ·ƒexport ·ƒctx_29, ·foo_0, fn ·ƒctx_34:
                 ·ƒret_3 ·ƒctx_34, ·foo_0
-    # sm:TwABACEAAQAhJAEAIRgBACESAAIABgEAIQABACEYAQADDgACAAoBDBsAAQAbCAAUABgBLAUSAAIAEgErGwABABsYAQwBDgEQAQoAAgAWAQ8FAAEABQwBAAEKAAYBCAEAAQABBgEAAQQACAACABoBCAUAAQAFDAEAAQoABgEIAQABAAEGAQABBAAIAAIAHgEIBQABAAUUABQABAEAAQoABAEIAQoABAEHBRIAFAErGw4AAgASAQshAAEAIQwBAAMOAAQBDBsOAAgAAgAWAQsDAAEAAxAAFAAEAQADDgAKABQAAgAaAQADAAEAAxQAFAAEAQAD
+    # sm:TwABACEAAQAhJAEAIRgBACESAAIABgEAIQABACEYAQADDgACAAoBDBsAAQAbCAAUABgBLAUSAAIAEgErGwABABsYAQwBDgEQAQoAAgAWAQ8FAAEABQwBAAEKAAYBCAEAAQABBgEAAQQACAACABoBCAUAAQAFDAEAAQoABgEIAQABAAEGAQABBAAIAAIAHgEIBQABAAUUABQABAEAAQoABAEIAQoABAEHBRIAFAErGw4AAgASAQshAAEAIQwBAAMOAAQBDBsOAAgAAgAWAQsDAAEAAxYAFAAEAQADDgAKABQAAgAaAQADAAEAAxQAFAAEAQAD
 
 
 ---
@@ -226,7 +223,7 @@ test 'letrec nested mutual rec', fn:
       inner-a = fn: inner-b
       inner-b = fn: inner-a
       inner-a
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_40, ·ƒret_3:
       ·letrec fn ·foo_0:
         ·fn
@@ -243,9 +240,9 @@ test 'letrec nested mutual rec', fn:
                           ·ƒret_5 ·ƒctx_42, ·inner-a_1
           fn ·ƒv_4:
             ·set ·foo_0, ·ƒv_4, fn:
-              ·ƒpub ·ƒctx_40, ·foo_0, fn ·ƒctx_49:
+              ·ƒexport ·ƒctx_40, ·foo_0, fn ·ƒctx_49:
                 ·ƒret_3 ·ƒctx_49, ·foo_0
-    # sm:ZQABAEMAAQBDJAEAQxgBAEMSAAIABgEAQwABAEMYAQADDgACAAoBDD0AAQA9CAAUABgBbAcSAAIAEgFrPQABAD0YAQwHGgEwBxYAAgAWARsLAAEACwgAIAAYAQgHEgAEAQAHAAEABxQAFAAEAQAHFgAgAQcLDgACAB4BExUAAQAVDAEABxYABAEUCw4ACAACACIBMAsAAQALCAAsABgBCAcUAAQBAAcAAQAHFgAUAAQBAAcWACwBBwsQAAIAKgETFQABABUMAQAHFgAEARQLEAAIAAIALgEcBwABAAcUABQABAEABxYAFAFrPQ4AAgASAQtDAAEAQwwBAAMOAAQBDD0OAAgAAgAWAQsDAAEAAxAAFAAEAQADDgAKABQAAgAaAQADAAEAAxQAFAAEAQAD
+    # sm:ZQABAEMAAQBDJAEAQxgBAEMSAAIABgEAQwABAEMYAQADDgACAAoBDD0AAQA9CAAUABgBbAcSAAIAEgFrPQABAD0YAQwHGgEwBxYAAgAWARsLAAEACwgAIAAYAQgHEgAEAQAHAAEABxQAFAAEAQAHFgAgAQcLDgACAB4BExUAAQAVDAEABxYABAEUCw4ACAACACIBMAsAAQALCAAsABgBCAcUAAQBAAcAAQAHFgAUAAQBAAcWACwBBwsQAAIAKgETFQABABUMAQAHFgAEARQLEAAIAAIALgEcBwABAAcUABQABAEABxYAFAFrPQ4AAgASAQtDAAEAQwwBAAMOAAQBDD0OAAgAAgAWAQsDAAEAAxYAFAAEAQADDgAKABQAAgAaAQADAAEAAxQAFAAEAQAD
 
 
 ---
@@ -267,7 +264,7 @@ test 'letrec is-even is-odd', fn:
       match n:
         0: false
         _: is-even n - 1
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_195, ·ƒret_4:
       ·letrec fn ·is-even_0, ·is-odd_1:
         ·fn
@@ -311,7 +308,7 @@ test 'letrec is-even is-odd', fn:
                               fn ·ƒv_76: ·ƒv_76 ·ƒctx_197, ·ƒret_6, ·n_2
           fn ·ƒv_5:
             ·set ·is-even_0, ·ƒv_5, fn:
-              ·ƒpub ·ƒctx_195, ·is-even_0, fn ·ƒctx_223:
+              ·ƒexport ·ƒctx_195, ·is-even_0, fn ·ƒctx_223:
                 ·fn
                   fn ·ƒctx_224, ·ƒret_93, ·n_3:
                     ·fn
@@ -353,9 +350,9 @@ test 'letrec is-even is-odd', fn:
                                       fn ·ƒv_163: ·ƒv_163 ·ƒctx_224, ·ƒret_93, ·n_3
                   fn ·ƒv_92:
                     ·set ·is-odd_1, ·ƒv_92, fn:
-                      ·ƒpub ·ƒctx_223, ·is-odd_1, fn ·ƒctx_250:
+                      ·ƒexport ·ƒctx_223, ·is-odd_1, fn ·ƒctx_250:
                         ·ƒret_4 ·ƒctx_250, ·is-odd_1
-    # sm:qwMAAQB3AAEAdyQBAHcaAXg7EgACAAYBd3cAAQB3GAEABxoBeAYUAAIACgFjMAABADAIABQAGgEQKBYBCQEKAAIAEgEkBwABAAcIABwAGgAUAAQBBgQAAQAEFgAWAAQBAAQIABwBBQcQAAIAGgEABwABAAcIACQAGgAYABoADgACACIBAAcAAQAHCAAsABYABAEABwABAAcSABYABAEABxQALAEABxAAAgAqAQAHAAEABwgANAAaABoAGgEAARAAAgAyAQABAAEAARAAFgAEAQABEAAGAQABAAEAAQYBAAEEAAoAGgEAARAAAgA2AQABAAEAAQoBAAEQAAIAPgAEAQABAAEAARgAFgA-AAQBAAEAAQABGAAWADQBAAEQAAQBAAcAAQAHEgAWAAQBAAcQAAQBAAcWAAQBAAcOACQBAAcQAAIAIgEYDwABAA8IACwAGgAUAAIAKgEUBQABAAUWABYABAEAAQoABgEIAQABAAEGAQABBAAKABoBBwUQAAIALgENDAABAAYWABYABAEADBQABAEOBRAALAETDxAAAgAqAQAPAAEADwgANAAaABoAGgAQAAQBAA8AAQAPEgAWAAQBAA8WADQBAA8QAAIAMgExKAABACgIADwAGgAYAQAoEAACADoBACgAAQAoTgBUAQAoWAAWAAIAQgEAKAABAChWAFwBAChgABYABAEAKAABACgQAFwBAChOAQAoEAA8AQAoEAAEAQAoAAEAKBIAFgAEAQAoEgAEAQwBCgAUARswDgACABIBEzoAAQA6DAEABxYABAEUMA4ACAACABYBEwcAAQAHEAAWAAQBAAcWAAoAFgACABoBigEyAAEAMggAJAAaARAqGAEJAQoAAgAiASQIAAEACAgALAAaABYABAEGBQABAAUYABYABAEABQoALAEFCBIAAgAqAQAIAAEACAgANAAaABoAGgAQAAIAMgEACAABAAgIADwAFgAEAQAIAAEACBQAFgAEAQAIFgA8AQAIEgACADoBAAgAAQAICABEABoAHAAcAQABEAACAEIBAAEAAQABEAAWAAQBAAEQAAYBAAEAAQABBgEAAQQACgAaAQABEgACAEYBAAEAAQABCgEAARIAAgBOAAQBAAEAAQABGgAWAE4ABAEAAQABAAEaABYARAEAARIABAEACAABAAgUABYABAEACBIABAEACBYABAEACBAANAEACBIAAgAyARoQAAEAEAgAPAAaABYAAgA6ARYFAAEABRYAFgAEAQABCgAGAQgBAAEAAQYBAAEEAAoAGgEHBRIAAgA-AQ8NAAEABxgAFgAEAQANFgAEARAFEgA8ARUQEgACADoBABAAAQAQCABEABoAHAAcABIABAEAEAABABAUABYABAEAEBgARAEAEBIAAgBCATMqAAEAKggATAAaABoBACoSAAIASgEAKgABACpgAGQBACpqABYAAgBSAQAqAAEAKmgAbAEAKnIAFgAEAQAqAAEAKhAAbAEAKmABACoSAEwBACoSAAQBACoAAQAqFAAWAAQBACoUAAQBDAEKACQBGzIQAAIAIgEROwABADsMAQAGFAAEARIyEAAIAAIAJgERBgABAAYQABYABAEABhQACgAWAAIAKgEABgABAAYUABYABAEABg
+    # sm:qwMAAQB3AAEAdyQBAHcaAXg7EgACAAYBd3cAAQB3GAEABxoBeAYUAAIACgFjMAABADAIABQAGgEQKBYBCQEKAAIAEgEkBwABAAcIABwAGgAUAAQBBgQAAQAEFgAWAAQBAAQIABwBBQcQAAIAGgEABwABAAcIACQAGgAYABoADgACACIBAAcAAQAHCAAsABYABAEABwABAAcSABYABAEABxQALAEABxAAAgAqAQAHAAEABwgANAAaABoAGgEAARAAAgAyAQABAAEAARAAFgAEAQABEAAGAQABAAEAAQYBAAEEAAoAGgEAARAAAgA2AQABAAEAAQoBAAEQAAIAPgAEAQABAAEAARgAFgA-AAQBAAEAAQABGAAWADQBAAEQAAQBAAcAAQAHEgAWAAQBAAcQAAQBAAcWAAQBAAcOACQBAAcQAAIAIgEYDwABAA8IACwAGgAUAAIAKgEUBQABAAUWABYABAEAAQoABgEIAQABAAEGAQABBAAKABoBBwUQAAIALgENDAABAAYWABYABAEADBQABAEOBRAALAETDxAAAgAqAQAPAAEADwgANAAaABoAGgAQAAQBAA8AAQAPEgAWAAQBAA8WADQBAA8QAAIAMgExKAABACgIADwAGgAYAQAoEAACADoBACgAAQAoTgBUAQAoWAAWAAIAQgEAKAABAChWAFwBAChgABYABAEAKAABACgQAFwBAChOAQAoEAA8AQAoEAAEAQAoAAEAKBIAFgAEAQAoEgAEAQwBCgAUARswDgACABIBEzoAAQA6DAEABxYABAEUMA4ACAACABYBEwcAAQAHFgAWAAQBAAcWAAoAFgACABoBigEyAAEAMggAJAAaARAqGAEJAQoAAgAiASQIAAEACAgALAAaABYABAEGBQABAAUYABYABAEABQoALAEFCBIAAgAqAQAIAAEACAgANAAaABoAGgAQAAIAMgEACAABAAgIADwAFgAEAQAIAAEACBQAFgAEAQAIFgA8AQAIEgACADoBAAgAAQAICABEABoAHAAcAQABEAACAEIBAAEAAQABEAAWAAQBAAEQAAYBAAEAAQABBgEAAQQACgAaAQABEgACAEYBAAEAAQABCgEAARIAAgBOAAQBAAEAAQABGgAWAE4ABAEAAQABAAEaABYARAEAARIABAEACAABAAgUABYABAEACBIABAEACBYABAEACBAANAEACBIAAgAyARoQAAEAEAgAPAAaABYAAgA6ARYFAAEABRYAFgAEAQABCgAGAQgBAAEAAQYBAAEEAAoAGgEHBRIAAgA-AQ8NAAEABxgAFgAEAQANFgAEARAFEgA8ARUQEgACADoBABAAAQAQCABEABoAHAAcABIABAEAEAABABAUABYABAEAEBgARAEAEBIAAgBCATMqAAEAKggATAAaABoBACoSAAIASgEAKgABACpgAGQBACpqABYAAgBSAQAqAAEAKmgAbAEAKnIAFgAEAQAqAAEAKhAAbAEAKmABACoSAEwBACoSAAQBACoAAQAqFAAWAAQBACoUAAQBDAEKACQBGzIQAAIAIgEROwABADsMAQAGFAAEARIyEAAIAAIAJgERBgABAAYWABYABAEABhQACgAWAAIAKgEABgABAAYUABYABAEABg
 
 
 ---
@@ -370,7 +367,7 @@ test 'letrec with import binding', fn:
     {foo} = import './bar.fnk'
     main = fn:
       foo 1
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_62, ·ƒret_3:
       ·letrec fn ·main_1:
         ·import ·ƒctx_62, './bar.fnk', fn ·ƒctx_65, ·ƒv_6:
@@ -381,7 +378,7 @@ test 'letrec with import binding', fn:
                   fn ·ƒctx_67, ·ƒret_30: ·foo_0 ·ƒctx_67, ·ƒret_30, (i8 1)
                   fn ·ƒv_29:
                     ·let ·ƒv_29, fn ·main_1:
-                      ·ƒpub ·ƒctx_66, ·main_1, fn ·ƒctx_70:
+                      ·ƒexport ·ƒctx_66, ·main_1, fn ·ƒctx_70:
                         ·ƒret_3 ·ƒctx_70, ·main_1
             fn ·ƒv_44:
               ·fn
@@ -395,7 +392,7 @@ test 'letrec with import binding', fn:
                   ·fn
                     fn ·ƒctx_80: ·panic ·ƒctx_80
                     fn ·ƒv_47: ·ƒv_26 ·ƒctx_65, ·ƒv_44, ·ƒv_47, ·ƒv_6
-    # sm:mgEAAQAtAAEALSQBAC0YATYSEgACAAYBNS0AAQAtGAE2BBAAAgAKASUSAAEAEhIAFAAEAQ4LAAEACwIBAAsSAQALAgAKABgBDRIOAAIADgEPGgABABoIABgAGAEAGhAAAgAWAQIDAAEAAwwBARoQAAoBAgMOAAIAGgFCCwABAAsIACQAGAEMBRQABAEABQABAAMQABQABAEABRQABgEIAQABAAEGAQABBAAkARMLEAACACIBAwEAAQABDAEECxAACgENBBAAAgAmAQAEAAEABBAAFAAEAQAEEAAKABQAAgAqAQAEAAEABBQAFAAEAQAEEAAYATUaEAACABYBABoAAQAaCAAgABgAGAAaAQAaDgACAB4BABoAAQAaHAAUAAQBABocAAQBABoOAAIAKAAYAQAaEAACACYBABoAAQAaFAAUAAQBABoQAAQBABoOAAQBABoWAAoAGAEAGhQBABoQAAIAKgEAGgABABoWABQABAEAGhAAKAAUAAQBABoAAQAaGAAUACABABoQAAIAHgEAGgABABoIACgAFAAEAQAaAAEAGhAAFAAoAQAaEAAEAQAaAAEAGhIAFAAEAQAaEAAEAQAaEAAEARAS
+    # sm:mgEAAQAtAAEALSQBAC0YATYSEgACAAYBNS0AAQAtGAE2BBAAAgAKASUSAAEAEhIAFAAEAQ4LAAEACwIBAAsSAQALAgAKABgBDRIOAAIADgEPGgABABoIABgAGAEAGhAAAgAWAQIDAAEAAwwBARoQAAoBAgMOAAIAGgFCCwABAAsIACQAGAEMBRQABAEABQABAAMQABQABAEABRQABgEIAQABAAEGAQABBAAkARMLEAACACIBAwEAAQABDAEECxAACgENBBAAAgAmAQAEAAEABBYAFAAEAQAEEAAKABQAAgAqAQAEAAEABBQAFAAEAQAEEAAYATUaEAACABYBABoAAQAaCAAgABgAGAAaAQAaDgACAB4BABoAAQAaHAAUAAQBABocAAQBABoOAAIAKAAYAQAaEAACACYBABoAAQAaFAAUAAQBABoQAAQBABoOAAQBABoWAAoAGAEAGhQBABoQAAIAKgEAGgABABoWABQABAEAGhAAKAAUAAQBABoAAQAaGAAUACABABoQAAIAHgEAGgABABoIACgAFAAEAQAaAAEAGhAAFAAoAQAaEAAEAQAaAAEAGhIAFAAEAQAaEAAEAQAaEAAEARAS
 
 
 ---
@@ -415,21 +412,21 @@ test 'letrec closure forward ref', fn:
   cps_module ƒink:
     x = fn: foo 5
     foo = fn n: n + 1
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_36, ·ƒret_3:
       ·letrec fn ·x_0, ·foo_1:
         ·fn
           fn ·ƒctx_38, ·ƒret_5: ·foo_1 ·ƒctx_38, ·ƒret_5, (i8 5)
           fn ·ƒv_4:
             ·set ·x_0, ·ƒv_4, fn:
-              ·ƒpub ·ƒctx_36, ·x_0, fn ·ƒctx_41:
+              ·ƒexport ·ƒctx_36, ·x_0, fn ·ƒctx_41:
                 ·fn
                   fn ·ƒctx_42, ·ƒret_13, ·n_2: ·op_plus ·ƒctx_42, ·n_2, (i8 1), ·ƒret_13
                   fn ·ƒv_12:
                     ·set ·foo_1, ·ƒv_12, fn:
-                      ·ƒpub ·ƒctx_41, ·foo_1, fn ·ƒctx_45:
+                      ·ƒexport ·ƒctx_41, ·foo_1, fn ·ƒctx_45:
                         ·ƒret_3 ·ƒctx_45, ·foo_1
-    # sm:XAABAB8AAQAfJAEAHxgBHBESAAIABgEbHwABAB8YAQABDgEcAw4AAgAKARMJAAEACQgAFAAYAQgFEgAEAQAFAAEAAxAAFAAEAQAFEgAGAQgBAAEAAQYBAAEEABQBDwkOAAIAEgEHDQABAA0MAQABCgAEAQgJDgAIAAIAFgEHAQABAAEQABQABAEAAQoACgAUAAIAGgEoCwABAAsIACQAGAEMBRgBBQEKAAQBBgUAAQAFFAAUAAQBAAEKAAYBCAEAAQABBgEAAQQABAEHBRQAJAELCxAAAgAiAQsRAAEAEQwBAAMOAAQBDAsQAAgAAgAmAQsDAAEAAxAAFAAEAQADDgAKABQAAgAqAQADAAEAAxQAFAAEAQAD
+    # sm:XAABAB8AAQAfJAEAHxgBHBESAAIABgEbHwABAB8YAQABDgEcAw4AAgAKARMJAAEACQgAFAAYAQgFEgAEAQAFAAEAAxAAFAAEAQAFEgAGAQgBAAEAAQYBAAEEABQBDwkOAAIAEgEHDQABAA0MAQABCgAEAQgJDgAIAAIAFgEHAQABAAEWABQABAEAAQoACgAUAAIAGgEoCwABAAsIACQAGAEMBRgBBQEKAAQBBgUAAQAFFAAUAAQBAAEKAAYBCAEAAQABBgEAAQQABAEHBRQAJAELCxAAAgAiAQsRAAEAEQwBAAMOAAQBDAsQAAgAAgAmAQsDAAEAAxYAFAAEAQADDgAKABQAAgAqAQADAAEAAxQAFAAEAQAD
 
 
 ---
@@ -443,7 +440,7 @@ machinery.
 test 'letrec with seq destructure', fn:
   cps_module ƒink:
     [a, b] = [1, 2]
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_64, ·ƒret_2:
       ·letrec fn ·a_0, ·b_1:
         ·seq_prepend ·ƒctx_64, (i8 2), [], fn ·ƒctx_67, ·ƒv_6:

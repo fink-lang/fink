@@ -460,10 +460,9 @@ fn render_builtin(op: &BuiltIn) -> String {
     BuiltIn::Empty        => "·empty".into(),
     BuiltIn::StrMatch     => "·str_match".into(),
     // Module
-    BuiltIn::Export       => "·export".into(),
     BuiltIn::Import       => "·import".into(),
     BuiltIn::FinkModule   => "·ƒink_module".into(),
-    BuiltIn::Pub          => "·ƒpub".into(),
+    BuiltIn::Export       => "·ƒexport".into(),
     BuiltIn::Panic(_)        => "·panic".into(),
   }
 }

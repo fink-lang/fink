@@ -492,8 +492,8 @@ fn rename_refs_in_expr(
       // outer slot id; if we rename `x_1 → x_48` inside a lifted
       // body, `x_48` has no global and lower will not find it. Keep
       // the val arg pointing at the outer slot id; reads at codegen
-      // route through pub_globals.
-      let is_pub = matches!(func, Callable::BuiltIn(crate::passes::cps::ir::BuiltIn::Pub));
+      // route through export_globals.
+      let is_pub = matches!(func, Callable::BuiltIn(crate::passes::cps::ir::BuiltIn::Export));
       let func = match func {
         Callable::Val(v) => Callable::Val(rename_in_val(v, rename)),
         Callable::BuiltIn(_) => func,

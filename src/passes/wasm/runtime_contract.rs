@@ -225,10 +225,10 @@ pub enum Sym {
   // position form is reason-agnostic.
   PanicApply,
   // `std/modules.fnk:pub` — direct call, `(mod_url, name, val) -> ()`.
-  // Emitted at every `·ƒpub` site to register the binding into the
+  // Emitted at every `·ƒexport` site to register the binding into the
   // module's exports rec in the runtime registry. No return value;
   // CPS continues inline after the call.
-  ModulesPub,
+  ModulesExport,
   // `std/modules.fnk:import` — CPS, `(url, mod_clos, cont) -> ()`.
   // Emitted at every user-fragment `import 'url'` site. mod_clos is
   // a no-capture `$Closure` over the producer's `<url>:fink_module`
@@ -326,11 +326,11 @@ fn syms_for_builtin(b: BuiltIn) -> &'static [Sym] {
     BuiltIn::SeqPopBack => &[Sym::SeqPopBack],
     BuiltIn::RecPut     => &[Sym::RecPut],
     BuiltIn::RecPop     => &[Sym::RecPop],
-    // `·ƒpub name, val, cont` lowers inline to `global.set $<fqn>:<name>`
+    // `·ƒexport name, val, cont` lowers inline to `global.set $<fqn>:<name>`
     // plus a direct call to `std/modules.fnk:pub (<fqn>, <name>, val)`
     // plus the cont continuation. The url + name strings are interned
     // at lowering time, so `Sym::StrFromData` is needed to materialise them.
-    BuiltIn::Pub        => &[Sym::ModulesPub, Sym::StrFromData],
+    BuiltIn::Export        => &[Sym::ModulesExport, Sym::StrFromData],
     // Import has two lowering paths:
     //
     //   - Virtual stdlib (`std/io.fnk` etc.): per-name `<url>:<name>`
@@ -379,7 +379,6 @@ fn syms_for_builtin(b: BuiltIn) -> &'static [Sym] {
     BuiltIn::FnTypeResult => &[Sym::FnTypeResult],
     // Not yet lowered — add mappings when lower gains coverage.
     BuiltIn::FinkModule => &[],
-    _ => &[],
   }
 }
 
@@ -498,7 +497,7 @@ pub struct Runtime {
   // std/modules.fnk: protocol — direct-call primitives (no CPS cont).
   // `pub` shares the `Fn_op_binary` signature shape (3 anyref params,
   // no result).
-  modules_pub:    Option<FuncSym>,
+  modules_export:    Option<FuncSym>,
   modules_import: Option<FuncSym>,
   modules_init_module: Option<FuncSym>,
 }
@@ -521,7 +520,7 @@ impl Runtime {
   pub fn str_from_data(&self) -> FuncSym { self.str_from_data.expect("rt: str_from_data not declared") }
   pub fn str_empty(&self)    -> FuncSym { self.str_empty.expect("rt: str_empty not declared") }
   pub fn rec_put(&self)      -> FuncSym { self.rec_put.expect("rt: rec_put not declared") }
-  pub fn modules_pub(&self)    -> FuncSym { self.modules_pub.expect("rt: modules_pub not declared") }
+  pub fn modules_export(&self)    -> FuncSym { self.modules_export.expect("rt: modules_export not declared") }
   pub fn modules_import(&self) -> FuncSym { self.modules_import.expect("rt: modules_import not declared") }
   pub fn modules_init_module(&self) -> FuncSym { self.modules_init_module.expect("rt: modules_init_module not declared") }
   pub fn rec_pop(&self)      -> FuncSym { self.rec_pop.expect("rt: rec_pop not declared") }
@@ -739,7 +738,7 @@ pub(super) fn import_key(sym: Sym) -> &'static str {
     Sym::StrFmt          => "rt/str.wat:_fmt_inner",
     Sym::StrMatch        => "rt/str.wat:match",
 
-    Sym::ModulesPub        => "rt/modules.wat:pub",
+    Sym::ModulesExport        => "rt/modules.wat:pub",
     Sym::ModulesImport     => "rt/modules.wat:import",
     Sym::ModulesInitModule => "rt/modules.wat:init_module",
   }
@@ -913,7 +912,7 @@ if needed.contains(&Sym::RecPut)  { rt.rec_put = Some(FuncSym::Runtime(Sym::RecP
   if needed.contains(&Sym::NewFnType)   { rt.new_fn_type    = Some(FuncSym::Runtime(Sym::NewFnType)); }
   if needed.contains(&Sym::FnTypeParam) { rt.fn_type_param  = Some(FuncSym::Runtime(Sym::FnTypeParam)); }
   if needed.contains(&Sym::FnTypeResult){ rt.fn_type_result = Some(FuncSym::Runtime(Sym::FnTypeResult)); }
-  if needed.contains(&Sym::ModulesPub)  { rt.modules_pub    = Some(FuncSym::Runtime(Sym::ModulesPub)); }
+  if needed.contains(&Sym::ModulesExport)  { rt.modules_export    = Some(FuncSym::Runtime(Sym::ModulesExport)); }
   if needed.contains(&Sym::ModulesInitModule) { rt.modules_init_module = Some(FuncSym::Runtime(Sym::ModulesInitModule)); }
   if needed.contains(&Sym::ModulesImport) {
     rt.modules_import = Some(FuncSym::Runtime(Sym::ModulesImport));
@@ -1131,7 +1130,7 @@ fn tail_is_apply_path(expr: &Expr) -> bool {
       }
     }
     // Pub is a no-op wrapper — recurse into its cont body.
-    ExprKind::App { func: Callable::BuiltIn(BuiltIn::Pub), args } => {
+    ExprKind::App { func: Callable::BuiltIn(BuiltIn::Export), args } => {
       if let Some(Arg::Cont(Cont::Expr { body, .. })) = args.get(1) {
         tail_is_apply_path(body)
       } else {

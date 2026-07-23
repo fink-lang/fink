@@ -27,13 +27,10 @@ CPS pattern lowering tests
 # Binding: bare ident in pattern position → ·let (always a binding, never a lookup)
 # Wildcard (_): discard; no binding, temp passed directly to next primitive
 
-{test, equals: eq} = import 'std/testing.fnk'
+{test, equals, snapshot} = import 'std/testing.fnk'
 {ƒink} = import 'fink/blocks.fnk'
 {cps_module} = import 'fink/compile.fnk'
 
-
-equals = fn expected: fn actual:
-  eq actual, expected
 
 
 ---
@@ -43,19 +40,19 @@ bind
 test 'plain bind', fn:
   cps_module ƒink:
     x = foo
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_11, ·ƒret_1:
       ·letrec fn ·x_0:
         ·set ·x_0, ·∅foo, fn:
-          ·ƒpub ·ƒctx_11, ·x_0, fn ·ƒctx_14:
+          ·ƒexport ·ƒctx_11, ·x_0, fn ·ƒctx_14:
             ·ƒret_1 ·ƒctx_14, ·x_0
-    # sm:IQABAAcAAQAHJAEABxgBAAcSAAIABgEABwABAAcYAQABCgACAAoBAAcAAQAHDAEAAQoABAEIAxAACAACAA4BBwEAAQABEAAUAAQBAAEKAAoAFAACABIBAAEAAQABFAAUAAQBAAE
+    # sm:IQABAAcAAQAHJAEABxgBAAcSAAIABgEABwABAAcYAQABCgACAAoBAAcAAQAHDAEAAQoABAEIAxAACAACAA4BBwEAAQABFgAUAAQBAAEKAAoAFAACABIBAAEAAQABFAAUAAQBAAE
 
 
 test 'simple guard', fn:
   cps_module ƒink:
     a > 0 = foo
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_34, ·ƒret_1:
       ·letrec fn ·a_0:
         ·set ·a_0, ·∅foo, fn:
@@ -78,7 +75,7 @@ test 'simple guard', fn:
 test 'nested guard', fn:
   cps_module ƒink:
     a > 0 or a < 9 = foo
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_38, ·ƒret_1:
       ·letrec fn ·a_0:
         ·set ·a_0, ·∅foo, fn:

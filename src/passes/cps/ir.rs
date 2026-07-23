@@ -118,7 +118,7 @@ pub struct CpsResult {
   /// Every module-level binding leaf: `(cps_id, source_name)` for each Ident
   /// bound at module scope. Includes destructure leaves (e.g. `x` from
   /// `{x} = ...`). The authoritative source of "which CpsIds become WASM
-  /// globals" — not all are exported (see `·ƒpub` for that).
+  /// globals" — not all are exported (see `·ƒexport` for that).
   pub module_locals: Vec<(CpsId, String)>,
   /// Imports declared at module scope: url → [name, ...].
   /// Collected from the AST before CPS lowering, so names are available even
@@ -331,14 +331,11 @@ pub enum BuiltIn {
   // StrMatch(subj, prefix, suffix, fail(), succ(capture)) — string template pattern matching.
   // Checks subj starts with prefix, ends with suffix (non-overlapping), binds the middle slice.
   StrMatch,
-  // Module export — terminal App in a module body. Args are the exported
-  // bindings. Replaces anonymous ContRef at module level.
-  // Legacy: replaced by Pub for new CPS shape. TODO: remove.
+  // Per-binding export — side effect that registers a module-level name into
+  // the module's export registry. Args: exported value, cont (no args — pure
+  // side effect). Emitted for every exported binding; whether the export is
+  // package- or public-visible is compile-time metadata, not encoded here.
   Export,
-  // Per-binding export — side effect that registers a name as public.
-  // Args: exported value, cont (no args — pure side effect).
-  // Emitted by lower_module after each module-level binding that is exported.
-  Pub,
   // Module import — `import './foo.fnk'` is a builtin function at module level.
   Import,
   // Module entry point — the root App of every compiled module.
