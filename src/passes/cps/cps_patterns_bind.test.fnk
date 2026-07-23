@@ -53,46 +53,48 @@ test 'simple guard', fn:
   cps_module ƒink:
     a > 0 = foo
   | equals ?, snapshot ƒink:
-    ·ƒink_module fn ·ƒctx_34, ·ƒret_1:
+    ·ƒink_module fn ·ƒctx_36, ·ƒret_1:
       ·letrec fn ·a_0:
         ·set ·a_0, ·∅foo, fn:
-          ·fn
-            fn ·ƒctx_36, ·a_0: ·ƒret_1 ·ƒctx_36, ·a_0
-            fn ·ƒv_18:
-              ·fn
-                fn ·ƒctx_38, ·ƒsucc_4, ·ƒfail_5, ·ƒv_3:
-                  ·op_gt ·ƒctx_38, ·ƒv_3, (i8 0), fn ·ƒctx_40, ·ƒv_8:
-                    ·if ·ƒv_8,
-                      fn: ·ƒsucc_4 ·ƒctx_40, ·ƒv_3
-                      fn: ·ƒfail_5 ·ƒctx_40
-                fn ·ƒv_16:
-                  ·fn
-                    fn ·ƒctx_43: ·panic ·ƒctx_43
-                    fn ·ƒv_21: ·ƒv_16 ·ƒctx_34, ·ƒv_18, ·ƒv_21, ·∅foo
-    # sm:YQABAAsAAQALJAEACxgBAAsSAAIABgEACwABAAsYAQABCgACAAoBAAsAAQALDAEAAQoABAEQAxAACAACAA4BDwsAAQALCAAYABgBAAEKAAQBAAsAAQALFAAUAAQBAAsKABgBAAsQAAIAFgEACwABAAsIACAAGAAYABgBAAsOAAIAHgEABQABAAUQABQABAEACw4ABgEIAQABAAEGAQABBAAKABgBBwUOAAIAIgEABQABAAUKAQAFDgACACoABAEACwABAAsWABQABAEACw4AKgAEAQALAAEACxYAFAAgAQALEAACAB4BAAsAAQALCAAoABQABAEACwABAAsQABQAKAEACxAABAEACwABAAsSABQABAEACxAABAEACxAABAEQAw
+          ·ƒexport ·ƒctx_36, ·a_0, fn ·ƒctx_39:
+            ·fn
+              fn ·ƒctx_40, ·a_0: ·ƒret_1 ·ƒctx_40, ·a_0
+              fn ·ƒv_18:
+                ·fn
+                  fn ·ƒctx_42, ·ƒsucc_4, ·ƒfail_5, ·ƒv_3:
+                    ·op_gt ·ƒctx_42, ·ƒv_3, (i8 0), fn ·ƒctx_44, ·ƒv_8:
+                      ·if ·ƒv_8,
+                        fn: ·ƒsucc_4 ·ƒctx_44, ·ƒv_3
+                        fn: ·ƒfail_5 ·ƒctx_44
+                  fn ·ƒv_16:
+                    ·fn
+                      fn ·ƒctx_47: ·panic ·ƒctx_47
+                      fn ·ƒv_21: ·ƒv_16 ·ƒctx_39, ·ƒv_18, ·ƒv_21, ·∅foo
+    # sm:agABAAsAAQALJAEACxgBAAsSAAIABgEACwABAAsYAQABCgACAAoBAAsAAQALDAEAAQoABAEQAxAACAACAA4BDwEAAQABFgAUAAQBAAEKAAoAFAACABIBAAsAAQALCAAcABgBAAEKAAQBAAsAAQALFAAUAAQBAAsKABwBAAsQAAIAGgEACwABAAsIACQAGAAYABgBAAsOAAIAIgEABQABAAUQABQABAEACw4ABgEIAQABAAEGAQABBAAKABgBBwUOAAIAJgEABQABAAUKAQAFDgACAC4ABAEACwABAAsWABQABAEACw4ALgAEAQALAAEACxYAFAAkAQALEAACACIBAAsAAQALCAAsABQABAEACwABAAsQABQALAEACxAABAEACwABAAsSABQABAEACxAABAEACxAABAEQAw
 
 
 test 'nested guard', fn:
   cps_module ƒink:
     a > 0 or a < 9 = foo
   | equals ?, snapshot ƒink:
-    ·ƒink_module fn ·ƒctx_38, ·ƒret_1:
+    ·ƒink_module fn ·ƒctx_40, ·ƒret_1:
       ·letrec fn ·a_0:
         ·set ·a_0, ·∅foo, fn:
-          ·fn
-            fn ·ƒctx_40, ·a_0: ·ƒret_1 ·ƒctx_40, ·a_0
-            fn ·ƒv_22:
-              ·fn
-                fn ·ƒctx_42, ·ƒsucc_4, ·ƒfail_5, ·ƒv_3:
-                  ·op_lt ·ƒctx_42, ·a_0, (i8 9), fn ·ƒctx_44, ·ƒv_8:
-                    ·op_or ·ƒctx_44, ·ƒv_3, ·ƒv_8, fn ·ƒctx_46, ·ƒv_11:
-                      ·if ·ƒv_11,
-                        fn: ·ƒsucc_4 ·ƒctx_46, ·ƒv_3
-                        fn: ·ƒfail_5 ·ƒctx_46
-                fn ·ƒv_20:
-                  ·fn
-                    fn ·ƒctx_49: ·panic ·ƒctx_49
-                    fn ·ƒv_25: ·ƒv_20 ·ƒctx_38, ·ƒv_22, ·ƒv_25, ·∅foo
-    # sm:bQABABQAAQAUJAEAFBgBABQSAAIABgEAFAABABQYAQABCgACAAoBABQAAQAUDAEAAQoABAEiAxAACAACAA4BIRQAAQAUCAAYABgBAAEKAAQBABQAAQAUFAAUAAQBABQKABgBABQQAAIAFgEAFAABABQIACAAGAAYABgBABQOAAIAHgESBQABAAUQABQABAEAAQoABgEIAQABAAEGAQABBAAKABgBBwUOAAIAIgERDgABAA4QABQABAEAFA4ABAESBQ4ACgAYAREOEAACACYBAA4AAQAOCgEADhAAAgAuAAQBABQAAQAUFgAUAAQBABQOAC4ABAEAFAABABQWABQAIAEAFBAAAgAeAQAUAAEAFAgAKAAUAAQBABQAAQAUEAAUACgBABQQAAQBABQAAQAUEgAUAAQBABQQAAQBABQQAAQBIgM
+          ·ƒexport ·ƒctx_40, ·a_0, fn ·ƒctx_43:
+            ·fn
+              fn ·ƒctx_44, ·a_0: ·ƒret_1 ·ƒctx_44, ·a_0
+              fn ·ƒv_22:
+                ·fn
+                  fn ·ƒctx_46, ·ƒsucc_4, ·ƒfail_5, ·ƒv_3:
+                    ·op_lt ·ƒctx_46, ·a_0, (i8 9), fn ·ƒctx_48, ·ƒv_8:
+                      ·op_or ·ƒctx_48, ·ƒv_3, ·ƒv_8, fn ·ƒctx_50, ·ƒv_11:
+                        ·if ·ƒv_11,
+                          fn: ·ƒsucc_4 ·ƒctx_50, ·ƒv_3
+                          fn: ·ƒfail_5 ·ƒctx_50
+                  fn ·ƒv_20:
+                    ·fn
+                      fn ·ƒctx_53: ·panic ·ƒctx_53
+                      fn ·ƒv_25: ·ƒv_20 ·ƒctx_43, ·ƒv_22, ·ƒv_25, ·∅foo
+    # sm:dgABABQAAQAUJAEAFBgBABQSAAIABgEAFAABABQYAQABCgACAAoBABQAAQAUDAEAAQoABAEiAxAACAACAA4BIQEAAQABFgAUAAQBAAEKAAoAFAACABIBABQAAQAUCAAcABgBAAEKAAQBABQAAQAUFAAUAAQBABQKABwBABQQAAIAGgEAFAABABQIACQAGAAYABgBABQOAAIAIgESBQABAAUQABQABAEAAQoABgEIAQABAAEGAQABBAAKABgBBwUOAAIAJgERDgABAA4QABQABAEAFA4ABAESBQ4ACgAYAREOEAACACoBAA4AAQAOCgEADhAAAgAyAAQBABQAAQAUFgAUAAQBABQOADIABAEAFAABABQWABQAJAEAFBAAAgAiAQAUAAEAFAgALAAUAAQBABQAAQAUEAAUACwBABQQAAQBABQAAQAUEgAUAAQBABQQAAQBABQQAAQBIgM
 
 

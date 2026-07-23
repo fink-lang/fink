@@ -1,5 +1,5 @@
 ---
-module-level CPS — lower_module produces a flat chain, exports at the tail
+module-level CPS — lower_module produces a flat chain with per-binding exports
 ---
 
 # Module CPS: a flat LetFn/LetVal chain. Each exported binding emits a
@@ -101,82 +101,85 @@ test 'two fns export', fn:
 
 
 ---
-imports excluded from exports
+imports export like any other binding
 ---
 
-test 'import not in exports', fn:
+test 'imported name is exported', fn:
   cps_module ƒink:
     {foo} = import './bar.fnk'
     main = fn:
       foo 1
   | equals ?, snapshot ƒink:
-    ·ƒink_module fn ·ƒctx_62, ·ƒret_3:
-      ·letrec fn ·main_1:
-        ·import ·ƒctx_62, './bar.fnk', fn ·ƒctx_65, ·ƒv_6:
+    ·ƒink_module fn ·ƒctx_64, ·ƒret_3:
+      ·letrec fn ·foo_0, ·main_1:
+        ·import ·ƒctx_64, './bar.fnk', fn ·ƒctx_67, ·ƒv_6:
           ·fn
-            fn ·ƒctx_66, ·ƒv_11:
+            fn ·ƒctx_68, ·ƒv_11:
               ·let ·ƒv_11, fn ·foo_0:
-                ·fn
-                  fn ·ƒctx_67, ·ƒret_30: ·foo_0 ·ƒctx_67, ·ƒret_30, (i8 1)
-                  fn ·ƒv_29:
-                    ·let ·ƒv_29, fn ·main_1:
-                      ·ƒexport ·ƒctx_66, ·main_1, fn ·ƒctx_70:
-                        ·ƒret_3 ·ƒctx_70, ·main_1
+                ·ƒexport ·ƒctx_68, ·foo_0, fn ·ƒctx_70:
+                  ·fn
+                    fn ·ƒctx_71, ·ƒret_30: ·foo_0 ·ƒctx_71, ·ƒret_30, (i8 1)
+                    fn ·ƒv_29:
+                      ·let ·ƒv_29, fn ·main_1:
+                        ·ƒexport ·ƒctx_70, ·main_1, fn ·ƒctx_74:
+                          ·ƒret_3 ·ƒctx_74, ·main_1
             fn ·ƒv_44:
               ·fn
-                fn ·ƒctx_72, ·ƒsucc_9, ·ƒfail_10, ·ƒv_8:
-                  ·guard_apply ·ƒctx_72, ·rec_protocol, ·ƒv_8,
-                    fn ·ƒctx_74, ·ƒv_16:
-                      ·rec_pop ·ƒctx_74, ·ƒv_16, ƒ'foo', ·ƒfail_10, fn ·ƒctx_76, ·ƒv_11, ·ƒv_15:
-                        ·ƒsucc_9 ·ƒctx_76, ·ƒv_11
-                    fn ·ƒctx_78: ·ƒfail_10 ·ƒctx_78
+                fn ·ƒctx_76, ·ƒsucc_9, ·ƒfail_10, ·ƒv_8:
+                  ·guard_apply ·ƒctx_76, ·rec_protocol, ·ƒv_8,
+                    fn ·ƒctx_78, ·ƒv_16:
+                      ·rec_pop ·ƒctx_78, ·ƒv_16, ƒ'foo', ·ƒfail_10, fn ·ƒctx_80, ·ƒv_11, ·ƒv_15:
+                        ·ƒsucc_9 ·ƒctx_80, ·ƒv_11
+                    fn ·ƒctx_82: ·ƒfail_10 ·ƒctx_82
                 fn ·ƒv_26:
                   ·fn
-                    fn ·ƒctx_80: ·panic ·ƒctx_80
-                    fn ·ƒv_47: ·ƒv_26 ·ƒctx_65, ·ƒv_44, ·ƒv_47, ·ƒv_6
-    # sm:mgEAAQAtAAEALSQBAC0YATYSEgACAAYBNS0AAQAtGAE2BBAAAgAKASUSAAEAEhIAFAAEAQ4LAAEACwIBAAsSAQALAgAKABgBDRIOAAIADgEPGgABABoIABgAGAEAGhAAAgAWAQIDAAEAAwwBARoQAAoBAgMOAAIAGgFCCwABAAsIACQAGAEMBRQABAEABQABAAMQABQABAEABRQABgEIAQABAAEGAQABBAAkARMLEAACACIBAwEAAQABDAEECxAACgENBBAAAgAmAQAEAAEABBYAFAAEAQAEEAAKABQAAgAqAQAEAAEABBQAFAAEAQAEEAAYATUaEAACABYBABoAAQAaCAAgABgAGAAaAQAaDgACAB4BABoAAQAaHAAUAAQBABocAAQBABoOAAIAKAAYAQAaEAACACYBABoAAQAaFAAUAAQBABoQAAQBABoOAAQBABoWAAoAGAEAGhQBABoQAAIAKgEAGgABABoWABQABAEAGhAAKAAUAAQBABoAAQAaGAAUACABABoQAAIAHgEAGgABABoIACgAFAAEAQAaAAEAGhAAFAAoAQAaEAAEAQAaAAEAGhIAFAAEAQAaEAAEAQAaEAAEARAS
+                    fn ·ƒctx_84: ·panic ·ƒctx_84
+                    fn ·ƒv_47: ·ƒv_26 ·ƒctx_67, ·ƒv_44, ·ƒv_47, ·ƒv_6
+    # sm:pAEAAQAtAAEALSQBAC0YATYSEgACAAYBNS0AAQAtGAECAxIBNAQQAAIACgElEgABABISABQABAEOCwABAAsCAQALEgEACwIACgAYAQ0SDgACAA4BDxoAAQAaCAAYABgBABoQAAIAFgECAwABAAMMAQEaEAAKAQIDDgACABoBAAMAAQADFgAUAAQBAAMOAAoAFAACAB4BQgsAAQALCAAoABgBDAUUAAQBAAUAAQADEAAUAAQBAAUUAAYBCAEAAQABBgEAAQQAKAETCxAAAgAmAQMBAAEAAQwBBAsQAAoBDQQQAAIAKgEABAABAAQWABQABAEABBAACgAUAAIALgEABAABAAQUABQABAEABBAAGAE1GhAAAgAWAQAaAAEAGggAIAAYABgAGgEAGg4AAgAeAQAaAAEAGhwAFAAEAQAaHAAEAQAaDgACACgAGAEAGhAAAgAmAQAaAAEAGhQAFAAEAQAaEAAEAQAaDgAEAQAaFgAKABgBABoUAQAaEAACACoBABoAAQAaFgAUAAQBABoQACgAFAAEAQAaAAEAGhgAFAAgAQAaEAACAB4BABoAAQAaCAAoABQABAEAGgABABoQABQAKAEAGhAABAEAGgABABoSABQABAEAGhAABAEAGhAABAEQEg
 
 
 ---
-pattern bindings excluded from exports
+destructure leaves export like any other binding
 ---
 
-test 'destructure not in exports', fn:
+test 'destructure names are exported', fn:
   cps_module ƒink:
     [a, b] = [1, 2]
     foo = fn: a
   | equals ?, snapshot ƒink:
-    ·ƒink_module fn ·ƒctx_80, ·ƒret_3:
+    ·ƒink_module fn ·ƒctx_84, ·ƒret_3:
       ·letrec fn ·a_0, ·b_1, ·foo_2:
-        ·seq_prepend ·ƒctx_80, (i8 2), [], fn ·ƒctx_83, ·ƒv_7:
-          ·seq_prepend ·ƒctx_83, (i8 1), ·ƒv_7, fn ·ƒctx_85, ·ƒv_9:
+        ·seq_prepend ·ƒctx_84, (i8 2), [], fn ·ƒctx_87, ·ƒv_7:
+          ·seq_prepend ·ƒctx_87, (i8 1), ·ƒv_7, fn ·ƒctx_89, ·ƒv_9:
             ·fn
-              fn ·ƒctx_86, ·ƒv_14, ·ƒv_15:
+              fn ·ƒctx_90, ·ƒv_14, ·ƒv_15:
                 ·let ·ƒv_14, fn ·a_0:
-                  ·let ·ƒv_15, fn ·b_1:
-                    ·fn
-                      fn ·ƒctx_87, ·ƒret_46: ·ƒret_46 ·ƒctx_87, ·a_0
-                      fn ·ƒv_45:
-                        ·let ·ƒv_45, fn ·foo_2:
-                          ·ƒexport ·ƒctx_86, ·foo_2, fn ·ƒctx_90:
-                            ·ƒret_3 ·ƒctx_90, ·foo_2
+                  ·ƒexport ·ƒctx_90, ·a_0, fn ·ƒctx_92:
+                    ·let ·ƒv_15, fn ·b_1:
+                      ·ƒexport ·ƒctx_92, ·b_1, fn ·ƒctx_94:
+                        ·fn
+                          fn ·ƒctx_95, ·ƒret_46: ·ƒret_46 ·ƒctx_95, ·a_0
+                          fn ·ƒv_45:
+                            ·let ·ƒv_45, fn ·foo_2:
+                              ·ƒexport ·ƒctx_94, ·foo_2, fn ·ƒctx_98:
+                                ·ƒret_3 ·ƒctx_98, ·foo_2
               fn ·ƒv_60:
                 ·fn
-                  fn ·ƒctx_92, ·ƒsucc_12, ·ƒfail_13, ·ƒv_11:
-                    ·guard_apply ·ƒctx_92, ·tuple_protocol, ·ƒv_11,
-                      fn ·ƒctx_94, ·ƒv_28:
-                        ·seq_pop ·ƒctx_94, ·ƒv_28, ·ƒfail_13, fn ·ƒctx_96, ·ƒv_14, ·ƒv_29:
-                          ·seq_pop ·ƒctx_96, ·ƒv_29, ·ƒfail_13, fn ·ƒctx_98, ·ƒv_15, ·ƒv_20:
-                            ·empty ·ƒctx_98, ·ƒv_20, fn ·ƒctx_100, ·ƒv_23:
+                  fn ·ƒctx_100, ·ƒsucc_12, ·ƒfail_13, ·ƒv_11:
+                    ·guard_apply ·ƒctx_100, ·tuple_protocol, ·ƒv_11,
+                      fn ·ƒctx_102, ·ƒv_28:
+                        ·seq_pop ·ƒctx_102, ·ƒv_28, ·ƒfail_13, fn ·ƒctx_104, ·ƒv_14, ·ƒv_29:
+                          ·seq_pop ·ƒctx_104, ·ƒv_29, ·ƒfail_13, fn ·ƒctx_106, ·ƒv_15, ·ƒv_20:
+                            ·empty ·ƒctx_106, ·ƒv_20, fn ·ƒctx_108, ·ƒv_23:
                               ·if ·ƒv_23,
-                                fn: ·ƒsucc_12 ·ƒctx_100, ·ƒv_14, ·ƒv_15
-                                fn: ·ƒfail_13 ·ƒctx_100
-                      fn ·ƒctx_103: ·ƒfail_13 ·ƒctx_103
+                                fn: ·ƒsucc_12 ·ƒctx_108, ·ƒv_14, ·ƒv_15
+                                fn: ·ƒfail_13 ·ƒctx_108
+                      fn ·ƒctx_111: ·ƒfail_13 ·ƒctx_111
                   fn ·ƒv_41:
                     ·fn
-                      fn ·ƒctx_105: ·panic ·ƒctx_105
-                      fn ·ƒv_63: ·ƒv_41 ·ƒctx_85, ·ƒv_60, ·ƒv_63, ·ƒv_9
-    # sm:0wEAAQAbAAEAGyQBABsYASALEgACAAYBHxsAAQAbGAECAQ4BBgEOARgDDgACAAoBBQEAAQABHAAUAAYBAAEAAQABBgEAAQQABAEHBgABAAYCAQAGAgAKABgBCAEOAAIADgEFAQABAAEcABQABgEAAQABAAEGAQABBAAEAQYBDgAKABgBBQEOAAIAEgETDwABAA8IABwAGAEADxQBAA8QAAIAGgECAQABAAEMAQEPEAAKAQIBCgACAB4BBgEAAQABDAEHDxAACgEIAQoAAgAiASQFAAEABQgALAAYAQgBFAAEAQABAAEAARYAFAAEAQABCgAsAQcFEAACACoBAwEAAQABDAEEBRAACgELAw4AAgAuAQADAAEAAxYAFAAEAQADDgAKABQAAgAyAQADAAEAAxQAFAAEAQADDgAcAR8PEAACABoBAA8AAQAPCAAkABgAGgAaAQAPEAACACIBAA8AAQAPHAAUAAQBAA8gAAQBAA8QAAIALAAYAQAPEAACACoBAA8AAQAPFAAUAAQBAA8QAAQBAA8WAAoAGAEADxQBAA8QAAIALgEADwABAA8UABQABAEADxAABAEADxYACgAYAQAPFAEADxAAAgAyAQAPAAEADxAAFAAEAQAPEAAKABoBAA8QAAIANgEADwABAA8KAQAPEAACAD4ABAEADwABAA8YABYABAEADxAABAEADxAAPgAEAQAPAAEADxgAFgAsABYABAEADwABAA8YABYAJAEADxAAAgAiAQAPAAEADwgALAAWAAQBAA8AAQAPEAAWACwBAA8QAAQBAA8AAQAPEgAUAAQBAA8QAAQBAA8QAAQBFAE
+                      fn ·ƒctx_113: ·panic ·ƒctx_113
+                      fn ·ƒv_63: ·ƒv_41 ·ƒctx_89, ·ƒv_60, ·ƒv_63, ·ƒv_9
+    # sm:5QEAAQAbAAEAGyQBABsYASALEgACAAYBHxsAAQAbGAECAQ4BBgEOARgDDgACAAoBBQEAAQABHAAUAAYBAAEAAQABBgEAAQQABAEHBgABAAYCAQAGAgAKABgBCAEOAAIADgEFAQABAAEcABQABgEAAQABAAEGAQABBAAEAQYBDgAKABgBBQEOAAIAEgETDwABAA8IABwAGAEADxQBAA8QAAIAGgECAQABAAEMAQEPEAAKAQIBCgACAB4BAAEAAQABFgAUAAQBAAEKAAoAFAACACIBBgEAAQABDAEHDxAACgEIAQoAAgAmAQABAAEAARYAFAAEAQABCgAKABQAAgAqASQFAAEABQgANAAYAQgBFAAEAQABAAEAARYAFAAEAQABCgA0AQcFEAACADIBAwEAAQABDAEEBRAACgELAw4AAgA2AQADAAEAAxYAFAAEAQADDgAKABQAAgA6AQADAAEAAxQAFAAEAQADDgAcAR8PEAACABoBAA8AAQAPCAAkABoAGgAaAQAPEAACACIBAA8AAQAPHAAWAAQBAA8gAAQBAA8QAAIALAAaAQAPEAACACoBAA8AAQAPFAAWAAQBAA8QAAQBAA8WAAoAGgEADxQBAA8QAAIALgEADwABAA8UABYABAEADxAABAEADxYACgAaAQAPFAEADxAAAgAyAQAPAAEADxAAFgAEAQAPEAAKABoBAA8QAAIANgEADwABAA8KAQAPEAACAD4ABAEADwABAA8YABYABAEADxAABAEADxAAPgAEAQAPAAEADxgAFgAsABYABAEADwABAA8YABYAJAEADxAAAgAiAQAPAAEADwgALAAWAAQBAA8AAQAPEAAWACwBAA8QAAQBAA8AAQAPEgAUAAQBAA8QAAQBAA8QAAQBFAE
 
 
 ---
@@ -190,117 +193,124 @@ test 'standalone top-level seq destructure with literal rhs', fn:
   cps_module ƒink:
     [a, b] = [1, 2]
   | equals ?, snapshot ƒink:
-    ·ƒink_module fn ·ƒctx_64, ·ƒret_2:
+    ·ƒink_module fn ·ƒctx_71, ·ƒret_2:
       ·letrec fn ·a_0, ·b_1:
-        ·seq_prepend ·ƒctx_64, (i8 2), [], fn ·ƒctx_67, ·ƒv_6:
-          ·seq_prepend ·ƒctx_67, (i8 1), ·ƒv_6, fn ·ƒctx_69, ·ƒv_8:
+        ·seq_prepend ·ƒctx_71, (i8 2), [], fn ·ƒctx_74, ·ƒv_6:
+          ·seq_prepend ·ƒctx_74, (i8 1), ·ƒv_6, fn ·ƒctx_76, ·ƒv_8:
             ·fn
-              fn ·ƒctx_70, ·ƒv_13, ·ƒv_14:
+              fn ·ƒctx_77, ·ƒv_13, ·ƒv_14:
                 ·let ·ƒv_13, fn ·a_0:
-                  ·let ·ƒv_14, fn ·b_1:
-                    ·ƒret_2 ·ƒctx_70, ·b_1
+                  ·ƒexport ·ƒctx_77, ·a_0, fn ·ƒctx_79:
+                    ·let ·ƒv_14, fn ·b_1:
+                      ·ƒexport ·ƒctx_79, ·b_1, fn ·ƒctx_81:
+                        ·ƒret_2 ·ƒctx_81, ·b_1
               fn ·ƒv_49:
                 ·fn
-                  fn ·ƒctx_71, ·ƒsucc_11, ·ƒfail_12, ·ƒv_10:
-                    ·guard_apply ·ƒctx_71, ·tuple_protocol, ·ƒv_10,
-                      fn ·ƒctx_73, ·ƒv_27:
-                        ·seq_pop ·ƒctx_73, ·ƒv_27, ·ƒfail_12, fn ·ƒctx_75, ·ƒv_13, ·ƒv_28:
-                          ·seq_pop ·ƒctx_75, ·ƒv_28, ·ƒfail_12, fn ·ƒctx_77, ·ƒv_14, ·ƒv_19:
-                            ·empty ·ƒctx_77, ·ƒv_19, fn ·ƒctx_79, ·ƒv_22:
+                  fn ·ƒctx_83, ·ƒsucc_11, ·ƒfail_12, ·ƒv_10:
+                    ·guard_apply ·ƒctx_83, ·tuple_protocol, ·ƒv_10,
+                      fn ·ƒctx_85, ·ƒv_27:
+                        ·seq_pop ·ƒctx_85, ·ƒv_27, ·ƒfail_12, fn ·ƒctx_87, ·ƒv_13, ·ƒv_28:
+                          ·seq_pop ·ƒctx_87, ·ƒv_28, ·ƒfail_12, fn ·ƒctx_89, ·ƒv_14, ·ƒv_19:
+                            ·empty ·ƒctx_89, ·ƒv_19, fn ·ƒctx_91, ·ƒv_22:
                               ·if ·ƒv_22,
-                                fn: ·ƒsucc_11 ·ƒctx_79, ·ƒv_13, ·ƒv_14
-                                fn: ·ƒfail_12 ·ƒctx_79
-                      fn ·ƒctx_82: ·ƒfail_12 ·ƒctx_82
+                                fn: ·ƒsucc_11 ·ƒctx_91, ·ƒv_13, ·ƒv_14
+                                fn: ·ƒfail_12 ·ƒctx_91
+                      fn ·ƒctx_94: ·ƒfail_12 ·ƒctx_94
                   fn ·ƒv_40:
                     ·fn
-                      fn ·ƒctx_84: ·panic ·ƒctx_84
-                      fn ·ƒv_52: ·ƒv_40 ·ƒctx_69, ·ƒv_49, ·ƒv_52, ·ƒv_8
-    # sm:swEAAQAPAAEADyQBAA8YAQAPEgACAAYBAA8AAQAPGAECAQ4BBgEKAAIACgESAQABAAEcABQABgEAAQABAAEGAQABBAAEAQcGAAEABgIBAAYCAAoAGAEIAQ4AAgAOAQUBAAEAARwAFAAGAQABAAEAAQYBAAEEAAQBBgEOAAoAGAEFAQ4AAgASARMPAAEADwgAHAAYAQAPFAEADxAAAgAaAQIBAAEAAQwBAQ8QAAoBAgEKAAIAHgEGAQABAAEMAQcPEAAKAQgBCgACACIBBw8AAQAPFAEADxQABAEIAQoAHAEHDxAAAgAaAQAPAAEADwgAJAAYABoAGgEADxAAAgAiAQAPAAEADxwAFAAEAQAPIAAEAQAPEAACACwAGAEADxAAAgAqAQAPAAEADxQAFAAEAQAPEAAEAQAPFgAKABgBAA8UAQAPEAACAC4BAA8AAQAPFAAUAAQBAA8QAAQBAA8WAAoAGAEADxQBAA8QAAIAMgEADwABAA8QABQABAEADxAACgAYAQAPEAACADYBAA8AAQAPCgEADxAAAgA-AAQBAA8AAQAPGAAUAAQBAA8QAAQBAA8QAD4ABAEADwABAA8YABQALAAUAAQBAA8AAQAPGAAUACQBAA8QAAIAIgEADwABAA8IACwAFAAEAQAPAAEADxAAFAAsAQAPEAAEAQAPAAEADxIAFAAEAQAPEAAEAQAPEAAEARQB
+                      fn ·ƒctx_96: ·panic ·ƒctx_96
+                      fn ·ƒv_52: ·ƒv_40 ·ƒctx_76, ·ƒv_49, ·ƒv_52, ·ƒv_8
+    # sm:xQEAAQAPAAEADyQBAA8YAQAPEgACAAYBAA8AAQAPGAECAQ4BBgEKAAIACgESAQABAAEcABQABgEAAQABAAEGAQABBAAEAQcGAAEABgIBAAYCAAoAGAEIAQ4AAgAOAQUBAAEAARwAFAAGAQABAAEAAQYBAAEEAAQBBgEOAAoAGAEFAQ4AAgASARMPAAEADwgAHAAYAQAPFAEADxAAAgAaAQIBAAEAAQwBAQ8QAAoBAgEKAAIAHgEAAQABAAEWABQABAEAAQoACgAUAAIAIgEGAQABAAEMAQcPEAAKAQgBCgACACYBAAEAAQABFgAUAAQBAAEKAAoAFAACACoBAAEAAQABFAAUAAQBAAEKABwBBw8QAAIAGgEADwABAA8IACQAGAAaABoBAA8QAAIAIgEADwABAA8cABQABAEADyAABAEADxAAAgAsABgBAA8QAAIAKgEADwABAA8UABQABAEADxAABAEADxYACgAYAQAPFAEADxAAAgAuAQAPAAEADxQAFAAEAQAPEAAEAQAPFgAKABgBAA8UAQAPEAACADIBAA8AAQAPEAAUAAQBAA8QAAoAGAEADxAAAgA2AQAPAAEADwoBAA8QAAIAPgAEAQAPAAEADxgAFAAEAQAPEAAEAQAPEAA-AAQBAA8AAQAPGAAUACwAFAAEAQAPAAEADxgAFAAkAQAPEAACACIBAA8AAQAPCAAsABQABAEADwABAA8QABQALAEADxAABAEADwABAA8SABQABAEADxAABAEADxAABAEUAQ
 
 
 test 'standalone top-level rec destructure with literal rhs', fn:
   cps_module ƒink:
     {x} = {x: 1}
   | equals ?, snapshot ƒink:
-    ·ƒink_module fn ·ƒctx_44, ·ƒret_1:
+    ·ƒink_module fn ·ƒctx_49, ·ƒret_1:
       ·letrec fn ·x_0:
-        ·rec_put ·ƒctx_44, {}, ƒ'x', (i8 1), fn ·ƒctx_47, ·ƒv_5:
+        ·rec_put ·ƒctx_49, {}, ƒ'x', (i8 1), fn ·ƒctx_52, ·ƒv_5:
           ·fn
-            fn ·ƒctx_48, ·ƒv_10:
+            fn ·ƒctx_53, ·ƒv_10:
               ·let ·ƒv_10, fn ·x_0:
-                ·ƒret_1 ·ƒctx_48, ·x_0
+                ·ƒexport ·ƒctx_53, ·x_0, fn ·ƒctx_55:
+                  ·ƒret_1 ·ƒctx_55, ·x_0
             fn ·ƒv_31:
               ·fn
-                fn ·ƒctx_49, ·ƒsucc_8, ·ƒfail_9, ·ƒv_7:
-                  ·guard_apply ·ƒctx_49, ·rec_protocol, ·ƒv_7,
-                    fn ·ƒctx_51, ·ƒv_15:
-                      ·rec_pop ·ƒctx_51, ·ƒv_15, ƒ'x', ·ƒfail_9, fn ·ƒctx_53, ·ƒv_10, ·ƒv_14:
-                        ·ƒsucc_8 ·ƒctx_53, ·ƒv_10
-                    fn ·ƒctx_55: ·ƒfail_9 ·ƒctx_55
+                fn ·ƒctx_57, ·ƒsucc_8, ·ƒfail_9, ·ƒv_7:
+                  ·guard_apply ·ƒctx_57, ·rec_protocol, ·ƒv_7,
+                    fn ·ƒctx_59, ·ƒv_15:
+                      ·rec_pop ·ƒctx_59, ·ƒv_15, ƒ'x', ·ƒfail_9, fn ·ƒctx_61, ·ƒv_10, ·ƒv_14:
+                        ·ƒsucc_8 ·ƒctx_61, ·ƒv_10
+                    fn ·ƒctx_63: ·ƒfail_9 ·ƒctx_63
                 fn ·ƒv_25:
                   ·fn
-                    fn ·ƒctx_57: ·panic ·ƒctx_57
-                    fn ·ƒv_34: ·ƒv_25 ·ƒctx_47, ·ƒv_31, ·ƒv_34, ·ƒv_5
-    # sm:fAABAAwAAQAMJAEADBgBAAwSAAIABgEADAABAAwYAQIBCgACAAoBDAQAAQAEFAAUAAQBAQYAAQAGAgEABgIABAECAQoABgEGAQABAAEGAQABBAAKABgBBQQOAAIADgENDAABAAwIABgAGAEADBAAAgAWAQIBAAEAAQwBAQwQAAoBAgEKAAIAGgEBDAABAAwUAQAMFAAEAQIBCgAYAQEMEAACABYBAAwAAQAMCAAgABgAGAAYAQAMDgACAB4BAAwAAQAMHAAUAAQBAAwcAAQBAAwOAAIAKAAYAQAMEAACACYBAAwAAQAMFAAUAAQBAAwQAAQBAAwKAAQBAAwUAAoAGAEADBQBAAwQAAIAKgEADAABAAwWABQABAEADBAAKAAUAAQBAAwAAQAMFgAUACABAAwQAAIAHgEADAABAAwIACgAFAAEAQAMAAEADBAAFAAoAQAMEAAEAQAMAAEADBIAFAAEAQAMEAAEAQAMEAAEAQ4E
+                    fn ·ƒctx_65: ·panic ·ƒctx_65
+                    fn ·ƒv_34: ·ƒv_25 ·ƒctx_52, ·ƒv_31, ·ƒv_34, ·ƒv_5
+    # sm:hQEAAQAMAAEADCQBAAwYAQAMEgACAAYBAAwAAQAMGAECAQoAAgAKAQwEAAEABBQAFAAEAQEGAAEABgIBAAYCAAQBAgEKAAYBBgEAAQABBgEAAQQACgAYAQUEDgACAA4BDQwAAQAMCAAYABgBAAwQAAIAFgECAQABAAEMAQEMEAAKAQIBCgACABoBAAEAAQABFgAUAAQBAAEKAAoAFAACAB4BAAEAAQABFAAUAAQBAAEKABgBAQwQAAIAFgEADAABAAwIACAAGAAYABgBAAwOAAIAHgEADAABAAwcABQABAEADBwABAEADA4AAgAoABgBAAwQAAIAJgEADAABAAwUABQABAEADBAABAEADAoABAEADBQACgAYAQAMFAEADBAAAgAqAQAMAAEADBYAFAAEAQAMEAAoABQABAEADAABAAwWABQAIAEADBAAAgAeAQAMAAEADAgAKAAUAAQBAAwAAQAMEAAUACgBAAwQAAQBAAwAAQAMEgAUAAQBAAwQAAQBAAwQAAQBDgQ
 
 
 test 'standalone top-level destructure with call rhs', fn:
   cps_module ƒink:
     [a, b] = some_call x
   | equals ?, snapshot ƒink:
-    ·ƒink_module fn ·ƒctx_59, ·ƒret_2:
+    ·ƒink_module fn ·ƒctx_66, ·ƒret_2:
       ·letrec fn ·a_0, ·b_1:
         ·∅some_call
-          ·ƒctx_59
-          fn ·ƒctx_62, ·ƒv_5:
+          ·ƒctx_66
+          fn ·ƒctx_69, ·ƒv_5:
             ·fn
-              fn ·ƒctx_63, ·ƒv_10, ·ƒv_11:
+              fn ·ƒctx_70, ·ƒv_10, ·ƒv_11:
                 ·let ·ƒv_10, fn ·a_0:
-                  ·let ·ƒv_11, fn ·b_1:
-                    ·ƒret_2 ·ƒctx_63, ·b_1
+                  ·ƒexport ·ƒctx_70, ·a_0, fn ·ƒctx_72:
+                    ·let ·ƒv_11, fn ·b_1:
+                      ·ƒexport ·ƒctx_72, ·b_1, fn ·ƒctx_74:
+                        ·ƒret_2 ·ƒctx_74, ·b_1
               fn ·ƒv_46:
                 ·fn
-                  fn ·ƒctx_64, ·ƒsucc_8, ·ƒfail_9, ·ƒv_7:
-                    ·guard_apply ·ƒctx_64, ·tuple_protocol, ·ƒv_7,
-                      fn ·ƒctx_66, ·ƒv_24:
-                        ·seq_pop ·ƒctx_66, ·ƒv_24, ·ƒfail_9, fn ·ƒctx_68, ·ƒv_10, ·ƒv_25:
-                          ·seq_pop ·ƒctx_68, ·ƒv_25, ·ƒfail_9, fn ·ƒctx_70, ·ƒv_11, ·ƒv_16:
-                            ·empty ·ƒctx_70, ·ƒv_16, fn ·ƒctx_72, ·ƒv_19:
+                  fn ·ƒctx_76, ·ƒsucc_8, ·ƒfail_9, ·ƒv_7:
+                    ·guard_apply ·ƒctx_76, ·tuple_protocol, ·ƒv_7,
+                      fn ·ƒctx_78, ·ƒv_24:
+                        ·seq_pop ·ƒctx_78, ·ƒv_24, ·ƒfail_9, fn ·ƒctx_80, ·ƒv_10, ·ƒv_25:
+                          ·seq_pop ·ƒctx_80, ·ƒv_25, ·ƒfail_9, fn ·ƒctx_82, ·ƒv_11, ·ƒv_16:
+                            ·empty ·ƒctx_82, ·ƒv_16, fn ·ƒctx_84, ·ƒv_19:
                               ·if ·ƒv_19,
-                                fn: ·ƒsucc_8 ·ƒctx_72, ·ƒv_10, ·ƒv_11
-                                fn: ·ƒfail_9 ·ƒctx_72
-                      fn ·ƒctx_75: ·ƒfail_9 ·ƒctx_75
+                                fn: ·ƒsucc_8 ·ƒctx_84, ·ƒv_10, ·ƒv_11
+                                fn: ·ƒfail_9 ·ƒctx_84
+                      fn ·ƒctx_87: ·ƒfail_9 ·ƒctx_87
                   fn ·ƒv_37:
                     ·fn
-                      fn ·ƒctx_77: ·panic ·ƒctx_77
-                      fn ·ƒv_49: ·ƒv_37 ·ƒctx_62, ·ƒv_46, ·ƒv_49, ·ƒv_5
+                      fn ·ƒctx_89: ·panic ·ƒctx_89
+                      fn ·ƒv_49: ·ƒv_37 ·ƒctx_69, ·ƒv_46, ·ƒv_49, ·ƒv_5
           ·∅x
-    # sm:nQEAAQAUAAEAFCQBABQYAQAUEgACAAYBABQAAQAUGAECAQ4BBgEKAAIACgEKCwABAAkqACgAGAEACw4AAgASAREUAAEAFAgAHAAYAQAUFAEAFBAAAgAaAQIBAAEAAQwBARQQAAoBAgEKAAIAHgEGAQABAAEMAQcUEAAKAQgBCgACACIBBxQAAQAUFAEAFBQABAEIAQoAHAEHFBAAAgAaAQAUAAEAFAgAJAAYABgAGAEAFA4AAgAiAQAUAAEAFBwAFAAEAQAUIAAEAQAUDgACACwAGAEAFBAAAgAqAQAUAAEAFBQAFAAEAQAUEAAEAQAUFAAKABgBABQUAQAUEAACAC4BABQAAQAUFAAUAAQBABQQAAQBABQUAAoAGAEAFBQBABQQAAIAMgEAFAABABQQABQABAEAFBAACgAYAQAUEAACADYBABQAAQAUCgEAFBAAAgA-AAQBABQAAQAUFgAUAAQBABQQAAQBABQQAD4ABAEAFAABABQWABQALAAUAAQBABQAAQAUFgAUACQBABQQAAIAIgEAFAABABQIACwAFAAEAQAUAAEAFBAAFAAsAQAUEAAEAQAUAAEAFBIAFAAEAQAUEAAEAQAUEAAEARILHAEUAQ
+    # sm:rwEAAQAUAAEAFCQBABQYAQAUEgACAAYBABQAAQAUGAECAQ4BBgEKAAIACgEKCwABAAkqACgAGAEACw4AAgASAREUAAEAFAgAHAAYAQAUFAEAFBAAAgAaAQIBAAEAAQwBARQQAAoBAgEKAAIAHgEAAQABAAEWABQABAEAAQoACgAUAAIAIgEGAQABAAEMAQcUEAAKAQgBCgACACYBAAEAAQABFgAUAAQBAAEKAAoAFAACACoBAAEAAQABFAAUAAQBAAEKABwBBxQQAAIAGgEAFAABABQIACQAGAAYABgBABQOAAIAIgEAFAABABQcABQABAEAFCAABAEAFA4AAgAsABgBABQQAAIAKgEAFAABABQUABQABAEAFBAABAEAFBQACgAYAQAUFAEAFBAAAgAuAQAUAAEAFBQAFAAEAQAUEAAEAQAUFAAKABgBABQUAQAUEAACADIBABQAAQAUEAAUAAQBABQQAAoAGAEAFBAAAgA2AQAUAAEAFAoBABQQAAIAPgAEAQAUAAEAFBYAFAAEAQAUEAAEAQAUEAA-AAQBABQAAQAUFgAUACwAFAAEAQAUAAEAFBYAFAAkAQAUEAACACIBABQAAQAUCAAsABQABAEAFAABABQQABQALAEAFBAABAEAFAABABQSABQABAEAFBAABAEAFBAABAESCxwBFAE
 
 
 test 'standalone top-level destructure with import rhs', fn:
   cps_module ƒink:
     {foo} = import './bar.fnk'
   | equals ?, snapshot ƒink:
-    ·ƒink_module fn ·ƒctx_43, ·ƒret_2:
-      ·import ·ƒctx_43, './bar.fnk', fn ·ƒctx_46, ·ƒv_5:
-        ·fn
-          fn ·ƒctx_47, ·ƒv_10:
-            ·let ·ƒv_10, fn ·foo_0:
-              ·ƒret_2 ·ƒctx_47, ·foo_0
-          fn ·ƒv_31:
-            ·fn
-              fn ·ƒctx_48, ·ƒsucc_8, ·ƒfail_9, ·ƒv_7:
-                ·guard_apply ·ƒctx_48, ·rec_protocol, ·ƒv_7,
-                  fn ·ƒctx_50, ·ƒv_15:
-                    ·rec_pop ·ƒctx_50, ·ƒv_15, ƒ'foo', ·ƒfail_9, fn ·ƒctx_52, ·ƒv_10, ·ƒv_14:
-                      ·ƒsucc_8 ·ƒctx_52, ·ƒv_10
-                  fn ·ƒctx_54: ·ƒfail_9 ·ƒctx_54
-              fn ·ƒv_25:
-                ·fn
-                  fn ·ƒctx_56: ·panic ·ƒctx_56
-                  fn ·ƒv_34: ·ƒv_25 ·ƒctx_46, ·ƒv_31, ·ƒv_34, ·ƒv_5
-    # sm:cgABABoAAQAaJAEAGhgBABoSAAIABgEQEgABABISABQABAEOCwABAAsCAQALEgEACwIACgAYAQ0SDgACAAoBDxoAAQAaCAAUABgBABoQAAIAEgECAwABAAMMAQEaEAAKAQIDDgACABYBARoAAQAaFAEAGhQABAECAw4AFAEBGhAAAgASAQAaAAEAGggAHAAYABgAGAEAGg4AAgAaAQAaAAEAGhwAFAAEAQAaHAAEAQAaDgACACQAGAEAGhAAAgAiAQAaAAEAGhQAFAAEAQAaEAAEAQAaDgAEAQAaFAAKABgBABoUAQAaEAACACYBABoAAQAaFgAUAAQBABoQACQAFAAEAQAaAAEAGhYAFAAcAQAaEAACABoBABoAAQAaCAAkABQABAEAGgABABoQABQAJAEAGhAABAEAGgABABoSABQABAEAGhAABAEAGhAABAEQEg
+    ·ƒink_module fn ·ƒctx_49, ·ƒret_2:
+      ·letrec fn ·foo_0:
+        ·import ·ƒctx_49, './bar.fnk', fn ·ƒctx_52, ·ƒv_5:
+          ·fn
+            fn ·ƒctx_53, ·ƒv_10:
+              ·let ·ƒv_10, fn ·foo_0:
+                ·ƒexport ·ƒctx_53, ·foo_0, fn ·ƒctx_55:
+                  ·ƒret_2 ·ƒctx_55, ·foo_0
+            fn ·ƒv_31:
+              ·fn
+                fn ·ƒctx_57, ·ƒsucc_8, ·ƒfail_9, ·ƒv_7:
+                  ·guard_apply ·ƒctx_57, ·rec_protocol, ·ƒv_7,
+                    fn ·ƒctx_59, ·ƒv_15:
+                      ·rec_pop ·ƒctx_59, ·ƒv_15, ƒ'foo', ·ƒfail_9, fn ·ƒctx_61, ·ƒv_10, ·ƒv_14:
+                        ·ƒsucc_8 ·ƒctx_61, ·ƒv_10
+                    fn ·ƒctx_63: ·ƒfail_9 ·ƒctx_63
+                fn ·ƒv_25:
+                  ·fn
+                    fn ·ƒctx_65: ·panic ·ƒctx_65
+                    fn ·ƒv_34: ·ƒv_25 ·ƒctx_52, ·ƒv_31, ·ƒv_34, ·ƒv_5
+    # sm:gAEAAQAaAAEAGiQBABoYAQAaEgACAAYBABoAAQAaGAECAw4AAgAKAQ4SAAEAEhIAFAAEAQ4LAAEACwIBAAsSAQALAgAKABgBDRIOAAIADgEPGgABABoIABgAGAEAGhAAAgAWAQIDAAEAAwwBARoQAAoBAgMOAAIAGgEAAwABAAMWABQABAEAAw4ACgAUAAIAHgEAAwABAAMUABQABAEAAw4AGAEBGhAAAgAWAQAaAAEAGggAIAAYABgAGAEAGg4AAgAeAQAaAAEAGhwAFAAEAQAaHAAEAQAaDgACACgAGAEAGhAAAgAmAQAaAAEAGhQAFAAEAQAaEAAEAQAaDgAEAQAaFAAKABgBABoUAQAaEAACACoBABoAAQAaFgAUAAQBABoQACgAFAAEAQAaAAEAGhYAFAAgAQAaEAACAB4BABoAAQAaCAAoABQABAEAGgABABoQABQAKAEAGhAABAEAGgABABoSABQABAEAGhAABAEAGhAABAEQEg
 
 
 --- Each export carries only its bound value, never the call args that

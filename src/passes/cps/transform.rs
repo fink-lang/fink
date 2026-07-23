@@ -21,7 +21,7 @@
 
 use crate::ast::{Ast, AstId, CmpPart, Node, NodeKind};
 use crate::propgraph::PropGraph;
-use crate::passes::scopes::{BindId, BindInfo, BindOrigin, ScopeResult};
+use crate::passes::scopes::{BindId, BindInfo, BindOrigin, ScopeResult, Visibility};
 use super::ir::{
   Arg, Bind, BindNode, BuiltIn, Callable, Cont, ContKind, CpsFnKind, CpsId, CpsResult,
   Expr, ExprKind, PanicReason, Ref, Lit, IntWidth, FloatWidth, Param, Val, ValKind,
@@ -2438,30 +2438,22 @@ fn collect_module_imports(ast: &Ast<'_>, exprs: &[AstId]) -> std::collections::B
 
 /// Collect the CpsIds of simple module-level exports: `name = <non-import expr>` where
 /// lhs is a plain Ident. Pattern destructures and imports are excluded.
-fn collect_module_exports(ast: &Ast<'_>, exprs: &[AstId], bind_site_to_cps: &std::collections::HashMap<u32, CpsId>) -> Vec<CpsId> {
-  exprs.iter().filter_map(|&expr_id| {
-    let NodeKind::Bind { lhs, .. } = &ast.nodes.get(expr_id).kind else { return None; };
-    let lhs = *lhs;
-    // Only `pub`-wrapped LHS represents an exported binding. ast_desugar
-    // synthesises this wrapper on every top-level simple `name = expr`
-    // and leaves destructures, imports, and nested-scope binds alone, so
-    // recognising the wrapper here is sufficient.
-    let NodeKind::Apply { func, args } = &ast.nodes.get(lhs).kind else { return None; };
-    if args.items.len() != 1 { return None; }
-    let NodeKind::Ident("pub") = &ast.nodes.get(*func).kind else { return None; };
-    let inner = args.items[0];
-    let NodeKind::Ident(_) = &ast.nodes.get(inner).kind else { return None; };
-    bind_site_to_cps.get(&inner.0).copied()
-  }).collect()
+fn collect_module_exports(binds: &PropGraph<BindId, BindInfo>) -> Vec<CpsId> {
+  (0..binds.len())
+    .filter(|&i| binds.get(BindId(i as u32)).vis != Visibility::Local)
+    .map(|i| CpsId(i as u32))
+    .collect()
 }
 
-/// Collect every module-level binding leaf: `(cps_id, source_name)` pairs for
-/// each Ident that appears as a binding site under a module-scope `Bind` LHS.
-/// Includes destructure leaves (e.g. `x` from `{x} = {x: 42}`, `a`/`b` from
-/// `[a, b] = ...`) and guard-pattern idents. Excludes import destructures.
+/// Collect every binding leaf of a scope's `exprs`: `(cps_id, source_name)`
+/// per Ident that appears as a binding site under a `Bind` LHS. Used for both
+/// the module scope and fn/IIFE bodies, so it walks the AST rather than
+/// reading module-only scope data.
 ///
-/// Mirrors `scopes::pre_register_pattern_binds` — any Ident it would register
-/// as a module-scope bind is a module local here.
+/// Descends every binding-pattern shape -- plain Ident, seq/rec destructure,
+/// guard / nominal pattern (`Foo{bar} = ...`), import destructure -- so that
+/// every name scopes considers a bind here gets a LetRec slot. A name missing
+/// a slot cannot be exported (the `·ƒexport` read would hit no storage).
 fn collect_module_locals(
   ast: &Ast<'_>,
   exprs: &[AstId],
@@ -2469,16 +2461,8 @@ fn collect_module_locals(
 ) -> Vec<(CpsId, String)> {
   let mut out = Vec::new();
   for &expr_id in exprs {
-    let NodeKind::Bind { lhs, rhs, .. } = &ast.nodes.get(expr_id).kind else { continue; };
-    let lhs = *lhs;
-    let rhs = *rhs;
-    // Exclude imports: `{foo} = import './bar'`.
-    if let NodeKind::Apply { func, .. } = &ast.nodes.get(rhs).kind {
-      let func = *func;
-      if let NodeKind::Ident(name) = &ast.nodes.get(func).kind
-        && *name == "import" { continue; }
-    }
-    walk_bind_lhs(ast, lhs, bind_site_to_cps, &mut out);
+    let NodeKind::Bind { lhs, rhs: _, .. } = &ast.nodes.get(expr_id).kind else { continue; };
+    walk_bind_lhs(ast, *lhs, bind_site_to_cps, &mut out);
   }
   out
 }
@@ -2520,6 +2504,13 @@ fn walk_bind_lhs(
       // Rec field: `{x: y}` — lhs is the binding target.
       walk_bind_lhs(ast, lhs, bind_site_to_cps, out);
     }
+    NodeKind::NamedValue { value, .. } | NodeKind::KeyValue { value, .. } => {
+      // Field rename pattern `{key: target}` — the key names a field (not a
+      // bind); the value side is the binding target. Mirrors scopes'
+      // `register_pattern_binds_inner`. Without this, a renamed import
+      // (`{suspend: _suspend} = import ...`) gives its target no slot.
+      walk_bind_lhs(ast, value, bind_site_to_cps, out);
+    }
     NodeKind::BindRight { lhs, rhs, .. } => {
       walk_bind_lhs(ast, lhs, bind_site_to_cps, out);
       walk_bind_lhs(ast, rhs, bind_site_to_cps, out);
@@ -2527,6 +2518,16 @@ fn walk_bind_lhs(
     NodeKind::InfixOp { lhs, .. } => {
       // Guard pattern: `a > 0` — lhs is the bind.
       walk_bind_lhs(ast, lhs, bind_site_to_cps, out);
+    }
+    NodeKind::Apply { args, .. } => {
+      // Predicate / nominal pattern: `is_even y`, `Foo{bar}`, `Foo a` — the
+      // head is a reference, the args are binds. Mirrors scopes'
+      // `register_pattern_binds_inner`, which registers the same arg leaves.
+      // Without this, a typed-rec destructure (`Foo{bar} = ...`) or a guarded
+      // bind at module level gets no slot for its inner names.
+      for &arg_id in args.items.iter() {
+        walk_bind_lhs(ast, arg_id, bind_site_to_cps, out);
+      }
     }
     _ => {}
   }
@@ -2545,7 +2546,7 @@ pub fn lower_module<'src>(ast: &'src Ast<'src>, exprs: &[AstId], scope: &ScopeRe
   let export_ids: std::collections::HashSet<CpsId> = if exprs.is_empty() {
     std::collections::HashSet::new()
   } else {
-    collect_module_exports(ast, exprs, &g.bind_site_to_cps).into_iter().collect()
+    collect_module_exports(g.binds).into_iter().collect()
   };
   // Collect every module-level binding leaf (superset of exports; includes
   // destructure leaves like `x` from `{x} = ...`). Authoritative source for
@@ -4329,4 +4330,5 @@ pub fn cps_module_debug(src: &str) -> String {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
 

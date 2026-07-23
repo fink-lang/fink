@@ -8,25 +8,27 @@ test 'dict — field rename', fn:
   cps_module ƒink:
     {'foo bar': z} = {'foo bar': 42}
   | equals ?, snapshot ƒink:
-    ·ƒink_module fn ·ƒctx_43, ·ƒret_1:
-      ·rec_put ·ƒctx_43, {}, 'foo bar', (i8 42), fn ·ƒctx_46, ·ƒv_5:
-        ·fn
-          fn ·ƒctx_47, ·ƒv_10:
-            ·let ·ƒv_10, fn ·z_0:
-              ·ƒret_1 ·ƒctx_47, ·z_0
-          fn ·ƒv_31:
-            ·fn
-              fn ·ƒctx_48, ·ƒsucc_8, ·ƒfail_9, ·ƒv_7:
-                ·guard_apply ·ƒctx_48, ·rec_protocol, ·ƒv_7,
-                  fn ·ƒctx_50, ·ƒv_15:
-                    ·rec_pop ·ƒctx_50, ·ƒv_15, 'foo bar', ·ƒfail_9, fn ·ƒctx_52, ·ƒv_10, ·ƒv_14:
-                      ·ƒsucc_8 ·ƒctx_52, ·ƒv_10
-                  fn ·ƒctx_54: ·ƒfail_9 ·ƒctx_54
-              fn ·ƒv_25:
-                ·fn
-                  fn ·ƒctx_56: ·panic ·ƒctx_56
-                  fn ·ƒv_34: ·ƒv_25 ·ƒctx_46, ·ƒv_31, ·ƒv_34, ·ƒv_5
-    # sm:fQABACAAAQAgJAEAIBgBACASAAIABgEkDQABAA0UABQABAEBDwABAA8CAQAPAgAEAQIJAAEACQIBAAkOAQAJAgAGARYCAAEAAgYBAAIGAAoAGAEVDQ4AAgAKASMgAAEAIAgAFAAYAQAgEAACABIBAgkAAQAJDAEBIBAACgEYAQoAAgAWARcgAAEAIBQBACAUAAQBGAEKABQBFyAQAAIAEgEAIAABACAIABwAGAAYABgBACAOAAIAGgEAIAABACAcABQABAEAIBwABAEAIA4AAgAkABgBACAQAAIAIgEAIAABACAUABQABAEAIBAABAEAIAABACACAQAgDgEAIAIABAEAIBQACgAYAQAgFAEAIBAAAgAmAQAgAAEAIBYAFAAEAQAgEAAkABQABAEAIAABACAWABQAHAEAIBAAAgAaAQAgAAEAIAgAJAAUAAQBACAAAQAgEAAUACQBACAQAAQBACAAAQAgEgAUAAQBACAQAAQBACAQAAQBJA0
+    ·ƒink_module fn ·ƒctx_49, ·ƒret_1:
+      ·letrec fn ·z_0:
+        ·rec_put ·ƒctx_49, {}, 'foo bar', (i8 42), fn ·ƒctx_52, ·ƒv_5:
+          ·fn
+            fn ·ƒctx_53, ·ƒv_10:
+              ·let ·ƒv_10, fn ·z_0:
+                ·ƒexport ·ƒctx_53, ·z_0, fn ·ƒctx_55:
+                  ·ƒret_1 ·ƒctx_55, ·z_0
+            fn ·ƒv_31:
+              ·fn
+                fn ·ƒctx_57, ·ƒsucc_8, ·ƒfail_9, ·ƒv_7:
+                  ·guard_apply ·ƒctx_57, ·rec_protocol, ·ƒv_7,
+                    fn ·ƒctx_59, ·ƒv_15:
+                      ·rec_pop ·ƒctx_59, ·ƒv_15, 'foo bar', ·ƒfail_9, fn ·ƒctx_61, ·ƒv_10, ·ƒv_14:
+                        ·ƒsucc_8 ·ƒctx_61, ·ƒv_10
+                    fn ·ƒctx_63: ·ƒfail_9 ·ƒctx_63
+                fn ·ƒv_25:
+                  ·fn
+                    fn ·ƒctx_65: ·panic ·ƒctx_65
+                    fn ·ƒv_34: ·ƒv_25 ·ƒctx_52, ·ƒv_31, ·ƒv_34, ·ƒv_5
+    # sm:iwEAAQAgAAEAICQBACAYAQAgEgACAAYBACAAAQAgGAEYAQoAAgAKAQwNAAEADRQAFAAEAQEPAAEADwIBAA8CAAQBAgkAAQAJAgEACQ4BAAkCAAYBFgIAAQACBgEAAgYACgAYARUNDgACAA4BIyAAAQAgCAAYABgBACAQAAIAFgECCQABAAkMAQEgEAAKARgBCgACABoBAAEAAQABFgAUAAQBAAEKAAoAFAACAB4BAAEAAQABFAAUAAQBAAEKABgBFyAQAAIAFgEAIAABACAIACAAGAAYABgBACAOAAIAHgEAIAABACAcABQABAEAIBwABAEAIA4AAgAoABgBACAQAAIAJgEAIAABACAUABQABAEAIBAABAEAIAABACACAQAgDgEAIAIABAEAIBQACgAYAQAgFAEAIBAAAgAqAQAgAAEAIBYAFAAEAQAgEAAoABQABAEAIAABACAWABQAIAEAIBAAAgAeAQAgAAEAIAgAKAAUAAQBACAAAQAgEAAUACgBACAQAAQBACAAAQAgEgAUAAQBACAQAAQBACAQAAQBJA0
 
 
 
@@ -35,25 +37,26 @@ test 'dict — runtime key', fn:
     x = 'foobar'
     {(x): val} = {'foobar': 42}
   | equals ?, snapshot ƒink:
-    ·ƒink_module fn ·ƒctx_50, ·ƒret_2:
-      ·letrec fn ·x_0:
+    ·ƒink_module fn ·ƒctx_55, ·ƒret_2:
+      ·letrec fn ·x_0, ·val_1:
         ·set ·x_0, 'foobar', fn:
-          ·ƒexport ·ƒctx_50, ·x_0, fn ·ƒctx_53:
-            ·rec_put ·ƒctx_53, {}, 'foobar', (i8 42), fn ·ƒctx_55, ·ƒv_7:
+          ·ƒexport ·ƒctx_55, ·x_0, fn ·ƒctx_58:
+            ·rec_put ·ƒctx_58, {}, 'foobar', (i8 42), fn ·ƒctx_60, ·ƒv_7:
               ·fn
-                fn ·ƒctx_56, ·ƒv_12:
+                fn ·ƒctx_61, ·ƒv_12:
                   ·let ·ƒv_12, fn ·val_1:
-                    ·ƒret_2 ·ƒctx_56, ·val_1
+                    ·ƒexport ·ƒctx_61, ·val_1, fn ·ƒctx_63:
+                      ·ƒret_2 ·ƒctx_63, ·val_1
                 fn ·ƒv_33:
                   ·fn
-                    fn ·ƒctx_57, ·ƒsucc_10, ·ƒfail_11, ·ƒv_9:
-                      ·guard_apply ·ƒctx_57, ·rec_protocol, ·ƒv_9,
-                        fn ·ƒctx_59, ·ƒv_17:
-                          ·rec_pop ·ƒctx_59, ·ƒv_17, ·x_0, ·ƒfail_11, fn ·ƒctx_61, ·ƒv_12, ·ƒv_16:
-                            ·ƒsucc_10 ·ƒctx_61, ·ƒv_12
-                        fn ·ƒctx_63: ·ƒfail_11 ·ƒctx_63
+                    fn ·ƒctx_65, ·ƒsucc_10, ·ƒfail_11, ·ƒv_9:
+                      ·guard_apply ·ƒctx_65, ·rec_protocol, ·ƒv_9,
+                        fn ·ƒctx_67, ·ƒv_17:
+                          ·rec_pop ·ƒctx_67, ·ƒv_17, ·x_0, ·ƒfail_11, fn ·ƒctx_69, ·ƒv_12, ·ƒv_16:
+                            ·ƒsucc_10 ·ƒctx_69, ·ƒv_12
+                        fn ·ƒctx_71: ·ƒfail_11 ·ƒctx_71
                     fn ·ƒv_27:
                       ·fn
-                        fn ·ƒctx_65: ·panic ·ƒctx_65
-                        fn ·ƒv_36: ·ƒv_27 ·ƒctx_55, ·ƒv_33, ·ƒv_36, ·ƒv_7
-    # sm:kwEAAQAoAAEAKCQBACgYARobEgACAAYBGSgAAQAoGAEAAQoAAgAKAQAMAAEADAwBAAEKAAQBCAgAAQAIAgEACAwBAAgCAAgAAgAOAQcBAAEAARYAFAAEAQABCgAKABQAAgASATYMAAEADBQAFAAEAQEOAAEADgIBAA4CAAQBAggAAQAIAgEACAwBAAgCAAYBFAIAAQACBgEAAgYACgAYARMMDgACABYBGxsAAQAbCAAgABgBABsQAAIAHgECAwABAAMMAQEbEAAKAQwDDgACACIBCxsAAQAbFAEAGxQABAEMAw4AIAELGxAAAgAeAQAbAAEAGwgAKAAYABoAGgEAGw4AAgAmAQAbAAEAGxwAFAAEAQAbHAAEAQAbDgACADAAGAEAGxAAAgAuAQAbAAEAGxQAFAAEAQAbEAAEAQQBCgAEAQMbFgAKABgBABsUAQAbEAACADIBABsAAQAbGAAUAAQBABsQADAAFAAEAQAbAAEAGxgAFAAoAQAbEAACACYBABsAAQAbCAAwABQABAEAGwABABsQABQAMAEAGxAABAEAGwABABsSABQABAEAGxAABAEAGxAABAEcDA
+                        fn ·ƒctx_73: ·panic ·ƒctx_73
+                        fn ·ƒv_36: ·ƒv_27 ·ƒctx_60, ·ƒv_33, ·ƒv_36, ·ƒv_7
+    # sm:nQEAAQAoAAEAKCQBACgYARobEgACAAYBGSgAAQAoGAEAAQ4BJgMOAAIACgElDAABAAwMAQABCgAEAQgIAAEACAIBAAgMAQAIAgAIAAIADgEHAQABAAEWABQABAEAAQoACgAUAAIAEgE2DAABAAwUABQABAEBDgABAA4CAQAOAgAEAQIIAAEACAIBAAgMAQAIAgAGARQCAAEAAgYBAAIGAAoAGAETDA4AAgAWARsbAAEAGwgAIAAYAQAbEAACAB4BAgMAAQADDAEBGxAACgEMAw4AAgAiAQADAAEAAxYAFAAEAQADDgAKABQAAgAmAQADAAEAAxQAFAAEAQADDgAgAQsbEAACAB4BABsAAQAbCAAoABgAGgAaAQAbDgACACYBABsAAQAbHAAUAAQBABscAAQBABsOAAIAMAAYAQAbEAACAC4BABsAAQAbFAAUAAQBABsQAAQBBAEKAAQBAxsWAAoAGAEAGxQBABsQAAIAMgEAGwABABsYABQABAEAGxAAMAAUAAQBABsAAQAbGAAUACgBABsQAAIAJgEAGwABABsIADAAFAAEAQAbAAEAGxAAFAAwAQAbEAAEAQAbAAEAGxIAFAAEAQAbEAAEAQAbEAAEARwM

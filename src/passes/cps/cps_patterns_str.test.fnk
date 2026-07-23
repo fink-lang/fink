@@ -1,10 +1,7 @@
-{test, equals: eq} = import 'std/testing.fnk'
+{test, equals, snapshot} = import 'std/testing.fnk'
 {ƒink} = import 'fink/blocks.fnk'
 {cps_module} = import 'fink/compile.fnk'
 
-
-equals = fn expected: fn actual:
-  eq actual, expected
 
 
 ---
@@ -14,89 +11,93 @@ string template patterns
 test 'str templ pattern: capture all', fn:
   cps_module ƒink:
     '${foo}' = val
-  | equals ƒink:
-    ·ƒink_module fn ·ƒctx_30, ·ƒret_1:
+  | equals ?, snapshot ƒink:
+    ·ƒink_module fn ·ƒctx_35, ·ƒret_1:
       ·fn
-        fn ·ƒctx_32, ·ƒv_6:
+        fn ·ƒctx_37, ·ƒv_6:
           ·let ·ƒv_6, fn ·foo_0:
-            ·ƒret_1 ·ƒctx_32, ·foo_0
+            ·ƒexport ·ƒctx_37, ·foo_0, fn ·ƒctx_39:
+              ·ƒret_1 ·ƒctx_39, ·foo_0
         fn ·ƒv_20:
           ·fn
-            fn ·ƒctx_33, ·ƒsucc_4, ·ƒfail_5, ·ƒv_3:
-              ·str_match ·ƒctx_33, ·ƒv_3, '', '', ·ƒfail_5, fn ·ƒctx_35, ·ƒv_6:
-                ·ƒsucc_4 ·ƒctx_35, ·ƒv_6
+            fn ·ƒctx_41, ·ƒsucc_4, ·ƒfail_5, ·ƒv_3:
+              ·str_match ·ƒctx_41, ·ƒv_3, '', '', ·ƒfail_5, fn ·ƒctx_43, ·ƒv_6:
+                ·ƒsucc_4 ·ƒctx_43, ·ƒv_6
             fn ·ƒv_15:
               ·fn
-                fn ·ƒctx_37: ·panic ·ƒctx_37
-                fn ·ƒv_23: ·ƒv_15 ·ƒctx_30, ·ƒv_20, ·ƒv_23, ·∅val
-    # sm:WQABAA4AAQAOJAEADhgBAA4SAAIABgEADgABAA4IABAAGAEADg4AAgAOAQYDAAEAAwwBBQ4OAAoBBgMOAAIAEgEFDgABAA4UAQAOFAAEAQYDDgAQAQUOEAACAA4BAA4AAQAOCAAYABgAGAAYAQAODgACABYBAA4AAQAOGAAUAAQBAA4OAAQBAA4AAQAOAgEADgABAA4CAAQBAA4AAQAOAgEADgABAA4CAAQBAA4UAAoAGAEADg4AAgAaAQAOAAEADhYAFAAEAQAODgAYAQAOEAACABYBAA4AAQAOCAAgABQABAEADgABAA4QABQAIAEADhAABAEADgABAA4SABQABAEADhAABAEADhAABAEWAw
+                fn ·ƒctx_45: ·panic ·ƒctx_45
+                fn ·ƒv_23: ·ƒv_15 ·ƒctx_35, ·ƒv_20, ·ƒv_23, ·∅val
+    # sm:YgABAA4AAQAOJAEADhgBAA4SAAIABgEADgABAA4IABAAGAEADg4AAgAOAQYDAAEAAwwBBQ4OAAoBBgMOAAIAEgEAAwABAAMWABQABAEAAw4ACgAUAAIAFgEAAwABAAMUABQABAEAAw4AEAEFDhAAAgAOAQAOAAEADggAGAAYABgAGAEADg4AAgAWAQAOAAEADhgAFAAEAQAODgAEAQAOAAEADgIBAA4AAQAOAgAEAQAOAAEADgIBAA4AAQAOAgAEAQAOFAAKABgBAA4OAAIAGgEADgABAA4WABQABAEADg4AGAEADhAAAgAWAQAOAAEADggAIAAUAAQBAA4AAQAOEAAUACABAA4QAAQBAA4AAQAOEgAUAAQBAA4QAAQBAA4QAAQBFgM
 
 test 'str templ pattern: prefix and suffix', fn:
   cps_module ƒink:
     'foo${bar}spam' = val
-  | equals ƒink:
-    ·ƒink_module fn ·ƒctx_30, ·ƒret_1:
+  | equals ?, snapshot ƒink:
+    ·ƒink_module fn ·ƒctx_35, ·ƒret_1:
       ·fn
-        fn ·ƒctx_32, ·ƒv_6:
+        fn ·ƒctx_37, ·ƒv_6:
           ·let ·ƒv_6, fn ·bar_0:
-            ·ƒret_1 ·ƒctx_32, ·bar_0
+            ·ƒexport ·ƒctx_37, ·bar_0, fn ·ƒctx_39:
+              ·ƒret_1 ·ƒctx_39, ·bar_0
         fn ·ƒv_20:
           ·fn
-            fn ·ƒctx_33, ·ƒsucc_4, ·ƒfail_5, ·ƒv_3:
-              ·str_match ·ƒctx_33, ·ƒv_3, 'foo', 'spam', ·ƒfail_5, fn ·ƒctx_35, ·ƒv_6:
-                ·ƒsucc_4 ·ƒctx_35, ·ƒv_6
+            fn ·ƒctx_41, ·ƒsucc_4, ·ƒfail_5, ·ƒv_3:
+              ·str_match ·ƒctx_41, ·ƒv_3, 'foo', 'spam', ·ƒfail_5, fn ·ƒctx_43, ·ƒv_6:
+                ·ƒsucc_4 ·ƒctx_43, ·ƒv_6
             fn ·ƒv_15:
               ·fn
-                fn ·ƒctx_37: ·panic ·ƒctx_37
-                fn ·ƒv_23: ·ƒv_15 ·ƒctx_30, ·ƒv_20, ·ƒv_23, ·∅val
-    # sm:WQABABUAAQAVJAEAFRgBABUSAAIABgEAFQABABUIABAAGAEAFQ4AAgAOAQwDAAEAAwwBCxUOAAoBDAMOAAIAEgELFQABABUUAQAVFAAEAQwDDgAQAQsVEAACAA4BABUAAQAVCAAYABgAGAAYAQAVDgACABYBABUAAQAVGAAUAAQBABUOAAQBABUAAQAVAgEAFQYBABUCAAQBABUAAQAVAgEAFQgBABUCAAQBABUUAAoAGAEAFQ4AAgAaAQAVAAEAFRYAFAAEAQAVDgAYAQAVEAACABYBABUAAQAVCAAgABQABAEAFQABABUQABQAIAEAFRAABAEAFQABABUSABQABAEAFRAABAEAFRAABAEkAw
+                fn ·ƒctx_45: ·panic ·ƒctx_45
+                fn ·ƒv_23: ·ƒv_15 ·ƒctx_35, ·ƒv_20, ·ƒv_23, ·∅val
+    # sm:YgABABUAAQAVJAEAFRgBABUSAAIABgEAFQABABUIABAAGAEAFQ4AAgAOAQwDAAEAAwwBCxUOAAoBDAMOAAIAEgEAAwABAAMWABQABAEAAw4ACgAUAAIAFgEAAwABAAMUABQABAEAAw4AEAELFRAAAgAOAQAVAAEAFQgAGAAYABgAGAEAFQ4AAgAWAQAVAAEAFRgAFAAEAQAVDgAEAQAVAAEAFQIBABUGAQAVAgAEAQAVAAEAFQIBABUIAQAVAgAEAQAVFAAKABgBABUOAAIAGgEAFQABABUWABQABAEAFQ4AGAEAFRAAAgAWAQAVAAEAFQgAIAAUAAQBABUAAQAVEAAUACABABUQAAQBABUAAQAVEgAUAAQBABUQAAQBABUQAAQBJAM
 
 test 'str templ pattern: capture at start', fn:
   cps_module ƒink:
     '${foo}bar' = val
-  | equals ƒink:
-    ·ƒink_module fn ·ƒctx_30, ·ƒret_1:
+  | equals ?, snapshot ƒink:
+    ·ƒink_module fn ·ƒctx_35, ·ƒret_1:
       ·fn
-        fn ·ƒctx_32, ·ƒv_6:
+        fn ·ƒctx_37, ·ƒv_6:
           ·let ·ƒv_6, fn ·foo_0:
-            ·ƒret_1 ·ƒctx_32, ·foo_0
+            ·ƒexport ·ƒctx_37, ·foo_0, fn ·ƒctx_39:
+              ·ƒret_1 ·ƒctx_39, ·foo_0
         fn ·ƒv_20:
           ·fn
-            fn ·ƒctx_33, ·ƒsucc_4, ·ƒfail_5, ·ƒv_3:
-              ·str_match ·ƒctx_33, ·ƒv_3, '', 'bar', ·ƒfail_5, fn ·ƒctx_35, ·ƒv_6:
-                ·ƒsucc_4 ·ƒctx_35, ·ƒv_6
+            fn ·ƒctx_41, ·ƒsucc_4, ·ƒfail_5, ·ƒv_3:
+              ·str_match ·ƒctx_41, ·ƒv_3, '', 'bar', ·ƒfail_5, fn ·ƒctx_43, ·ƒv_6:
+                ·ƒsucc_4 ·ƒctx_43, ·ƒv_6
             fn ·ƒv_15:
               ·fn
-                fn ·ƒctx_37: ·panic ·ƒctx_37
-                fn ·ƒv_23: ·ƒv_15 ·ƒctx_30, ·ƒv_20, ·ƒv_23, ·∅val
-    # sm:WQABABEAAQARJAEAERgBABESAAIABgEAEQABABEIABAAGAEAEQ4AAgAOAQYDAAEAAwwBBREOAAoBBgMOAAIAEgEFEQABABEUAQARFAAEAQYDDgAQAQUREAACAA4BABEAAQARCAAYABgAGAAYAQARDgACABYBABEAAQARGAAUAAQBABEOAAQBABEAAQARAgEAEQABABECAAQBABEAAQARAgEAEQYBABECAAQBABEUAAoAGAEAEQ4AAgAaAQARAAEAERYAFAAEAQARDgAYAQAREAACABYBABEAAQARCAAgABQABAEAEQABABEQABQAIAEAERAABAEAEQABABESABQABAEAERAABAEAERAABAEcAw
+                fn ·ƒctx_45: ·panic ·ƒctx_45
+                fn ·ƒv_23: ·ƒv_15 ·ƒctx_35, ·ƒv_20, ·ƒv_23, ·∅val
+    # sm:YgABABEAAQARJAEAERgBABESAAIABgEAEQABABEIABAAGAEAEQ4AAgAOAQYDAAEAAwwBBREOAAoBBgMOAAIAEgEAAwABAAMWABQABAEAAw4ACgAUAAIAFgEAAwABAAMUABQABAEAAw4AEAEFERAAAgAOAQARAAEAEQgAGAAYABgAGAEAEQ4AAgAWAQARAAEAERgAFAAEAQARDgAEAQARAAEAEQIBABEAAQARAgAEAQARAAEAEQIBABEGAQARAgAEAQARFAAKABgBABEOAAIAGgEAEQABABEWABQABAEAEQ4AGAEAERAAAgAWAQARAAEAEQgAIAAUAAQBABEAAQAREAAUACABABEQAAQBABEAAQAREgAUAAQBABEQAAQBABEQAAQBHAM
 
 test 'str templ pattern: capture at end', fn:
   cps_module ƒink:
     'foo${bar}' = val
-  | equals ƒink:
-    ·ƒink_module fn ·ƒctx_30, ·ƒret_1:
+  | equals ?, snapshot ƒink:
+    ·ƒink_module fn ·ƒctx_35, ·ƒret_1:
       ·fn
-        fn ·ƒctx_32, ·ƒv_6:
+        fn ·ƒctx_37, ·ƒv_6:
           ·let ·ƒv_6, fn ·bar_0:
-            ·ƒret_1 ·ƒctx_32, ·bar_0
+            ·ƒexport ·ƒctx_37, ·bar_0, fn ·ƒctx_39:
+              ·ƒret_1 ·ƒctx_39, ·bar_0
         fn ·ƒv_20:
           ·fn
-            fn ·ƒctx_33, ·ƒsucc_4, ·ƒfail_5, ·ƒv_3:
-              ·str_match ·ƒctx_33, ·ƒv_3, 'foo', '', ·ƒfail_5, fn ·ƒctx_35, ·ƒv_6:
-                ·ƒsucc_4 ·ƒctx_35, ·ƒv_6
+            fn ·ƒctx_41, ·ƒsucc_4, ·ƒfail_5, ·ƒv_3:
+              ·str_match ·ƒctx_41, ·ƒv_3, 'foo', '', ·ƒfail_5, fn ·ƒctx_43, ·ƒv_6:
+                ·ƒsucc_4 ·ƒctx_43, ·ƒv_6
             fn ·ƒv_15:
               ·fn
-                fn ·ƒctx_37: ·panic ·ƒctx_37
-                fn ·ƒv_23: ·ƒv_15 ·ƒctx_30, ·ƒv_20, ·ƒv_23, ·∅val
-    # sm:WQABABEAAQARJAEAERgBABESAAIABgEAEQABABEIABAAGAEAEQ4AAgAOAQwDAAEAAwwBCxEOAAoBDAMOAAIAEgELEQABABEUAQARFAAEAQwDDgAQAQsREAACAA4BABEAAQARCAAYABgAGAAYAQARDgACABYBABEAAQARGAAUAAQBABEOAAQBABEAAQARAgEAEQYBABECAAQBABEAAQARAgEAEQABABECAAQBABEUAAoAGAEAEQ4AAgAaAQARAAEAERYAFAAEAQARDgAYAQAREAACABYBABEAAQARCAAgABQABAEAEQABABEQABQAIAEAERAABAEAEQABABESABQABAEAERAABAEAERAABAEcAw
+                fn ·ƒctx_45: ·panic ·ƒctx_45
+                fn ·ƒv_23: ·ƒv_15 ·ƒctx_35, ·ƒv_20, ·ƒv_23, ·∅val
+    # sm:YgABABEAAQARJAEAERgBABESAAIABgEAEQABABEIABAAGAEAEQ4AAgAOAQwDAAEAAwwBCxEOAAoBDAMOAAIAEgEAAwABAAMWABQABAEAAw4ACgAUAAIAFgEAAwABAAMUABQABAEAAw4AEAELERAAAgAOAQARAAEAEQgAGAAYABgAGAEAEQ4AAgAWAQARAAEAERgAFAAEAQARDgAEAQARAAEAEQIBABEGAQARAgAEAQARAAEAEQIBABEAAQARAgAEAQARFAAKABgBABEOAAIAGgEAEQABABEWABQABAEAEQ4AGAEAERAAAgAWAQARAAEAEQgAIAAUAAQBABEAAQAREAAUACABABEQAAQBABEAAQAREgAUAAQBABEQAAQBABEQAAQBHAM
 
 test 'str templ pattern: match arm', fn:
   cps_module ƒink:
     match val:
       'foo${x}bar': x
       _: 0
-  | equals ƒink:
+  | equals ?, snapshot ƒink:
     ·ƒink_module fn ·ƒctx_81, ·ƒret_1:
       ·fn
         fn ·ƒctx_83, ·ƒret_21, ·x_0: ·ƒret_21 ·ƒctx_83, ·x_0

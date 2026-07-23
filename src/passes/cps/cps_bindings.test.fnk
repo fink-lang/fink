@@ -116,13 +116,14 @@ test 'chained binding is sequential ·match_store', fn:
   cps_module ƒink:
     foo = spam = 1
   | equals ?, snapshot ƒink:
-    ·ƒink_module fn ·ƒctx_15, ·ƒret_2:
+    ·ƒink_module fn ·ƒctx_17, ·ƒret_2:
       ·letrec fn ·foo_0:
         ·let (i8 1), fn ·spam_1:
-          ·set ·foo_0, ·spam_1, fn:
-            ·ƒexport ·ƒctx_15, ·foo_0, fn ·ƒctx_18:
-              ·ƒret_2 ·ƒctx_18, ·foo_0
-    # sm:KgABAA4AAQAOJAEADhgBAA4SAAIABgEADgABAA4YAQADDgACAAoBFgEAAQABDgEEAQABAAEGAQABBAAKAQ0EEAACAA4BCw4AAQAODAEAAw4ABAEMBBAACAACABIBCwMAAQADFgAUAAQBAAMOAAoAFAACABYBAAMAAQADFAAUAAQBAAM
+          ·ƒexport ·ƒctx_17, ·spam_1, fn ·ƒctx_20:
+            ·set ·foo_0, ·spam_1, fn:
+              ·ƒexport ·ƒctx_20, ·foo_0, fn ·ƒctx_22:
+                ·ƒret_2 ·ƒctx_22, ·foo_0
+    # sm:MwABAA4AAQAOJAEADhgBAA4SAAIABgEADgABAA4YAQADDgACAAoBFgEAAQABDgEEAQABAAEGAQABBAAKAQ0EEAACAA4BAAQAAQAEFgAUAAQBAAQQAAoAFAACABIBCw4AAQAODAEAAw4ABAEMBBAACAACABYBCwMAAQADFgAUAAQBAAMOAAoAFAACABoBAAMAAQADFAAUAAQBAAM
 
 
 # NOTE: Group with binding becomes an immediately-invoked zero-param ·closure;

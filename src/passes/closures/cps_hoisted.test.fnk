@@ -1313,70 +1313,72 @@ test 'top-level seq destructure with literal rhs — lift non-convergence', fn:
 
   | equals ?, snapshot ƒink:
     ·fn
-      fn ·ƒcaps_175, ·ƒctx_70, ·ƒv_13, ·ƒv_14:
-        ·letcaps ·ƒcaps_175, fn {·ƒret_174}:
+      fn ·ƒcaps_187, ·ƒctx_77, ·ƒv_13, ·ƒv_14:
+        ·letcaps ·ƒcaps_187, fn {·ƒret_186}:
           ·let ·ƒv_13, fn ·a_0:
-            ·let ·ƒv_14, fn ·b_1:
-              ·ƒret_174 ·b_1
-      fn ·ƒv_179:
+            ·ƒexport ·ƒctx_77, ·a_0, fn ·ƒctx_79:
+              ·let ·ƒv_14, fn ·b_1:
+                ·ƒexport ·ƒctx_79, ·b_1, fn ·ƒctx_81:
+                  ·ƒret_186 ·ƒctx_81, ·b_1
+      fn ·ƒv_191:
         ·fn
-          fn ·ƒcaps_112, ·ƒctx_79, ·ƒv_22:
-            ·letcaps ·ƒcaps_112, fn {·ƒsucc_108, ·ƒv_109, ·ƒv_110, ·ƒfail_111}:
+          fn ·ƒcaps_124, ·ƒctx_91, ·ƒv_22:
+            ·letcaps ·ƒcaps_124, fn {·ƒsucc_120, ·ƒv_121, ·ƒv_122, ·ƒfail_123}:
               ·if ·ƒv_22,
-                fn: ·ƒsucc_108 ·ƒctx_79, ·ƒv_109, ·ƒv_110
-                fn: ·ƒfail_111 ·ƒctx_79
-          fn ·ƒv_119:
+                fn: ·ƒsucc_120 ·ƒctx_91, ·ƒv_121, ·ƒv_122
+                fn: ·ƒfail_123 ·ƒctx_91
+          fn ·ƒv_131:
             ·fn
-              fn ·ƒcaps_125, ·ƒctx_77, ·ƒv_14, ·ƒv_19:
-                ·letcaps ·ƒcaps_125, fn {·ƒsucc_122, ·ƒv_123, ·ƒfail_124}:
-                  ·closure ·ƒv_119, {·ƒsucc_108: ·ƒsucc_122, ·ƒv_109: ·ƒv_123, ·ƒv_110: ·ƒv_14, ·ƒfail_111: ·ƒfail_124}, fn ·ƒv_87:
-                    ·empty ·ƒctx_77, ·ƒv_19, ·ƒv_87
-              fn ·ƒv_131:
+              fn ·ƒcaps_137, ·ƒctx_89, ·ƒv_14, ·ƒv_19:
+                ·letcaps ·ƒcaps_137, fn {·ƒsucc_134, ·ƒv_135, ·ƒfail_136}:
+                  ·closure ·ƒv_131, {·ƒsucc_120: ·ƒsucc_134, ·ƒv_121: ·ƒv_135, ·ƒv_122: ·ƒv_14, ·ƒfail_123: ·ƒfail_136}, fn ·ƒv_99:
+                    ·empty ·ƒctx_89, ·ƒv_19, ·ƒv_99
+              fn ·ƒv_143:
                 ·fn
-                  fn ·ƒcaps_136, ·ƒctx_75, ·ƒv_13, ·ƒv_28:
-                    ·letcaps ·ƒcaps_136, fn {·ƒsucc_134, ·ƒfail_135}:
-                      ·closure ·ƒv_131, {·ƒsucc_122: ·ƒsucc_134, ·ƒv_123: ·ƒv_13, ·ƒfail_124: ·ƒfail_135}, fn ·ƒv_90:
-                        ·seq_pop ·ƒctx_75, ·ƒv_28, ·ƒfail_135, ·ƒv_90
-                  fn ·ƒv_141:
+                  fn ·ƒcaps_148, ·ƒctx_87, ·ƒv_13, ·ƒv_28:
+                    ·letcaps ·ƒcaps_148, fn {·ƒsucc_146, ·ƒfail_147}:
+                      ·closure ·ƒv_143, {·ƒsucc_134: ·ƒsucc_146, ·ƒv_135: ·ƒv_13, ·ƒfail_136: ·ƒfail_147}, fn ·ƒv_102:
+                        ·seq_pop ·ƒctx_87, ·ƒv_28, ·ƒfail_147, ·ƒv_102
+                  fn ·ƒv_153:
                     ·fn
-                      fn ·ƒcaps_154, ·ƒctx_73, ·ƒv_27:
-                        ·letcaps ·ƒcaps_154, fn {·ƒsucc_152, ·ƒfail_153}:
-                          ·closure ·ƒv_141, {·ƒsucc_134: ·ƒsucc_152, ·ƒfail_135: ·ƒfail_153}, fn ·ƒv_93:
-                            ·seq_pop ·ƒctx_73, ·ƒv_27, ·ƒfail_153, ·ƒv_93
-                      fn ·ƒv_159:
+                      fn ·ƒcaps_166, ·ƒctx_85, ·ƒv_27:
+                        ·letcaps ·ƒcaps_166, fn {·ƒsucc_164, ·ƒfail_165}:
+                          ·closure ·ƒv_153, {·ƒsucc_146: ·ƒsucc_164, ·ƒfail_147: ·ƒfail_165}, fn ·ƒv_105:
+                            ·seq_pop ·ƒctx_85, ·ƒv_27, ·ƒfail_165, ·ƒv_105
+                      fn ·ƒv_171:
                         ·fn
-                          fn ·ƒcaps_145, ·ƒctx_82:
-                            ·letcaps ·ƒcaps_145, fn {·ƒfail_144}:
-                              ·ƒfail_144 ·ƒctx_82
-                          fn ·ƒv_149:
+                          fn ·ƒcaps_157, ·ƒctx_94:
+                            ·letcaps ·ƒcaps_157, fn {·ƒfail_156}:
+                              ·ƒfail_156 ·ƒctx_94
+                          fn ·ƒv_161:
                             ·fn
-                              fn ·ƒcaps_168, ·ƒctx_71, ·ƒsucc_11, ·ƒfail_12, ·ƒv_10:
-                                ·closure ·ƒv_159, {·ƒsucc_152: ·ƒsucc_11, ·ƒfail_153: ·ƒfail_12}, fn ·ƒv_96:
-                                  ·closure ·ƒv_149, {·ƒfail_144: ·ƒfail_12}, fn ·ƒv_98:
-                                    ·guard_apply ·ƒctx_71, ·tuple_protocol, ·ƒv_10, ·ƒv_96, ·ƒv_98
-                              fn ·ƒv_171:
+                              fn ·ƒcaps_180, ·ƒctx_83, ·ƒsucc_11, ·ƒfail_12, ·ƒv_10:
+                                ·closure ·ƒv_171, {·ƒsucc_164: ·ƒsucc_11, ·ƒfail_165: ·ƒfail_12}, fn ·ƒv_108:
+                                  ·closure ·ƒv_161, {·ƒfail_156: ·ƒfail_12}, fn ·ƒv_110:
+                                    ·guard_apply ·ƒctx_83, ·tuple_protocol, ·ƒv_10, ·ƒv_108, ·ƒv_110
+                              fn ·ƒv_183:
                                 ·fn
-                                  fn ·ƒcaps_162, ·ƒctx_84: ·panic ·ƒctx_84
-                                  fn ·ƒv_165:
+                                  fn ·ƒcaps_174, ·ƒctx_96: ·panic ·ƒctx_96
+                                  fn ·ƒv_177:
                                     ·fn
-                                      fn ·ƒcaps_183, ·ƒctx_69, ·ƒv_8:
-                                        ·letcaps ·ƒcaps_183, fn {·ƒret_182}:
-                                          ·closure ·ƒv_179, {·ƒret_174: ·ƒret_182}, fn ·ƒv_49:
-                                            ·closure ·ƒv_171, {}, fn ·ƒv_40:
-                                              ·closure ·ƒv_165, {}, fn ·ƒv_52:
-                                                ·ƒv_40 ·ƒctx_69, ·ƒv_49, ·ƒv_52, ·ƒv_8
-                                      fn ·ƒv_187:
+                                      fn ·ƒcaps_195, ·ƒctx_76, ·ƒv_8:
+                                        ·letcaps ·ƒcaps_195, fn {·ƒret_194}:
+                                          ·closure ·ƒv_191, {·ƒret_186: ·ƒret_194}, fn ·ƒv_49:
+                                            ·closure ·ƒv_183, {}, fn ·ƒv_40:
+                                              ·closure ·ƒv_177, {}, fn ·ƒv_52:
+                                                ·ƒv_40 ·ƒctx_76, ·ƒv_49, ·ƒv_52, ·ƒv_8
+                                      fn ·ƒv_199:
                                         ·fn
-                                          fn ·ƒcaps_191, ·ƒctx_67, ·ƒv_6:
-                                            ·letcaps ·ƒcaps_191, fn {·ƒret_190}:
-                                              ·closure ·ƒv_187, {·ƒret_182: ·ƒret_190}, fn ·ƒv_102:
-                                                ·seq_prepend ·ƒctx_67, (i8 1), ·ƒv_6, ·ƒv_102
-                                          fn ·ƒv_195:
-                                            ·ƒink_module fn ·ƒctx_64, ·ƒret_2:
+                                          fn ·ƒcaps_203, ·ƒctx_74, ·ƒv_6:
+                                            ·letcaps ·ƒcaps_203, fn {·ƒret_202}:
+                                              ·closure ·ƒv_199, {·ƒret_194: ·ƒret_202}, fn ·ƒv_114:
+                                                ·seq_prepend ·ƒctx_74, (i8 1), ·ƒv_6, ·ƒv_114
+                                          fn ·ƒv_207:
+                                            ·ƒink_module fn ·ƒctx_71, ·ƒret_2:
                                               ·letrec fn ·a_0, ·b_1:
-                                                ·closure ·ƒv_195, {·ƒret_190: ·ƒret_2}, fn ·ƒv_105:
-                                                  ·seq_prepend ·ƒctx_64, (i8 2), [], ·ƒv_105
-    # sm:kwQAAQAPAAEADwgADAAcABgBAA8UAQAPEAACAAoBAA8AAQAPFAEADxgACgEADwABAA8CAQAPFgAAAQAPAgACAA4BAgEAAQABDAEBDxAACgECAQoAAgASAQYBAAEAAQwBBw8QAAoBCAEKAAIAFgEHDwABAA8YAQgBCgAMAQcPEgACAAoAAAAIABQAHAAYAQAPEAACABIAAAAUABgACgAAAAIAGAAEAQAPEgAEAQAPEgAEABgAAAACAAIAFgEADwABAA8KAQAPEAACAB4ABAEADwABAA8aABQABAEADxIABAEADxIAHgAEAQAPAAEADxoAFAAUABIAAgASAAAACAAcABwAGAEADxQBAA8QAAIAGgAAABQAGAAKAAAAAgAYAAQBAA8SAAQAGAAAAAIAAgAeAAAAFAASAAQAAAACAAAAGAAEABgABAEADwABAA8SAAQBAA8SAAQBAA8AAQAPEgAEAQAPEAAEAAAAGAAEABgAAAACAAoAEAACACIBAA8AAQAPEAAUAAQBAA8QAAQAEAAcABIAAgAaAAAACAAkABwAGAEADxQBAA8QAAIAIgAAABQAGAAKAAAAAgAYAAQAGAAAAAIAAgAmAAAAFAASAAQAAAACAAAAGAAEABgABAEADwABAA8SAAQBAA8QAAQAAAAYAAQAGAAAAAIACgAQAAIAKgEADwABAA8UABQABAEADxAABAEADxgABAAQACQAEgACACIAAAAIACwAHAAYAQAPEAACACoAAAAUABgACgAAAAIAGAAEABgAAAACAAIALgAAABQAEgAEAAAAAgAAABgABAAYAAQAAAAYAAQAGAAAAAIACgAQAAIAMgEADwABAA8UABQABAEADxAABAEADxgABAAQACwAEgACACoAAAAIADQAHAAUAAIAMgAAABQAGAAKAAAAAgAYAAAAAgACADYBAA8AAQAPGgAUADQAEgACADIBAA8AAQAPCAA8ABwAGAAaABoBAA8QAAIAOgAAABQAEgAEAAAAAgAAABgABAAWAAQAAAAYAAQAFgAAAAIACgAQAAIAPgAAABQAEgAEAAAAAgAAABgABAAWAAAAAgAKABAAAgBCAQAPAAEADxwAFAAEAQAPIAAEAQAPEAAEABAABAAQADwBAA8SAAIAOgEADwABAA8IAEQAHAAUAAQBAA8AAQAPEAAUAEQBAA8SAAIAQgAAAAgATAAcABgBFAEOAAIASgAAABQAGAAKAAAAAgETDxYAAAACAAIATgEADwABAA8UAQAPEgAEAQAPAAEADwIBAA8AAQAPFgAEAQAPFgAAAQAPAgAKAQAPEAACAFIBAA8AAQAPFAEADxIABAEADwABAA8CAQAPAgAKAQAPEAACAFYBAA8AAQAPFAEADxIABAEADwABAA8CAQAPAgAKAQAPEAACAFoBAA8AAQAPEgAUAAQBAA8QAAQBAA8QAAQBFAEOAEwAEgACAEoAAAAIAFQAHAAYAQYBDgACAFIAAAAUABgACgAAAAIBGQ8WAAAAAgACAFYAAAAUABIABAAAAAIBAA8AAQAPFgAEAQAPFgAAAAIACgASAAIAWgEUAQABAAEcABQABgEAAQABAAEGAQABBAAEAQYBDgAEABIAVAASAAIAUgEZDwABAA8kAQAPGAEADxIAAgBWAQAPAAEADxgBAgEOAQYBCgACAFoAAAAUABIABAAAAAIBBw8AAQAPFgAEAQAPEgAAAAIACgASAAIAXgEaAQABAAEcABQABgEAAQABAAEGAQABBAAEAQcGAAEABgIBAAYCAAQA
+                                                ·closure ·ƒv_207, {·ƒret_202: ·ƒret_2}, fn ·ƒv_117:
+                                                  ·seq_prepend ·ƒctx_71, (i8 2), [], ·ƒv_117
+    # sm:pwQAAQAPAAEADwgADAAcABgBAA8UAQAPEAACAAoBAA8AAQAPFAEADxgACgEADwABAA8CAQAPFgAAAQAPAgACAA4BAgEAAQABDAEBDxAACgECAQoAAgASAQABAAEAARYAFAAEAQABCgAKABQAAgAWAQYBAAEAAQwBBw8QAAoBCAEKAAIAGgEAAQABAAEWABQABAEAAQoACgAUAAIAHgEAAQABAAEYABQABAEAAQoADAEHDxIAAgAKAAAACAAUABwAGAEADxAAAgASAAAAFAAYAAoAAAACABgABAEADxIABAEADxIABAAYAAAAAgACABYBAA8AAQAPCgEADxAAAgAeAAQBAA8AAQAPGgAUAAQBAA8SAAQBAA8SAB4ABAEADwABAA8aABQAFAASAAIAEgAAAAgAHAAcABgBAA8UAQAPEAACABoAAAAUABgACgAAAAIAGAAEAQAPEgAEABgAAAACAAIAHgAAABQAEgAEAAAAAgAAABgABAAYAAQBAA8AAQAPEgAEAQAPEgAEAQAPAAEADxIABAEADxAABAAAABgABAAYAAAAAgAKABAAAgAiAQAPAAEADxAAFAAEAQAPEAAEABAAHAASAAIAGgAAAAgAJAAcABgBAA8UAQAPEAACACIAAAAUABgACgAAAAIAGAAEABgAAAACAAIAJgAAABQAEgAEAAAAAgAAABgABAAYAAQBAA8AAQAPEgAEAQAPEAAEAAAAGAAEABgAAAACAAoAEgACACoBAA8AAQAPFAAUAAQBAA8QAAQBAA8YAAQAEgAkABIAAgAiAAAACAAsABwAGAEADxAAAgAqAAAAFAAYAAoAAAACABgABAAYAAAAAgACAC4AAAAUABIABAAAAAIAAAAYAAQAGAAEAAAAGAAEABgAAAACAAoAEgACADIBAA8AAQAPFAAUAAQBAA8QAAQBAA8YAAQAEgAsABIAAgAqAAAACAA0ABwAFAACADIAAAAUABgACgAAAAIAGAAAAAIAAgA2AQAPAAEADxoAFAA0ABIAAgAyAQAPAAEADwgAPAAcABgAGgAaAQAPEAACADoAAAAUABIABAAAAAIAAAAYAAQAFgAEAAAAGAAEABYAAAACAAoAEgACAD4AAAAUABIABAAAAAIAAAAYAAQAFgAAAAIACgASAAIAQgEADwABAA8cABQABAEADyAABAEADxAABAASAAQAEgA8AQAPEgACADoBAA8AAQAPCABEABwAFAAEAQAPAAEADxAAFABEAQAPEgACAEIAAAAIAEwAHAAYARQBDgACAEoAAAAUABgACgAAAAIBEw8WAAAAAgACAE4BAA8AAQAPFAEADxIABAEADwABAA8CAQAPAAEADxYABAEADxYAAAEADwIACgEADxAAAgBSAQAPAAEADxQBAA8SAAQBAA8AAQAPAgEADwIACgEADxAAAgBWAQAPAAEADxQBAA8SAAQBAA8AAQAPAgEADwIACgEADxAAAgBaAQAPAAEADxIAFAAEAQAPEAAEAQAPEAAEARQBDgBMABIAAgBKAAAACABUABwAGAEGAQ4AAgBSAAAAFAAYAAoAAAACARkPFgAAAAIAAgBWAAAAFAASAAQAAAACAQAPAAEADxYABAEADxYAAAACAAoAEgACAFoBFAEAAQABHAAUAAYBAAEAAQABBgEAAQQABAEGAQ4ABAASAFQAEgACAFIBGQ8AAQAPJAEADxgBAA8SAAIAVgEADwABAA8YAQIBDgEGAQoAAgBaAAAAFAASAAQAAAACAQcPAAEADxYABAEADxIAAAACAAoAEgACAF4BGgEAAQABHAAUAAYBAAEAAQABBgEAAQQABAEHBgABAAYCAQAGAgAEAA
 
 
 test 'top-level rec destructure with literal rhs — lift non-convergence', fn:
@@ -1385,49 +1387,50 @@ test 'top-level rec destructure with literal rhs — lift non-convergence', fn:
 
   | equals ?, snapshot ƒink:
     ·fn
-      fn ·ƒcaps_111, ·ƒctx_48, ·ƒv_10:
-        ·letcaps ·ƒcaps_111, fn {·ƒret_110}:
+      fn ·ƒcaps_119, ·ƒctx_53, ·ƒv_10:
+        ·letcaps ·ƒcaps_119, fn {·ƒret_118}:
           ·let ·ƒv_10, fn ·x_0:
-            ·ƒret_110 ·x_0
-      fn ·ƒv_115:
+            ·ƒexport ·ƒctx_53, ·x_0, fn ·ƒctx_55:
+              ·ƒret_118 ·ƒctx_55, ·x_0
+      fn ·ƒv_123:
         ·fn
-          fn ·ƒcaps_73, ·ƒctx_53, ·ƒv_10, ·ƒv_14:
-            ·letcaps ·ƒcaps_73, fn {·ƒsucc_72}:
-              ·ƒsucc_72 ·ƒctx_53, ·ƒv_10
-          fn ·ƒv_77:
+          fn ·ƒcaps_81, ·ƒctx_61, ·ƒv_10, ·ƒv_14:
+            ·letcaps ·ƒcaps_81, fn {·ƒsucc_80}:
+              ·ƒsucc_80 ·ƒctx_61, ·ƒv_10
+          fn ·ƒv_85:
             ·fn
-              fn ·ƒcaps_90, ·ƒctx_51, ·ƒv_15:
-                ·letcaps ·ƒcaps_90, fn {·ƒsucc_88, ·ƒfail_89}:
-                  ·closure ·ƒv_77, {·ƒsucc_72: ·ƒsucc_88}, fn ·ƒv_60:
-                    ·rec_pop ·ƒctx_51, ·ƒv_15, ƒ'x', ·ƒfail_89, ·ƒv_60
-              fn ·ƒv_95:
+              fn ·ƒcaps_98, ·ƒctx_59, ·ƒv_15:
+                ·letcaps ·ƒcaps_98, fn {·ƒsucc_96, ·ƒfail_97}:
+                  ·closure ·ƒv_85, {·ƒsucc_80: ·ƒsucc_96}, fn ·ƒv_68:
+                    ·rec_pop ·ƒctx_59, ·ƒv_15, ƒ'x', ·ƒfail_97, ·ƒv_68
+              fn ·ƒv_103:
                 ·fn
-                  fn ·ƒcaps_81, ·ƒctx_55:
-                    ·letcaps ·ƒcaps_81, fn {·ƒfail_80}:
-                      ·ƒfail_80 ·ƒctx_55
-                  fn ·ƒv_85:
+                  fn ·ƒcaps_89, ·ƒctx_63:
+                    ·letcaps ·ƒcaps_89, fn {·ƒfail_88}:
+                      ·ƒfail_88 ·ƒctx_63
+                  fn ·ƒv_93:
                     ·fn
-                      fn ·ƒcaps_104, ·ƒctx_49, ·ƒsucc_8, ·ƒfail_9, ·ƒv_7:
-                        ·closure ·ƒv_95, {·ƒsucc_88: ·ƒsucc_8, ·ƒfail_89: ·ƒfail_9}, fn ·ƒv_63:
-                          ·closure ·ƒv_85, {·ƒfail_80: ·ƒfail_9}, fn ·ƒv_65:
-                            ·guard_apply ·ƒctx_49, ·rec_protocol, ·ƒv_7, ·ƒv_63, ·ƒv_65
-                      fn ·ƒv_107:
+                      fn ·ƒcaps_112, ·ƒctx_57, ·ƒsucc_8, ·ƒfail_9, ·ƒv_7:
+                        ·closure ·ƒv_103, {·ƒsucc_96: ·ƒsucc_8, ·ƒfail_97: ·ƒfail_9}, fn ·ƒv_71:
+                          ·closure ·ƒv_93, {·ƒfail_88: ·ƒfail_9}, fn ·ƒv_73:
+                            ·guard_apply ·ƒctx_57, ·rec_protocol, ·ƒv_7, ·ƒv_71, ·ƒv_73
+                      fn ·ƒv_115:
                         ·fn
-                          fn ·ƒcaps_98, ·ƒctx_57: ·panic ·ƒctx_57
-                          fn ·ƒv_101:
+                          fn ·ƒcaps_106, ·ƒctx_65: ·panic ·ƒctx_65
+                          fn ·ƒv_109:
                             ·fn
-                              fn ·ƒcaps_119, ·ƒctx_47, ·ƒv_5:
-                                ·letcaps ·ƒcaps_119, fn {·ƒret_118}:
-                                  ·closure ·ƒv_115, {·ƒret_110: ·ƒret_118}, fn ·ƒv_31:
-                                    ·closure ·ƒv_107, {}, fn ·ƒv_25:
-                                      ·closure ·ƒv_101, {}, fn ·ƒv_34:
-                                        ·ƒv_25 ·ƒctx_47, ·ƒv_31, ·ƒv_34, ·ƒv_5
-                              fn ·ƒv_123:
-                                ·ƒink_module fn ·ƒctx_44, ·ƒret_1:
+                              fn ·ƒcaps_127, ·ƒctx_52, ·ƒv_5:
+                                ·letcaps ·ƒcaps_127, fn {·ƒret_126}:
+                                  ·closure ·ƒv_123, {·ƒret_118: ·ƒret_126}, fn ·ƒv_31:
+                                    ·closure ·ƒv_115, {}, fn ·ƒv_25:
+                                      ·closure ·ƒv_109, {}, fn ·ƒv_34:
+                                        ·ƒv_25 ·ƒctx_52, ·ƒv_31, ·ƒv_34, ·ƒv_5
+                              fn ·ƒv_131:
+                                ·ƒink_module fn ·ƒctx_49, ·ƒret_1:
                                   ·letrec fn ·x_0:
-                                    ·closure ·ƒv_123, {·ƒret_118: ·ƒret_1}, fn ·ƒv_69:
-                                      ·rec_put ·ƒctx_44, {}, ƒ'x', (i8 1), ·ƒv_69
-    # sm:xgIAAQAMAAEADAgADAAcABgBAAwQAAIACgEADAABAAwUAQAMGAAKAQAMAAEADAIBAAwWAAABAAwCAAIADgECAQABAAEMAQEMEAAKAQIBCgACABIBAQwAAQAMGAECAQoADAEBDBIAAgAKAAAACAAUABoAGAEADBQBAAwQAAIAEgAAABQAFgAKAAAAAgAWAAAAAgACABYBAAwAAQAMGAAUAAQBAAwQABQAEAACABIAAAAIABwAGgAYAQAMEAACABoAAAAUABYACgAAAAIAFgAEABYAAAACAAIAHgAAABQAEAAEAAAAAgAAABYABAAWAAAAAgAKABAAAgAiAQAMAAEADBQAFAAEAQAMEAAEAQAMCgAEAQAMFgAEABAAHAAQAAIAGgAAAAgAJAAaABQAAgAiAAAAFAAWAAoAAAACABYAAAACAAIAJgEADAABAAwYABQAJAAQAAIAIgEADAABAAwIACwAHAAYABgAGAEADA4AAgAqAAAAFAAQAAQAAAACAAAAFgAEABQABAAAABYABAAUAAAAAgAKABAAAgAuAAAAFAAQAAQAAAACAAAAFgAEABQAAAACAAoAEAACADIBAAwAAQAMHAAUAAQBAAwcAAQBAAwOAAQAEAAEABAALAEADBIAAgAqAQAMAAEADAgANAAaABQABAEADAABAAwQABQANAEADBIAAgAyAAAACAA8ABwAGAEOBA4AAgA6AAAAFAAYAAoAAAACAQ0MFgAAAAIAAgA-AQAMAAEADBQBAAwSAAQBAAwAAQAMAgEADAABAAwWAAQBAAwWAAABAAwCAAoBAAwQAAIAQgEADAABAAwUAQAMEgAEAQAMAAEADAIBAAwCAAoBAAwQAAIARgEADAABAAwUAQAMEgAEAQAMAAEADAIBAAwCAAoBAAwQAAIASgEADAABAAwSABQABAEADBAABAEADBAABAEOBA4APAASAAIAOgENDAABAAwkAQAMGAEADBIAAgA-AQAMAAEADBgBAgEKAAIAQgAAABQAEgAEAAAAAgEBDAABAAwWAAQBAAwSAAAAAgAKABAAAgBGAQ4EAAEABBQAFAAEAQEGAAEABgIBAAYCAAQBAgEKAAYBBgEAAQABBgEAAQQABAA
+                                    ·closure ·ƒv_131, {·ƒret_126: ·ƒret_1}, fn ·ƒv_77:
+                                      ·rec_put ·ƒctx_49, {}, ƒ'x', (i8 1), ·ƒv_77
+    # sm:0QIAAQAMAAEADAgADAAcABgBAAwQAAIACgEADAABAAwUAQAMGAAKAQAMAAEADAIBAAwWAAABAAwCAAIADgECAQABAAEMAQEMEAAKAQIBCgACABIBAAEAAQABFgAUAAQBAAEKAAoAFAACABYBAAEAAQABGAAUAAQBAAEKAAwBAQwSAAIACgAAAAgAFAAaABgBAAwUAQAMEAACABIAAAAUABYACgAAAAIAFgAAAAIAAgAWAQAMAAEADBgAFAAEAQAMEAAUABAAAgASAAAACAAcABoAGAEADBAAAgAaAAAAFAAWAAoAAAACABYABAAWAAAAAgACAB4AAAAUABAABAAAAAIAAAAWAAQAFgAAAAIACgAQAAIAIgEADAABAAwUABQABAEADBAABAEADAoABAEADBYABAAQABwAEgACABoAAAAIACQAGgAUAAIAIgAAABQAFgAKAAAAAgAWAAAAAgACACYBAAwAAQAMGAAUACQAEAACACIBAAwAAQAMCAAsABwAGAAYABgBAAwOAAIAKgAAABQAEgAEAAAAAgAAABYABAAUAAQAAAAWAAQAFAAAAAIACgAQAAIALgAAABQAEAAEAAAAAgAAABYABAAUAAAAAgAKABAAAgAyAQAMAAEADBwAFAAEAQAMHAAEAQAMDgAEABAABAAQACwBAAwSAAIAKgEADAABAAwIADQAHAAUAAQBAAwAAQAMEAAUADQBAAwSAAIAMgAAAAgAPAAcABgBDgQOAAIAOgAAABQAGAAKAAAAAgENDBYAAAACAAIAPgEADAABAAwUAQAMEgAEAQAMAAEADAIBAAwAAQAMFgAEAQAMFgAAAQAMAgAKAQAMEAACAEIBAAwAAQAMFAEADBIABAEADAABAAwCAQAMAgAKAQAMEAACAEYBAAwAAQAMFAEADBIABAEADAABAAwCAQAMAgAKAQAMEAACAEoBAAwAAQAMEgAUAAQBAAwQAAQBAAwQAAQBDgQOADwAEgACADoBDQwAAQAMJAEADBgBAAwSAAIAPgEADAABAAwYAQIBCgACAEIAAAAUABIABAAAAAIBAQwAAQAMFgAEAQAMEgAAAAIACgAQAAIARgEOBAABAAQUABQABAEBBgABAAYCAQAGAgAEAQIBCgAGAQYBAAEAAQYBAAEEAAQA
 
 
 test 'top-level destructure with call rhs — lift non-convergence', fn:
@@ -1436,64 +1439,66 @@ test 'top-level destructure with call rhs — lift non-convergence', fn:
 
   | equals ?, snapshot ƒink:
     ·fn
-      fn ·ƒcaps_165, ·ƒctx_63, ·ƒv_10, ·ƒv_11:
-        ·letcaps ·ƒcaps_165, fn {·ƒret_164}:
+      fn ·ƒcaps_177, ·ƒctx_70, ·ƒv_10, ·ƒv_11:
+        ·letcaps ·ƒcaps_177, fn {·ƒret_176}:
           ·let ·ƒv_10, fn ·a_0:
-            ·let ·ƒv_11, fn ·b_1:
-              ·ƒret_164 ·b_1
-      fn ·ƒv_169:
+            ·ƒexport ·ƒctx_70, ·a_0, fn ·ƒctx_72:
+              ·let ·ƒv_11, fn ·b_1:
+                ·ƒexport ·ƒctx_72, ·b_1, fn ·ƒctx_74:
+                  ·ƒret_176 ·ƒctx_74, ·b_1
+      fn ·ƒv_181:
         ·fn
-          fn ·ƒcaps_102, ·ƒctx_72, ·ƒv_19:
-            ·letcaps ·ƒcaps_102, fn {·ƒsucc_98, ·ƒv_99, ·ƒv_100, ·ƒfail_101}:
+          fn ·ƒcaps_114, ·ƒctx_84, ·ƒv_19:
+            ·letcaps ·ƒcaps_114, fn {·ƒsucc_110, ·ƒv_111, ·ƒv_112, ·ƒfail_113}:
               ·if ·ƒv_19,
-                fn: ·ƒsucc_98 ·ƒctx_72, ·ƒv_99, ·ƒv_100
-                fn: ·ƒfail_101 ·ƒctx_72
-          fn ·ƒv_109:
+                fn: ·ƒsucc_110 ·ƒctx_84, ·ƒv_111, ·ƒv_112
+                fn: ·ƒfail_113 ·ƒctx_84
+          fn ·ƒv_121:
             ·fn
-              fn ·ƒcaps_115, ·ƒctx_70, ·ƒv_11, ·ƒv_16:
-                ·letcaps ·ƒcaps_115, fn {·ƒsucc_112, ·ƒv_113, ·ƒfail_114}:
-                  ·closure ·ƒv_109, {·ƒsucc_98: ·ƒsucc_112, ·ƒv_99: ·ƒv_113, ·ƒv_100: ·ƒv_11, ·ƒfail_101: ·ƒfail_114}, fn ·ƒv_80:
-                    ·empty ·ƒctx_70, ·ƒv_16, ·ƒv_80
-              fn ·ƒv_121:
+              fn ·ƒcaps_127, ·ƒctx_82, ·ƒv_11, ·ƒv_16:
+                ·letcaps ·ƒcaps_127, fn {·ƒsucc_124, ·ƒv_125, ·ƒfail_126}:
+                  ·closure ·ƒv_121, {·ƒsucc_110: ·ƒsucc_124, ·ƒv_111: ·ƒv_125, ·ƒv_112: ·ƒv_11, ·ƒfail_113: ·ƒfail_126}, fn ·ƒv_92:
+                    ·empty ·ƒctx_82, ·ƒv_16, ·ƒv_92
+              fn ·ƒv_133:
                 ·fn
-                  fn ·ƒcaps_126, ·ƒctx_68, ·ƒv_10, ·ƒv_25:
-                    ·letcaps ·ƒcaps_126, fn {·ƒsucc_124, ·ƒfail_125}:
-                      ·closure ·ƒv_121, {·ƒsucc_112: ·ƒsucc_124, ·ƒv_113: ·ƒv_10, ·ƒfail_114: ·ƒfail_125}, fn ·ƒv_83:
-                        ·seq_pop ·ƒctx_68, ·ƒv_25, ·ƒfail_125, ·ƒv_83
-                  fn ·ƒv_131:
+                  fn ·ƒcaps_138, ·ƒctx_80, ·ƒv_10, ·ƒv_25:
+                    ·letcaps ·ƒcaps_138, fn {·ƒsucc_136, ·ƒfail_137}:
+                      ·closure ·ƒv_133, {·ƒsucc_124: ·ƒsucc_136, ·ƒv_125: ·ƒv_10, ·ƒfail_126: ·ƒfail_137}, fn ·ƒv_95:
+                        ·seq_pop ·ƒctx_80, ·ƒv_25, ·ƒfail_137, ·ƒv_95
+                  fn ·ƒv_143:
                     ·fn
-                      fn ·ƒcaps_144, ·ƒctx_66, ·ƒv_24:
-                        ·letcaps ·ƒcaps_144, fn {·ƒsucc_142, ·ƒfail_143}:
-                          ·closure ·ƒv_131, {·ƒsucc_124: ·ƒsucc_142, ·ƒfail_125: ·ƒfail_143}, fn ·ƒv_86:
-                            ·seq_pop ·ƒctx_66, ·ƒv_24, ·ƒfail_143, ·ƒv_86
-                      fn ·ƒv_149:
+                      fn ·ƒcaps_156, ·ƒctx_78, ·ƒv_24:
+                        ·letcaps ·ƒcaps_156, fn {·ƒsucc_154, ·ƒfail_155}:
+                          ·closure ·ƒv_143, {·ƒsucc_136: ·ƒsucc_154, ·ƒfail_137: ·ƒfail_155}, fn ·ƒv_98:
+                            ·seq_pop ·ƒctx_78, ·ƒv_24, ·ƒfail_155, ·ƒv_98
+                      fn ·ƒv_161:
                         ·fn
-                          fn ·ƒcaps_135, ·ƒctx_75:
-                            ·letcaps ·ƒcaps_135, fn {·ƒfail_134}:
-                              ·ƒfail_134 ·ƒctx_75
-                          fn ·ƒv_139:
+                          fn ·ƒcaps_147, ·ƒctx_87:
+                            ·letcaps ·ƒcaps_147, fn {·ƒfail_146}:
+                              ·ƒfail_146 ·ƒctx_87
+                          fn ·ƒv_151:
                             ·fn
-                              fn ·ƒcaps_158, ·ƒctx_64, ·ƒsucc_8, ·ƒfail_9, ·ƒv_7:
-                                ·closure ·ƒv_149, {·ƒsucc_142: ·ƒsucc_8, ·ƒfail_143: ·ƒfail_9}, fn ·ƒv_89:
-                                  ·closure ·ƒv_139, {·ƒfail_134: ·ƒfail_9}, fn ·ƒv_91:
-                                    ·guard_apply ·ƒctx_64, ·tuple_protocol, ·ƒv_7, ·ƒv_89, ·ƒv_91
-                              fn ·ƒv_161:
+                              fn ·ƒcaps_170, ·ƒctx_76, ·ƒsucc_8, ·ƒfail_9, ·ƒv_7:
+                                ·closure ·ƒv_161, {·ƒsucc_154: ·ƒsucc_8, ·ƒfail_155: ·ƒfail_9}, fn ·ƒv_101:
+                                  ·closure ·ƒv_151, {·ƒfail_146: ·ƒfail_9}, fn ·ƒv_103:
+                                    ·guard_apply ·ƒctx_76, ·tuple_protocol, ·ƒv_7, ·ƒv_101, ·ƒv_103
+                              fn ·ƒv_173:
                                 ·fn
-                                  fn ·ƒcaps_152, ·ƒctx_77: ·panic ·ƒctx_77
-                                  fn ·ƒv_155:
+                                  fn ·ƒcaps_164, ·ƒctx_89: ·panic ·ƒctx_89
+                                  fn ·ƒv_167:
                                     ·fn
-                                      fn ·ƒcaps_173, ·ƒctx_62, ·ƒv_5:
-                                        ·letcaps ·ƒcaps_173, fn {·ƒret_172}:
-                                          ·closure ·ƒv_169, {·ƒret_164: ·ƒret_172}, fn ·ƒv_46:
-                                            ·closure ·ƒv_161, {}, fn ·ƒv_37:
-                                              ·closure ·ƒv_155, {}, fn ·ƒv_49:
-                                                ·ƒv_37 ·ƒctx_62, ·ƒv_46, ·ƒv_49, ·ƒv_5
-                                      fn ·ƒv_177:
-                                        ·ƒink_module fn ·ƒctx_59, ·ƒret_2:
+                                      fn ·ƒcaps_185, ·ƒctx_69, ·ƒv_5:
+                                        ·letcaps ·ƒcaps_185, fn {·ƒret_184}:
+                                          ·closure ·ƒv_181, {·ƒret_176: ·ƒret_184}, fn ·ƒv_46:
+                                            ·closure ·ƒv_173, {}, fn ·ƒv_37:
+                                              ·closure ·ƒv_167, {}, fn ·ƒv_49:
+                                                ·ƒv_37 ·ƒctx_69, ·ƒv_46, ·ƒv_49, ·ƒv_5
+                                      fn ·ƒv_189:
+                                        ·ƒink_module fn ·ƒctx_66, ·ƒret_2:
                                           ·letrec fn ·a_0, ·b_1:
-                                            ·closure ·ƒv_177, {·ƒret_172: ·ƒret_2}, fn ·ƒv_95:
-                                              ·∅some_call ·ƒctx_59, ·ƒv_95, ·∅x
-    # sm:2wMAAQAUAAEAFAgADAAcABgBABQUAQAUEAACAAoBABQAAQAUFAEAFBgACgEAFAABABQCAQAUFgAAAQAUAgACAA4BAgEAAQABDAEBFBAACgECAQoAAgASAQYBAAEAAQwBBxQQAAoBCAEKAAIAFgEHFAABABQYAQgBCgAMAQcUEgACAAoAAAAIABQAHAAYAQAUEAACABIAAAAUABgACgAAAAIAFgAEAQAUEAAEAQAUEgAEABgAAAACAAIAFgEAFAABABQKAQAUEAACAB4ABAEAFAABABQYABQABAEAFBAABAEAFBIAHgAEAQAUAAEAFBoAFAAUABIAAgASAAAACAAcABwAGAEAFBQBABQQAAIAGgAAABQAGAAKAAAAAgAYAAQBABQSAAQAGAAAAAIAAgAeAAAAFAASAAQAAAACAAAAFgAEABgABAEAFAABABQQAAQBABQSAAQBABQAAQAUEgAEAQAUEAAEAAAAGAAEABgAAAACAAoAEAACACIBABQAAQAUEAAUAAQBABQQAAQAEAAcABIAAgAaAAAACAAkABwAGAEAFBQBABQQAAIAIgAAABQAGAAKAAAAAgAYAAQAGAAAAAIAAgAmAAAAFAASAAQAAAACAAAAGAAEABgABAEAFAABABQSAAQBABQQAAQAAAAYAAQAGAAAAAIACgAQAAIAKgEAFAABABQUABQABAEAFBAABAEAFBgABAAQACQAEgACACIAAAAIACwAHAAYAQAUEAACACoAAAAUABgACgAAAAIAGAAEABgAAAACAAIALgAAABQAEgAEAAAAAgAAABgABAAYAAQAAAAYAAQAGAAAAAIACgAQAAIAMgEAFAABABQUABQABAEAFBAABAEAFBgABAAQACwAEgACACoAAAAIADQAHAAUAAIAMgAAABQAGAAKAAAAAgAYAAAAAgACADYBABQAAQAUGgAUADQAEgACADIBABQAAQAUCAA8ABwAGAAYABgBABQOAAIAOgAAABQAEgAEAAAAAgAAABgABAAUAAQAAAAYAAQAFAAAAAIACgAQAAIAPgAAABQAEgAEAAAAAgAAABgABAAUAAAAAgAKABAAAgBCAQAUAAEAFBwAFAAEAQAUIAAEAQAUDgAEABAABAAQADwBABQSAAIAOgEAFAABABQIAEQAHAAUAAQBABQAAQAUEAAUAEQBABQSAAIAQgAAAAgATAAcABgBEgsOAAIASgAAABQAGAAKAAAAAgERFBYAAAACAAIATgEAFAABABQUAQAUEgAEAQAUAAEAFAIBABQAAQAUFgAEAQAUFgAAAQAUAgAKAQAUEAACAFIBABQAAQAUFAEAFBIABAEAFAABABQCAQAUAgAKAQAUEAACAFYBABQAAQAUFAEAFBIABAEAFAABABQCAQAUAgAKAQAUEAACAFoBABQAAQAUEgAUAAQBABQQAAQBABQQAAQBEgsOAEwAEgACAEoBERQAAQAUJAEAFBgBABQSAAIATgEAFAABABQYAQIBDgEGAQoAAgBSAAAAFAASAAQAAAACAQcUAAEAFBYABAEAFBIAAAACAAoAEAACAFYBEgsAAQAJHgAUAAQAEAAEARQB
+                                            ·closure ·ƒv_189, {·ƒret_184: ·ƒret_2}, fn ·ƒv_107:
+                                              ·∅some_call ·ƒctx_66, ·ƒv_107, ·∅x
+    # sm:7wMAAQAUAAEAFAgADAAcABgBABQUAQAUEAACAAoBABQAAQAUFAEAFBgACgEAFAABABQCAQAUFgAAAQAUAgACAA4BAgEAAQABDAEBFBAACgECAQoAAgASAQABAAEAARYAFAAEAQABCgAKABQAAgAWAQYBAAEAAQwBBxQQAAoBCAEKAAIAGgEAAQABAAEWABQABAEAAQoACgAUAAIAHgEAAQABAAEYABQABAEAAQoADAEHFBIAAgAKAAAACAAUABwAGAEAFBAAAgASAAAAFAAYAAoAAAACABgABAEAFBIABAEAFBIABAAYAAAAAgACABYBABQAAQAUCgEAFBAAAgAeAAQBABQAAQAUGgAUAAQBABQSAAQBABQSAB4ABAEAFAABABQaABQAFAASAAIAEgAAAAgAHAAcABgBABQUAQAUEAACABoAAAAUABgACgAAAAIAGAAEAQAUEgAEABgAAAACAAIAHgAAABQAEgAEAAAAAgAAABgABAAYAAQBABQAAQAUEgAEAQAUEgAEAQAUAAEAFBIABAEAFBAABAAAABgABAAYAAAAAgAKABAAAgAiAQAUAAEAFBAAFAAEAQAUEAAEABAAHAASAAIAGgAAAAgAJAAcABgBABQUAQAUEAACACIAAAAUABgACgAAAAIAGAAEABgAAAACAAIAJgAAABQAEgAEAAAAAgAAABgABAAYAAQBABQAAQAUEgAEAQAUEAAEAAAAGAAEABgAAAACAAoAEAACACoBABQAAQAUFAAUAAQBABQQAAQBABQYAAQAEAAkABIAAgAiAAAACAAsABwAGAEAFBAAAgAqAAAAFAAYAAoAAAACABgABAAYAAAAAgACAC4AAAAUABIABAAAAAIAAAAYAAQAGAAEAAAAGAAEABgAAAACAAoAEAACADIBABQAAQAUFAAUAAQBABQQAAQBABQYAAQAEAAsABIAAgAqAAAACAA0ABwAFAACADIAAAAUABgACgAAAAIAGAAAAAIAAgA2AQAUAAEAFBoAFAA0ABIAAgAyAQAUAAEAFAgAPAAcABgAGAAYAQAUDgACADoAAAAUABIABAAAAAIAAAAYAAQAFAAEAAAAGAAEABQAAAACAAoAEgACAD4AAAAUABIABAAAAAIAAAAYAAQAFAAAAAIACgASAAIAQgEAFAABABQcABQABAEAFCAABAEAFA4ABAASAAQAEgA8AQAUEgACADoBABQAAQAUCABEABwAFAAEAQAUAAEAFBAAFABEAQAUEgACAEIAAAAIAEwAHAAYARILDgACAEoAAAAUABgACgAAAAIBERQWAAAAAgACAE4BABQAAQAUFAEAFBIABAEAFAABABQCAQAUAAEAFBYABAEAFBYAAAEAFAIACgEAFBAAAgBSAQAUAAEAFBQBABQSAAQBABQAAQAUAgEAFAIACgEAFBAAAgBWAQAUAAEAFBQBABQSAAQBABQAAQAUAgEAFAIACgEAFBAAAgBaAQAUAAEAFBIAFAAEAQAUEAAEAQAUEAAEARILDgBMABIAAgBKAREUAAEAFCQBABQYAQAUEgACAE4BABQAAQAUGAECAQ4BBgEKAAIAUgAAABQAEgAEAAAAAgEHFAABABQWAAQBABQSAAAAAgAKABIAAgBWARILAAEACR4AFAAEABIABAEUAQ
 
 
 test 'top-level destructure with import rhs — lift non-convergence', fn:
@@ -1502,48 +1507,50 @@ test 'top-level destructure with import rhs — lift non-convergence', fn:
 
   | equals ?, snapshot ƒink:
     ·fn
-      fn ·ƒcaps_110, ·ƒctx_47, ·ƒv_10:
-        ·letcaps ·ƒcaps_110, fn {·ƒret_109}:
+      fn ·ƒcaps_119, ·ƒctx_53, ·ƒv_10:
+        ·letcaps ·ƒcaps_119, fn {·ƒret_118}:
           ·let ·ƒv_10, fn ·foo_0:
-            ·ƒret_109 ·foo_0
-      fn ·ƒv_114:
+            ·ƒexport ·ƒctx_53, ·foo_0, fn ·ƒctx_55:
+              ·ƒret_118 ·ƒctx_55, ·foo_0
+      fn ·ƒv_123:
         ·fn
-          fn ·ƒcaps_72, ·ƒctx_52, ·ƒv_10, ·ƒv_14:
-            ·letcaps ·ƒcaps_72, fn {·ƒsucc_71}:
-              ·ƒsucc_71 ·ƒctx_52, ·ƒv_10
-          fn ·ƒv_76:
+          fn ·ƒcaps_81, ·ƒctx_61, ·ƒv_10, ·ƒv_14:
+            ·letcaps ·ƒcaps_81, fn {·ƒsucc_80}:
+              ·ƒsucc_80 ·ƒctx_61, ·ƒv_10
+          fn ·ƒv_85:
             ·fn
-              fn ·ƒcaps_89, ·ƒctx_50, ·ƒv_15:
-                ·letcaps ·ƒcaps_89, fn {·ƒsucc_87, ·ƒfail_88}:
-                  ·closure ·ƒv_76, {·ƒsucc_71: ·ƒsucc_87}, fn ·ƒv_59:
-                    ·rec_pop ·ƒctx_50, ·ƒv_15, ƒ'foo', ·ƒfail_88, ·ƒv_59
-              fn ·ƒv_94:
+              fn ·ƒcaps_98, ·ƒctx_59, ·ƒv_15:
+                ·letcaps ·ƒcaps_98, fn {·ƒsucc_96, ·ƒfail_97}:
+                  ·closure ·ƒv_85, {·ƒsucc_80: ·ƒsucc_96}, fn ·ƒv_68:
+                    ·rec_pop ·ƒctx_59, ·ƒv_15, ƒ'foo', ·ƒfail_97, ·ƒv_68
+              fn ·ƒv_103:
                 ·fn
-                  fn ·ƒcaps_80, ·ƒctx_54:
-                    ·letcaps ·ƒcaps_80, fn {·ƒfail_79}:
-                      ·ƒfail_79 ·ƒctx_54
-                  fn ·ƒv_84:
+                  fn ·ƒcaps_89, ·ƒctx_63:
+                    ·letcaps ·ƒcaps_89, fn {·ƒfail_88}:
+                      ·ƒfail_88 ·ƒctx_63
+                  fn ·ƒv_93:
                     ·fn
-                      fn ·ƒcaps_103, ·ƒctx_48, ·ƒsucc_8, ·ƒfail_9, ·ƒv_7:
-                        ·closure ·ƒv_94, {·ƒsucc_87: ·ƒsucc_8, ·ƒfail_88: ·ƒfail_9}, fn ·ƒv_62:
-                          ·closure ·ƒv_84, {·ƒfail_79: ·ƒfail_9}, fn ·ƒv_64:
-                            ·guard_apply ·ƒctx_48, ·rec_protocol, ·ƒv_7, ·ƒv_62, ·ƒv_64
-                      fn ·ƒv_106:
+                      fn ·ƒcaps_112, ·ƒctx_57, ·ƒsucc_8, ·ƒfail_9, ·ƒv_7:
+                        ·closure ·ƒv_103, {·ƒsucc_96: ·ƒsucc_8, ·ƒfail_97: ·ƒfail_9}, fn ·ƒv_71:
+                          ·closure ·ƒv_93, {·ƒfail_88: ·ƒfail_9}, fn ·ƒv_73:
+                            ·guard_apply ·ƒctx_57, ·rec_protocol, ·ƒv_7, ·ƒv_71, ·ƒv_73
+                      fn ·ƒv_115:
                         ·fn
-                          fn ·ƒcaps_97, ·ƒctx_56: ·panic ·ƒctx_56
-                          fn ·ƒv_100:
+                          fn ·ƒcaps_106, ·ƒctx_65: ·panic ·ƒctx_65
+                          fn ·ƒv_109:
                             ·fn
-                              fn ·ƒcaps_118, ·ƒctx_46, ·ƒv_5:
-                                ·letcaps ·ƒcaps_118, fn {·ƒret_117}:
-                                  ·closure ·ƒv_114, {·ƒret_109: ·ƒret_117}, fn ·ƒv_31:
-                                    ·closure ·ƒv_106, {}, fn ·ƒv_25:
-                                      ·closure ·ƒv_100, {}, fn ·ƒv_34:
-                                        ·ƒv_25 ·ƒctx_46, ·ƒv_31, ·ƒv_34, ·ƒv_5
-                              fn ·ƒv_122:
-                                ·ƒink_module fn ·ƒctx_43, ·ƒret_2:
-                                  ·closure ·ƒv_122, {·ƒret_117: ·ƒret_2}, fn ·ƒv_68:
-                                    ·import ·ƒctx_43, './bar.fnk', ·ƒv_68
-    # sm:vAIAAQAaAAEAGggADAAcABgBABoQAAIACgEAGgABABoUAQAaGAAKAQAaAAEAGgIBABoWAAABABoCAAIADgECAwABAAMMAQEaEAAKAQIDDgACABIBARoAAQAaGAECAw4ADAEBGhIAAgAKAAAACAAUABoAGAEAGhQBABoQAAIAEgAAABQAFgAKAAAAAgAWAAAAAgACABYBABoAAQAaGAAUAAQBABoQABQAEAACABIAAAAIABwAGgAYAQAaEAACABoAAAAUABYACgAAAAIAFgAEABYAAAACAAIAHgAAABQAEAAEAAAAAgAAABYABAAWAAAAAgAKABAAAgAiAQAaAAEAGhQAFAAEAQAaEAAEAQAaDgAEAQAaFgAEABAAHAAQAAIAGgAAAAgAJAAaABQAAgAiAAAAFAAWAAoAAAACABYAAAACAAIAJgEAGgABABoYABQAJAAQAAIAIgEAGgABABoIACwAHAAYABgAGAEAGg4AAgAqAAAAFAAQAAQAAAACAAAAFgAEABQABAAAABYABAAUAAAAAgAKABAAAgAuAAAAFAAQAAQAAAACAAAAFgAEABQAAAACAAoAEAACADIBABoAAQAaHAAUAAQBABocAAQBABoOAAQAEAAEABAALAEAGhIAAgAqAQAaAAEAGggANAAaABQABAEAGgABABoQABQANAEAGhIAAgAyAAAACAA8ABwAGAEQEg4AAgA6AAAAFAAYAAoAAAACAQ8aFgAAAAIAAgA-AQAaAAEAGhQBABoSAAQBABoAAQAaAgEAGgABABoWAAQBABoWAAABABoCAAoBABoQAAIAQgEAGgABABoUAQAaEgAEAQAaAAEAGgIBABoCAAoBABoQAAIARgEAGgABABoUAQAaEgAEAQAaAAEAGgIBABoCAAoBABoQAAIASgEAGgABABoSABQABAEAGhAABAEAGhAABAEQEg4APAASAAIAOgEPGgABABokAQAaGAEAGhIAAgA-AAAAFAASAAQAAAACAQAaAAEAGhYABAEAGhIAAAACAAoAEAACAEIBEBIAAQASEgAUAAQBDgsAAQALAgEACxIBAAsCAAQA
+                              fn ·ƒcaps_127, ·ƒctx_52, ·ƒv_5:
+                                ·letcaps ·ƒcaps_127, fn {·ƒret_126}:
+                                  ·closure ·ƒv_123, {·ƒret_118: ·ƒret_126}, fn ·ƒv_31:
+                                    ·closure ·ƒv_115, {}, fn ·ƒv_25:
+                                      ·closure ·ƒv_109, {}, fn ·ƒv_34:
+                                        ·ƒv_25 ·ƒctx_52, ·ƒv_31, ·ƒv_34, ·ƒv_5
+                              fn ·ƒv_131:
+                                ·ƒink_module fn ·ƒctx_49, ·ƒret_2:
+                                  ·letrec fn ·foo_0:
+                                    ·closure ·ƒv_131, {·ƒret_126: ·ƒret_2}, fn ·ƒv_77:
+                                      ·import ·ƒctx_49, './bar.fnk', ·ƒv_77
+    # sm:zAIAAQAaAAEAGggADAAcABgBABoQAAIACgEAGgABABoUAQAaGAAKAQAaAAEAGgIBABoWAAABABoCAAIADgECAwABAAMMAQEaEAAKAQIDDgACABIBAAMAAQADFgAUAAQBAAMOAAoAFAACABYBAAMAAQADGAAUAAQBAAMOAAwBARoSAAIACgAAAAgAFAAaABgBABoUAQAaEAACABIAAAAUABYACgAAAAIAFgAAAAIAAgAWAQAaAAEAGhgAFAAEAQAaEAAUABAAAgASAAAACAAcABoAGAEAGhAAAgAaAAAAFAAWAAoAAAACABYABAAWAAAAAgACAB4AAAAUABAABAAAAAIAAAAWAAQAFgAAAAIACgAQAAIAIgEAGgABABoUABQABAEAGhAABAEAGg4ABAEAGhYABAAQABwAEgACABoAAAAIACQAGgAUAAIAIgAAABQAFgAKAAAAAgAWAAAAAgACACYBABoAAQAaGAAUACQAEAACACIBABoAAQAaCAAsABwAGAAYABgBABoOAAIAKgAAABQAEgAEAAAAAgAAABYABAAUAAQAAAAWAAQAFAAAAAIACgAQAAIALgAAABQAEAAEAAAAAgAAABYABAAUAAAAAgAKABAAAgAyAQAaAAEAGhwAFAAEAQAaHAAEAQAaDgAEABAABAAQACwBABoSAAIAKgEAGgABABoIADQAHAAUAAQBABoAAQAaEAAUADQBABoSAAIAMgAAAAgAPAAcABgBEBIOAAIAOgAAABQAGAAKAAAAAgEPGhYAAAACAAIAPgEAGgABABoUAQAaEgAEAQAaAAEAGgIBABoAAQAaFgAEAQAaFgAAAQAaAgAKAQAaEAACAEIBABoAAQAaFAEAGhIABAEAGgABABoCAQAaAgAKAQAaEAACAEYBABoAAQAaFAEAGhIABAEAGgABABoCAQAaAgAKAQAaEAACAEoBABoAAQAaEgAUAAQBABoQAAQBABoQAAQBEBIOADwAEgACADoBDxoAAQAaJAEAGhgBABoSAAIAPgEAGgABABoYAQIDDgACAEIAAAAUABIABAAAAAIBARoAAQAaFgAEAQAaEgAAAAIACgAQAAIARgEQEgABABISABQABAEOCwABAAsCAQALEgEACwIABAA
 
 
 ---
