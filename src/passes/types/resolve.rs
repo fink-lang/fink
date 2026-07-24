@@ -28,6 +28,11 @@ pub enum Type {
   Scalar(ScalarKind),
   /// A record with a statically-known field set, each field resolved.
   Rec(Vec<(String, Type)>),
+  /// A tuple: a positional value of statically-KNOWN size, each position
+  /// resolved. Size (not homogeneity) is what makes a `[...]` a tuple -- an
+  /// all-int `[1, 2, 3]` is a 3-tuple. An unbounded `[...]` is a list, not a
+  /// tuple.
+  Tuple(Vec<Type>),
   /// Several alternatives, none of which subsumes the others — the value is
   /// one of them, and which one is not statically known.
   ///
@@ -113,7 +118,8 @@ impl Resolver<'_> {
       .map(|s| match s {
         Shape::Scalar(k) => Type::Scalar(*k),
         Shape::Rec(keys) => self.rec_type(node, keys, depth),
-        // Seqs, fns: not in this slice.
+        Shape::Seq(size) => self.tuple_type(node, size, depth),
+        // Fns: not in this slice.
         _ => Type::Wide,
       })
       .collect();
@@ -149,15 +155,16 @@ impl Resolver<'_> {
 
   /// Narrow a slice of an already-narrowed source.
   ///
-  /// Only meaningful once the source is a CLOSED record: selecting from or
-  /// subtracting from an open row cannot say what is left. Positional slices
-  /// need seq types, which are a later slice.
+  /// Keyed slices (`Names`) narrow a CLOSED record; positional slices
+  /// (`Indices`) narrow a KNOWN-SIZE tuple. Either way, an unpinned source
+  /// (an open row, or a positional value whose size is still symbolic) cannot
+  /// say what the slice leaves, so it stays wide.
   fn slice_type(&self, src: NodeRef, slice: &Slice, depth: u32) -> Type {
-    let Type::Rec(fields) = self.type_of(src, depth + 1) else {
-      return Type::Wide;
-    };
+    let src_ty = self.type_of(src, depth + 1);
     match slice {
+      // Keyed slices narrow only a closed record.
       Slice::Select(Keys::Names(ns)) => {
+        let Type::Rec(fields) = src_ty else { return Type::Wide };
         // A single-name select yields the FIELD's type, not a record: `r.a` is
         // an int, not `{a: int}`.
         if ns.len() == 1 {
@@ -171,10 +178,39 @@ impl Resolver<'_> {
         if kept.len() == ns.len() { Type::Rec(kept) } else { Type::Wide }
       }
       Slice::Minus(Keys::Names(ns)) => {
+        let Type::Rec(fields) = src_ty else { return Type::Wide };
         Type::Rec(fields.into_iter().filter(|(n, _)| !ns.contains(n)).collect())
       }
-      // Positional slices need seq types.
-      Slice::Select(Keys::Indices(_)) | Slice::Minus(Keys::Indices(_)) => Type::Wide,
+      // Positional slices narrow only a known-size tuple.
+      Slice::Select(Keys::Indices(idxs)) => {
+        let Type::Tuple(elems) = src_ty else { return Type::Wide };
+        // A single-index select yields that POSITION's type, not a 1-tuple:
+        // `[a, b] = t` binds `a` to `t`'s first element type. Indices are
+        // signed -- negative counts from the end (a back-anchored leaf).
+        if idxs.len() == 1 {
+          return tuple_at(&elems, idxs[0]).cloned().unwrap_or(Type::Wide);
+        }
+        let kept: Option<Vec<Type>> = idxs.iter().map(|&i| tuple_at(&elems, i).cloned()).collect();
+        kept.map(Type::Tuple).unwrap_or(Type::Wide)
+      }
+      // A positional Minus (`[a, ..rest]`) keeps the elements the touched
+      // leaves did NOT take, in order. On a known-size tuple the dropped
+      // positions are concrete, so the remainder is itself a tuple: `[a,
+      // ..rest] = [int, str, bool]` gives `rest = [str, bool]`. (Signed
+      // indices resolve against the known length -- a back-anchored `-1` in a
+      // `[a, ..mid, z]` pattern drops the last position.)
+      Slice::Minus(Keys::Indices(idxs)) => {
+        let Type::Tuple(elems) = src_ty else { return Type::Wide };
+        let n = elems.len() as i32;
+        let dropped: Vec<i32> = idxs.iter().map(|&i| if i < 0 { n + i } else { i }).collect();
+        let kept: Vec<Type> = elems
+          .into_iter()
+          .enumerate()
+          .filter(|(i, _)| !dropped.contains(&(*i as i32)))
+          .map(|(_, t)| t)
+          .collect();
+        Type::Tuple(kept)
+      }
     }
   }
 
@@ -238,10 +274,85 @@ impl Resolver<'_> {
     }
     out
   }
+
+  /// A positional value narrows to a TUPLE when its size PINS to a concrete
+  /// count, and stays wide (a list -- deferred) when it does not. Size is a
+  /// deferred expression, not a capture-time decision: the `SizeExpr` terms
+  /// are walked in source order, each contributing its element types:
+  ///
+  /// - `Known(n)`: the next `n` directly-written elements, read by position
+  ///   from the `Elem(i)` edges.
+  /// - `SizeOf(src)`: a spread. It pins iff `src` itself resolves to a tuple;
+  ///   then that tuple's element types splice in, in order (chained -- `src`
+  ///   may itself be a spread). If `src` is not a bounded tuple the size stays
+  ///   symbolic -> the whole value is a list -> wide.
+  /// - `Open`: a pattern remainder; never pins -> wide.
+  ///
+  /// Any wide element widens the whole tuple, mirroring a record with an
+  /// unresolved field. `Elem` positions count only the directly-written
+  /// elements (capture assigns them a spread-independent index), so a running
+  /// cursor tracks which `Elem` slot each `Known` run consumes.
+  fn tuple_type(&self, node: NodeRef, size: &SizeExpr, depth: u32) -> Type {
+    let values = self.elem_values(node);
+    let mut elems: Vec<Type> = Vec::new();
+    let mut pos: u32 = 0; // next Elem index to read
+
+    for term in &size.terms {
+      match term {
+        SizeTerm::Known(k) => {
+          for _ in 0..*k {
+            let Some(&v) = values.get(&pos) else { return Type::Wide };
+            let t = self.type_of(v, depth + 1);
+            if t == Type::Wide {
+              return Type::Wide;
+            }
+            elems.push(t);
+            pos += 1;
+          }
+        }
+        SizeTerm::SizeOf(src) => {
+          // A spread pins iff its source is a bounded tuple; splice its
+          // elements. Anything else (a list, an open row, wide) keeps the
+          // size symbolic -> this value is a list.
+          let Type::Tuple(src_elems) = self.type_of(*src, depth + 1) else {
+            return Type::Wide;
+          };
+          elems.extend(src_elems);
+        }
+        SizeTerm::Open => return Type::Wide,
+      }
+    }
+    Type::Tuple(elems)
+  }
+
+  /// Position -> the node supplying it, from this value's inbound `Elem`
+  /// edges.
+  fn elem_values(&self, node: NodeRef) -> HashMap<u32, NodeRef> {
+    let mut out = HashMap::new();
+    for e in &self.graph.edges {
+      if e.to == node
+        && let EdgeKind::Elem(i) = &e.kind
+      {
+        out.insert(*i, e.from);
+      }
+    }
+    out
+  }
 }
 
 fn key(n: NodeRef) -> String {
   format!("{n:?}")
+}
+
+/// Index a tuple's elements with a SIGNED position: `i >= 0` counts from the
+/// front, `i < 0` from the end (`-1` is the last). Mirrors how `seq_pattern`
+/// assigns back-anchored indices to leaves after a spread. `None` if out of
+/// range.
+fn tuple_at(elems: &[Type], i: i32) -> Option<&Type> {
+  let n = elems.len() as i32;
+  let idx = if i < 0 { n + i } else { i };
+  if idx < 0 || idx >= n { return None; }
+  elems.get(idx as usize)
 }
 
 /// Set a field, replacing an existing one of the same name IN PLACE.

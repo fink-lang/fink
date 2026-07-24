@@ -134,11 +134,14 @@ Step 2 of three:
 
 1. **Capture** — edges + properties, no lattice. Done.
 2. **Type lattice** → interface emission. FIRST SLICE done: scalars, concrete
-   records (incl. nested), field selects (`r.a`), and record slices — a
-   symbolic `minus` resolves once its source pins, which is the gradual model
-   paying off. Still wide: functions, generics, seqs/tuples, unions, imports,
-   and any record whose key set never closes. The format grows case by case
-   rather than being designed up front.
+   records (incl. nested), field selects (`r.a`), record slices — a symbolic
+   `minus` resolves once its source pins, which is the gradual model paying
+   off — and known-size **tuples** (positional `type:`, incl. positional
+   destructure `[a, b] = t`). Size, not homogeneity, discriminates tuple from
+   list: a `[...]` narrows to a tuple only when its size pins. Still wide:
+   functions, generics, LISTS (unbounded positional values), unions, imports,
+   spread-built or open positional values, and any record whose key set never
+   closes. The format grows case by case rather than being designed up front.
 
    Known gap, with a skipped test stating the right expectation: **fn types**
    (`f = fn a: a` publishes `_`, but the identity has a knowable type).

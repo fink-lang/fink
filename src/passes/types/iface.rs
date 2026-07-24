@@ -112,6 +112,10 @@ impl Emitter {
     match ty {
       Type::Wide => None,
       Type::Scalar(k) => Some(scalar_name(*k).to_string()),
+      // The empty record has no fields to indent under a block, and an empty
+      // `type:` block is not valid fink. It is spelled with the explicit
+      // bracket form the block is sugar for: `type: {}`.
+      Type::Rec(fields) if fields.is_empty() => self.declare_inline("type: {}"),
       Type::Rec(fields) => {
         // Resolve field types FIRST: a nested record hoists its own
         // declaration, and it must be declared before the one referring to it.
@@ -125,6 +129,21 @@ impl Emitter {
         }
         // Field types are resolved before interning, so structurally equal
         // types produce an identical body and collapse to one declaration.
+        self.declare("type", body)
+      }
+      // The empty tuple, likewise, is spelled `type: []` -- the bracket form
+      // the positional block is sugar for.
+      Type::Tuple(elems) if elems.is_empty() => self.declare_inline("type: []"),
+      Type::Tuple(elems) => {
+        // A tuple is a positional `type:` -- one element type per line, in
+        // order, no field names (a record has names, a tuple has positions).
+        // Elements resolve first: each may hoist its own declaration, which
+        // must precede this one. Structurally equal tuples (same positions,
+        // same types) produce an identical body and collapse to one decl.
+        let mut body = String::new();
+        for e in elems {
+          body.push_str(&format!("  {}\n", self.type_expr(e)?));
+        }
         self.declare("type", body)
       }
       Type::Union(members) => {
@@ -150,6 +169,22 @@ impl Emitter {
     let id = format!("·T_{}", self.decls.len() + 1);
     self.decls.push(format!("{id} = {kw}:\n{body}"));
     self.interned.insert(body, id.clone());
+    Some(id)
+  }
+
+  /// Declare a hoisted type whose whole right-hand side is a single-line
+  /// expression (`type: []`, `type: {}`), rather than a block with an
+  /// indented body. Interned on the expression so identical ones collapse to
+  /// one declaration, same as `declare`.
+  fn declare_inline(&mut self, expr: &str) -> Option<String> {
+    if let Some(id) = self.interned.get(expr) {
+      return Some(id.clone());
+    }
+    let id = format!("·T_{}", self.decls.len() + 1);
+    // Trailing newline so the uniform per-decl `\n` in `emit` yields the same
+    // blank-line separation a block decl gets from its body's final newline.
+    self.decls.push(format!("{id} = {expr}\n"));
+    self.interned.insert(expr.to_string(), id.clone());
     Some(id)
   }
 }

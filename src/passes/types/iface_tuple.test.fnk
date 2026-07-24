@@ -1,0 +1,305 @@
+{test, equals, snapshot} = import 'std/testing.fnk'
+{ƒink} = import 'fink/blocks.fnk'
+{types} = import 'fink/compile.fnk'
+
+
+---
+Tuple types in the emitted interface.
+
+A `[...]` narrows to a TUPLE when its size is known -- positions are then
+enumerable, so each has its own type. Size, not homogeneity, is the sole
+discriminator: `[1, 2, 3]` is a 3-tuple despite being all-int. A `[...]` whose
+size never pins is not a tuple (it has no known bounds); that unbounded case is
+deferred until cross-import resolution lands.
+
+A tuple hoists to a positional `type:` declaration: one element type per line,
+in order, no field names (a record has names, a tuple has positions).
+
+See iface_recs.test.fnk for the interface's shape and conventions.
+---
+
+
+---
+concrete tuples
+---
+
+test 'heterogeneous tuple', fn:
+  types ƒink:
+    t = [1, 'two']
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      str
+
+    t = ·T_1
+
+
+test 'all-int tuple is still a tuple, not a list', fn:
+  types ƒink:
+    t = [1, 2, 3]
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      int
+      int
+
+    t = ·T_1
+
+
+test 'nested tuple hoists inner first', fn:
+  types ƒink:
+    t = [1, ['a', 'b']]
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      str
+      str
+
+    ·T_2 = type:
+      int
+      ·T_1
+
+    t = ·T_2
+
+
+---
+spread -- size is deferred, not decided at capture. A spread whose source
+pins keeps the whole tuple bounded; the source's element types splice in at
+the spread's position, in order.
+---
+
+test 'spread of a pinned tuple stays a tuple', fn:
+  types ƒink:
+    xs = [2, 3]
+    ys = [1, ..xs]
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      int
+
+    ·T_2 = type:
+      int
+      int
+      int
+
+    xs = ·T_1
+    ys = ·T_2
+
+
+test 'spread splices element types in order', fn:
+  types ƒink:
+    xs = ['a', 'b']
+    ys = [1, ..xs, true]
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      str
+      str
+
+    ·T_2 = type:
+      int
+      str
+      str
+      bool
+
+    xs = ·T_1
+    ys = ·T_2
+
+
+test 'spread of an inline tuple', fn:
+  types ƒink:
+    ys = [1, ..[2, 3]]
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      int
+      int
+
+    ys = ·T_1
+
+
+---
+structural identity -- same positions and types share one declaration
+---
+
+test 'two tuples same shape', fn:
+  types ƒink:
+    a = [1, 'x']
+    b = [2, 'y']
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      str
+
+    a = ·T_1
+    b = ·T_1
+
+
+test 'position and type discriminate identity', fn:
+  types ƒink:
+    a = [1, 'x']
+    b = ['x', 1]
+    c = [1, 'y']
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      str
+
+    ·T_2 = type:
+      str
+      int
+
+    a = ·T_1
+    b = ·T_2
+    c = ·T_1
+
+
+---
+positional destructure -- a leaf gets its position's type
+---
+
+test 'destructure binds positional element types', fn:
+  types ƒink:
+    t = [1, 'two']
+    [a, b] = t
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      str
+
+    t = ·T_1
+    a = int
+    b = str
+
+
+test 'head and rest -- rest is the remaining sub-tuple', fn:
+  types ƒink:
+    t = [1, 'two', true]
+    [a, ..rest] = t
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      str
+      bool
+
+    ·T_2 = type:
+      str
+      bool
+
+    t = ·T_1
+    a = int
+    rest = ·T_2
+
+
+test 'head, rest, and tail -- rest is the middle sub-tuple', fn:
+  types ƒink:
+    t = [1, 'two', true, 9]
+    [a, ..mid, z] = t
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      str
+      bool
+      int
+
+    ·T_2 = type:
+      str
+      bool
+
+    t = ·T_1
+    a = int
+    z = int
+    mid = ·T_2
+
+
+---
+match -- arm results union, arm patterns destructure positionally
+---
+
+test 'alternative tuple types via match', fn:
+  --- arms producing different tuples union, exactly as record arms do. ---
+  types ƒink:
+    foo = match bar:
+      true: [1, 2]
+      false: ['a', 'b']
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      int
+
+    ·T_2 = type:
+      str
+      str
+
+    ·T_3 = union:
+      ·T_1
+      ·T_2
+
+    foo = ·T_3
+
+
+test 'same-shape tuple arms collapse to one type', fn:
+  --- structural identity holds through the union: both arms are `[int, str]`,
+      so the result is that one tuple, not a union of twins. ---
+  types ƒink:
+    foo = match bar:
+      true: [1, 'x']
+      false: [2, 'y']
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      str
+
+    foo = ·T_1
+
+
+test 'tuple pattern in a match arm binds element types', fn:
+  --- a positional pattern in an arm destructures the subject tuple: `a` gets
+      position 0's type. ---
+  types ƒink:
+    t = [1, 'two']
+    foo = match t:
+      [a, b]: a
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      str
+
+    t = ·T_1
+    foo = int
+
+
+---
+the empty tuple
+
+An empty `type:` block is not valid fink -- the block form is sugar for a
+bracketed shape (`type: int` is `type: [int]`, `type: foo: 1` is
+`type: {foo: 1}`), and an empty block cannot say which. The empty tuple is
+therefore spelled with the explicit bracket form the block desugars to:
+`type: []`. (`type _` is the UNIT type, a distinct thing.)
+---
+
+test 'bare empty tuple', fn:
+  types ƒink:
+    e = []
+  | equals ?, snapshot ƒink:
+    ·T_1 = type: []
+
+    e = ·T_1
+
+
+test 'destructuring every position leaves the empty tuple', fn:
+  --- `..rest` after the head and tail take every position keeps nothing:
+      `rest` is the empty tuple. ---
+  types ƒink:
+    t = [1, 'two']
+    [a, b, ..rest] = t
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      str
+
+    ·T_2 = type: []
+
+    t = ·T_1
+    a = int
+    b = str
+    rest = ·T_2
