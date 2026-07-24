@@ -209,9 +209,6 @@ skip test 'named sub-destructure via reverse bind', fn:
 
 
 test 'destructure leaf is exported like any binding', fn:
-  --- a module-level destructure leaf reaches the package, so it appears in
-      the interface at its visibility (here `pkg`, unmarked) -- same as a
-      whole binding. ---
   types ƒink:
     r = {a: 1}
     {a} = r

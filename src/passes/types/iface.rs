@@ -42,7 +42,7 @@
 use std::collections::HashMap;
 
 use crate::passes::scopes::Visibility;
-use super::ir::ScalarKind;
+use super::ir::{NodeRef, ScalarKind};
 use super::resolve::{ResolveResult, Type};
 
 /// How an unnarrowed type is spelled. `_` is fink's existing wildcard, so the
@@ -50,7 +50,7 @@ use super::resolve::{ResolveResult, Type};
 const WIDE: &str = "_";
 
 pub fn emit(result: &ResolveResult) -> String {
-  let mut e = Emitter { decls: Vec::new(), interned: HashMap::new() };
+  let mut e = Emitter { decls: Vec::new(), interned: HashMap::new(), vars: HashMap::new() };
 
   // Resolve each export to a type EXPRESSION, hoisting anon records to named
   // declarations as we go.
@@ -71,6 +71,12 @@ pub fn emit(result: &ResolveResult) -> String {
   let mut out = String::new();
   for d in &e.decls {
     out.push_str(d);
+    out.push('\n');
+  }
+  // A blank line separates the hoisted declarations from the export bindings.
+  // Block decls end with their body's newline, so a blank already follows the
+  // last one; a compact variable decl (`·T_N = type _`) does not, so add it.
+  if !e.decls.is_empty() && !out.ends_with("\n\n") {
     out.push('\n');
   }
 
@@ -103,6 +109,12 @@ struct Emitter {
   /// declaration. (A user-declared `type Foo:` is a different matter: it mints
   /// its own identity and must never be merged with a structural twin.)
   interned: HashMap<String, String>,
+  /// Declared type variables, keyed by their IDENTITY (the source node), not
+  /// their body. A variable is a `type _` with no structure, so two distinct
+  /// variables have identical bodies and would collapse under `interned` —
+  /// but they are DIFFERENT types. Identity keeps them apart, and lets the
+  /// same variable (a linked result) reuse its one `·T_N`.
+  vars: HashMap<(NodeRef, u32), String>,
 }
 
 impl Emitter {
@@ -146,6 +158,25 @@ impl Emitter {
         }
         self.declare("type", body)
       }
+      Type::Var(node, slot) => Some(self.declare_var((*node, *slot))),
+      Type::Fn { params, result } => {
+        // A fn type hoists to a `type:` whose body is one `fn` line:
+        // `fn <param types>: <result type>` -- params inline and comma-
+        // separated (the type-position form `fn u8, u8: u8`), result after
+        // the `:`. Param/result types resolve FIRST (each may hoist a variable
+        // or nested type that must precede this decl); a wide one is `_`.
+        let ps: Vec<String> = params
+          .iter()
+          .map(|p| self.type_expr(p).unwrap_or_else(|| WIDE.to_string()))
+          .collect();
+        let r = self.type_expr(result).unwrap_or_else(|| WIDE.to_string());
+        // A nullary fn has no param list before the `:` (`fn: R`).
+        let head = if ps.is_empty() { "fn".to_string() } else { format!("fn {}", ps.join(", ")) };
+        // Rendered inline at the use site (`f = type:\n  fn ...`), not hoisted
+        // to its own `·T_N`: a fn type is spelled where it is used, its
+        // variables and nested types being the parts that hoist.
+        Some(format!("type:\n  {head}: {r}"))
+      }
       Type::Union(members) => {
         // Members resolve first, for the same reason record fields do: each
         // may hoist its own declaration, which must precede the union's.
@@ -170,6 +201,23 @@ impl Emitter {
     self.decls.push(format!("{id} = {kw}:\n{body}"));
     self.interned.insert(body, id.clone());
     Some(id)
+  }
+
+  /// Declare a type variable `·T_N = type _`, keyed by its identity so the
+  /// same variable reuses one declaration and two distinct variables stay
+  /// apart (their bodies are identical, so body-interning would wrongly merge
+  /// them). Returns the `·T_N` reference for the use site.
+  fn declare_var(&mut self, id: (NodeRef, u32)) -> String {
+    if let Some(name) = self.vars.get(&id) {
+      return name.clone();
+    }
+    let name = format!("·T_{}", self.decls.len() + 1);
+    // No trailing blank line: variable declarations are one-liners and list
+    // compactly, unlike a block type whose body's final newline plus the
+    // per-decl newline yields a separating blank.
+    self.decls.push(format!("{name} = type _"));
+    self.vars.insert(id, name.clone());
+    name
   }
 
   /// Declare a hoisted type whose whole right-hand side is a single-line

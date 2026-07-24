@@ -4,18 +4,9 @@
 
 
 ---
-Tuple types in the emitted interface.
-
-A `[...]` narrows to a TUPLE when its size is known -- positions are then
-enumerable, so each has its own type. Size, not homogeneity, is the sole
-discriminator: `[1, 2, 3]` is a 3-tuple despite being all-int. A `[...]` whose
-size never pins is not a tuple (it has no known bounds); that unbounded case is
-deferred until cross-import resolution lands.
-
-A tuple hoists to a positional `type:` declaration: one element type per line,
-in order, no field names (a record has names, a tuple has positions).
-
-See iface_recs.test.fnk for the interface's shape and conventions.
+Tuple types in the emitted interface. A `[...]` of known size hoists to a
+positional `type:` (one element type per line); an unbounded one is a list, not
+a tuple. See iface_recs.test.fnk for the interface's shape and conventions.
 ---
 
 
@@ -62,9 +53,7 @@ test 'nested tuple hoists inner first', fn:
 
 
 ---
-spread -- size is deferred, not decided at capture. A spread whose source
-pins keeps the whole tuple bounded; the source's element types splice in at
-the spread's position, in order.
+spread
 ---
 
 test 'spread of a pinned tuple stays a tuple', fn:
@@ -215,7 +204,6 @@ match -- arm results union, arm patterns destructure positionally
 ---
 
 test 'alternative tuple types via match', fn:
-  --- arms producing different tuples union, exactly as record arms do. ---
   types ƒink:
     foo = match bar:
       true: [1, 2]
@@ -237,8 +225,6 @@ test 'alternative tuple types via match', fn:
 
 
 test 'same-shape tuple arms collapse to one type', fn:
-  --- structural identity holds through the union: both arms are `[int, str]`,
-      so the result is that one tuple, not a union of twins. ---
   types ƒink:
     foo = match bar:
       true: [1, 'x']
@@ -252,8 +238,6 @@ test 'same-shape tuple arms collapse to one type', fn:
 
 
 test 'tuple pattern in a match arm binds element types', fn:
-  --- a positional pattern in an arm destructures the subject tuple: `a` gets
-      position 0's type. ---
   types ƒink:
     t = [1, 'two']
     foo = match t:
@@ -268,13 +252,7 @@ test 'tuple pattern in a match arm binds element types', fn:
 
 
 ---
-the empty tuple
-
-An empty `type:` block is not valid fink -- the block form is sugar for a
-bracketed shape (`type: int` is `type: [int]`, `type: foo: 1` is
-`type: {foo: 1}`), and an empty block cannot say which. The empty tuple is
-therefore spelled with the explicit bracket form the block desugars to:
-`type: []`. (`type _` is the UNIT type, a distinct thing.)
+the empty tuple -- `type: []`, since an empty `type:` block is not valid fink
 ---
 
 test 'bare empty tuple', fn:
@@ -287,8 +265,6 @@ test 'bare empty tuple', fn:
 
 
 test 'destructuring every position leaves the empty tuple', fn:
-  --- `..rest` after the head and tail take every position keeps nothing:
-      `rest` is the empty tuple. ---
   types ƒink:
     t = [1, 'two']
     [a, b, ..rest] = t

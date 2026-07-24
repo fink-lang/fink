@@ -48,8 +48,6 @@ test 'pub binding is marked pub, package binding is unmarked', fn:
 
 
 test 'standalone pub raises a prior binding in the interface', fn:
-  --- `pub n` after the binding publishes it, same as a `pub` prefix on the
-      bind itself. ---
   types ƒink:
     n = 42
     pub n
@@ -58,8 +56,6 @@ test 'standalone pub raises a prior binding in the interface', fn:
 
 
 test 'pub marks every leaf of a destructure', fn:
-  --- `pub` marks the binding whatever it binds, so a destructure publishes
-      every leaf at `pub`; an unmarked destructure publishes them at `pkg`. ---
   types ƒink:
     p = {a: 1, b: 'two'}
     pub {a, b} = p

@@ -33,6 +33,19 @@ pub enum Type {
   /// all-int `[1, 2, 3]` is a 3-tuple. An unbounded `[...]` is a list, not a
   /// tuple.
   Tuple(Vec<Type>),
+  /// A function: a known arity (one `params` entry per parameter) and a
+  /// result. Params are a positional destructure of the arg-tuple and the
+  /// result is the body's type. Arity alone is a real fact, so a fn is
+  /// published even before anything narrows.
+  Fn { params: Vec<Type>, result: Box<Type> },
+  /// A type VARIABLE: an unknown type that is nonetheless TRACKED, so the same
+  /// variable appearing twice means "the same type". Distinct from `Wide`,
+  /// which is untracked (inference gave up). Identity is `(origin node, slot)`
+  /// -- e.g. a fn's node with slot `0..arity` for params and `arity` for the
+  /// result -- so two params yield two variables. A later narrowing that links
+  /// a result to a param will hand back that PARAM's identity, collapsing them
+  /// to one variable. Published as `·T_N = type _`.
+  Var(NodeRef, u32),
   /// Several alternatives, none of which subsumes the others — the value is
   /// one of them, and which one is not statically known.
   ///
@@ -119,8 +132,7 @@ impl Resolver<'_> {
         Shape::Scalar(k) => Type::Scalar(*k),
         Shape::Rec(keys) => self.rec_type(node, keys, depth),
         Shape::Seq(size) => self.tuple_type(node, size, depth),
-        // Fns: not in this slice.
-        _ => Type::Wide,
+        Shape::Fn { params } => self.fn_type(node, params, depth),
       })
       .collect();
     union_of(ts)
@@ -323,6 +335,33 @@ impl Resolver<'_> {
       }
     }
     Type::Tuple(elems)
+  }
+
+  /// A function type: its arity from the param-list `SizeExpr`, its param
+  /// types from the `Elem(i)` param slots (a param list is a positional
+  /// destructure of the arg-tuple, so params attach by position -- the same
+  /// `Elem` edges a tuple uses). Each param is `Wide` until a caller pins it
+  /// (meet-over-callers, a later slice); the result is `Wide` until the body
+  /// flows to it (also later). Arity alone is a real fact, so a fn resolves
+  /// even with every part wide -- a variadic `..args` (symbolic arity) is the
+  /// one case that cannot yet, so it stays wide.
+  fn fn_type(&self, node: NodeRef, params: &SizeExpr, _depth: u32) -> Type {
+    let mut arity: u32 = 0;
+    for term in &params.terms {
+      match term {
+        SizeTerm::Known(k) => arity += k,
+        // Variadic `..args`: symbolic arity -> a later slice (lists).
+        SizeTerm::SizeOf(_) | SizeTerm::Open => return Type::Wide,
+      }
+    }
+
+    // Widest slice: a fresh, independent type VARIABLE per parameter and one
+    // for the result -- nothing linked yet. Identity is `(fn node, slot)`:
+    // slot `i` for param `i`, slot `arity` for the result. Later narrowings
+    // replace a fresh variable with a concrete type (from the body or callers)
+    // or hand back a param's identity where the result returns that param.
+    let param_types: Vec<Type> = (0..arity).map(|i| Type::Var(node, i)).collect();
+    Type::Fn { params: param_types, result: Box::new(Type::Var(node, arity)) }
   }
 
   /// Position -> the node supplying it, from this value's inbound `Elem`
