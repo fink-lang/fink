@@ -123,6 +123,17 @@ impl Resolver<'_> {
       return self.slice_type(src, slice, depth);
     }
 
+    // A call site's type is its callee's RESULT: `r = f 5` is whatever `f`
+    // returns. Follow the `Callee` edge to the function, resolve it, and take
+    // its result. (The arg-tuple the site constructs meets the callee's params
+    // -- meet-over-callers -- but that narrows the PARAMS, a later slice; the
+    // site's own type is the result.)
+    if let Some(callee) = self.callee(node)
+      && let Type::Fn { result, .. } = self.type_of(callee, depth + 1)
+    {
+      return *result;
+    }
+
     let Some(shapes) = self.shapes.get(&key(node)) else {
       return Type::Wide;
     };
@@ -147,6 +158,16 @@ impl Resolver<'_> {
       .filter(|e| e.to == node && matches!(e.kind, EdgeKind::Flow))
       .map(|e| e.from)
       .collect()
+  }
+
+  /// The function called at `node` (a call site), from its `Callee` edge.
+  fn callee(&self, node: NodeRef) -> Option<NodeRef> {
+    self
+      .graph
+      .edges
+      .iter()
+      .find(|e| e.to == node && matches!(e.kind, EdgeKind::Callee))
+      .map(|e| e.from)
   }
 
   /// The single slice edge carving `node` out of a source, if there is one.

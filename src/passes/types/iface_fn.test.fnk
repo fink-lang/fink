@@ -103,3 +103,37 @@ test 'returns a match union', fn:
       fn ·T_1: ·T_2
 
 
+---
+call site -- its type is the callee's result
+---
+
+test 'call result is the return type', fn:
+  types ƒink:
+    f = fn a:
+      42
+    r = f 5
+  | equals ?, snapshot ƒink:
+    ·T_1 = type _
+
+    f = type:
+      fn ·T_1: int
+    r = int
+
+
+test 'field access on a call result', fn:
+  types ƒink:
+    f = fn a:
+      {x: 1}
+    r = f 5
+    y = r.x
+  | equals ?, snapshot ƒink:
+    ·T_1 = type _
+    ·T_2 = type:
+      x: int
+
+    f = type:
+      fn ·T_1: ·T_2
+    r = ·T_2
+    y = int
+
+
