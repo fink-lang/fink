@@ -159,6 +159,39 @@ test 'destructure binds positional element types', fn:
     b = str
 
 
+---
+index select -- `t.(i)` yields the element type at position i
+---
+
+test 'index select yields the position type', fn:
+  types ƒink:
+    t = [1, 'two']
+    x = t.(0)
+    y = t.(1)
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      str
+
+    t = ·T_1
+    x = int
+    y = str
+
+
+test 'negative index counts from the end', fn:
+  types ƒink:
+    t = [1, 'two', true]
+    x = t.(-1)
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      str
+      bool
+
+    t = ·T_1
+    x = bool
+
+
 test 'head and rest -- rest is the remaining sub-tuple', fn:
   types ƒink:
     t = [1, 'two', true]

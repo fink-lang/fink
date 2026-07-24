@@ -94,6 +94,22 @@ impl<'src> Ctx<'_, 'src> {
     &self.ast.nodes.get(id).kind
   }
 
+  /// A constant positional index written as `t.(i)`: the `(..)` group wraps an
+  /// integer literal, which we parse to a signed index (negative counts from
+  /// the end, like a destructure's back-anchored leaf). `None` for a computed
+  /// or non-decimal index -- those are not a static position. Parsing a source
+  /// literal into a typed index is input parsing, not stringly-typed logic.
+  fn int_index(&self, rhs: AstId) -> Option<i32> {
+    let inner = match self.kind(rhs) {
+      NodeKind::Group { inner, .. } => *inner,
+      _ => return None,
+    };
+    match self.kind(inner) {
+      NodeKind::LitInt(s) => s.replace('_', "").parse::<i32>().ok(),
+      _ => None,
+    }
+  }
+
   fn edge(&mut self, from: NodeRef, to: NodeRef, kind: EdgeKind, origin: AstId) {
     self.edges.push(Edge { from, to, kind, origin });
   }
@@ -421,12 +437,17 @@ impl<'src> Ctx<'_, 'src> {
           self.seq_pattern(&ps, args, params);
         }
 
-        // The result node collects the body's value (its last expression). The
-        // flow from body to result is a later slice; for now the result is an
-        // untethered node, so it resolves to a fresh variable.
+        // The result node collects the body's value: its LAST expression flows
+        // in (earlier statements are walked for their own binds/effects but
+        // their value is discarded). So the result type is the body's type --
+        // a scalar, record, tuple, or match union, all resolved already.
         let result = self.anon();
+        let mut last = None;
         for &b in body.items.iter() {
-          self.stmt(b);
+          last = Some(self.stmt_value(b));
+        }
+        if let Some(v) = last {
+          self.edge(v, result, EdgeKind::Flow, id);
         }
 
         self.shape(me, Shape::Fn { args, result }, id);
@@ -482,19 +503,23 @@ impl<'src> Ctx<'_, 'src> {
 
       NodeKind::Member { lhs, rhs, .. } => {
         let src = self.expr(lhs);
-        // `r.x` demands field x — a lower bound on the source, recorded as a
-        // select slice.
-        if let NodeKind::Ident(field) = self.kind(rhs) {
-          let field = field.to_string();
-          self.edge(
-            src,
-            me,
-            EdgeKind::Slice(Slice::Select(Keys::Names(vec![field]))),
-            id,
-          );
-        } else {
-          self.expr(rhs);
-          self.edge(src, me, EdgeKind::Flow, id);
+        // `r.x` demands field x; `t.(i)` demands position i -- each a lower
+        // bound on the source, recorded as a select slice (by name for a
+        // record, by index for a positional). A signed literal index counts
+        // from the end, mirroring a destructure's back-anchored leaves.
+        match self.kind(rhs) {
+          NodeKind::Ident(field) => {
+            let field = field.to_string();
+            self.edge(src, me, EdgeKind::Slice(Slice::Select(Keys::Names(vec![field]))), id);
+          }
+          _ if self.int_index(rhs).is_some() => {
+            let idx = self.int_index(rhs).unwrap();
+            self.edge(src, me, EdgeKind::Slice(Slice::Select(Keys::Indices(vec![idx]))), id);
+          }
+          _ => {
+            self.expr(rhs);
+            self.edge(src, me, EdgeKind::Flow, id);
+          }
         }
         me
       }
