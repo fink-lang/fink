@@ -57,6 +57,37 @@ test 'single binding', fn:
       bind 0, 'x', pkg
 
 
+test 'pub binding raises visibility', fn:
+  scope ƒink:
+    pub foo = 1
+  | equals ?, snapshot ƒink:
+    scope 5, 'module',
+      bind 1, 'foo', pub
+
+
+test 'pub destructure raises all leaves', fn:
+  scope ƒink:
+    pub {x, y} = p
+  | equals ?, snapshot ƒink:
+    scope 7, 'module',
+      bind 1, 'x', pub
+      bind 2, 'y', pub
+      unresolved 'p'
+
+
+# A standalone `pub foo` statement (module level only) raises the
+# visibility of an already-bound name to `pub`. `foo` must be bound
+# beforehand (a prior binding or an import); `pub foo` is a visibility
+# directive, not a value reference -- it emits no `ref` events.
+test 'standalone pub raises a bound name', fn:
+  scope ƒink:
+    foo = 1
+    pub foo
+  | equals ?, snapshot ƒink:
+    scope 6, 'module',
+      bind 0, 'foo', pub
+
+
 test 'nested bind in rhs is sequential', fn:
   scope ƒink:
     foo = spam = 1

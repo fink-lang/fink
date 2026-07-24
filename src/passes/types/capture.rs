@@ -71,8 +71,22 @@ struct Ctx<'a, 'src> {
   def_sites: HashMap<u32, BindId>,
   edges: Vec<Edge>,
   shapes: Vec<(NodeRef, Alt)>,
-  exports: Vec<(String, NodeRef)>,
+  exports: Vec<(String, NodeRef, Visibility)>,
   anon_count: u32,
+}
+
+/// If `id` is a `pub` marker wrapper `Apply(Ident "pub", [inner])`, return the
+/// inner AstId; otherwise return `id`. A user-written `pub foo = ...` parses
+/// with this wrapper on the bind LHS; it is transparent to capture (the export
+/// intent it carries lives on scope visibility).
+fn unwrap_modifier_lhs(ast: &Ast<'_>, id: AstId) -> AstId {
+  if let NodeKind::Apply { func, args } = &ast.nodes.get(id).kind
+    && args.items.len() == 1
+    && matches!(&ast.nodes.get(*func).kind, NodeKind::Ident("pub"))
+  {
+    return args.items[0];
+  }
+  id
 }
 
 impl<'src> Ctx<'_, 'src> {
@@ -124,8 +138,15 @@ impl<'src> Ctx<'_, 'src> {
   }
 
   /// `lhs = rhs`. The LHS is a plain name or a destructure pattern; whether
-  /// each bound name is exported is read from scope visibility, not the AST.
+  /// each bound name is exported -- and how far it reaches -- is read from
+  /// scope visibility, not the AST.
   fn bind(&mut self, lhs: AstId, rhs: AstId, origin: AstId) {
+    // Peel a `pub` marker wrapper: a user-written `pub foo = ...` parses to
+    // `Bind{lhs: Apply(pub,[foo]), rhs}`. The wrapper is transparent here --
+    // the export intent it carries is already recorded on scope visibility --
+    // so unwrap to the real LHS. Without this, `pub foo` would fail the
+    // `Ident` match below and vanish from the interface.
+    let lhs = unwrap_modifier_lhs(self.ast, lhs);
     let value = self.expr(rhs);
 
     // A plain-Ident LHS is an export when scopes marks it non-`Local` (i.e.
@@ -133,23 +154,26 @@ impl<'src> Ctx<'_, 'src> {
     // leaves become exports the same way if any consumer reads them, but the
     // interface currently publishes only whole-binding exports.
     if let NodeKind::Ident(name) = self.kind(lhs)
-      && self.is_exported(lhs)
+      && let Some(vis) = self.export_vis(lhs)
       && let Some(node) = self.resolved(lhs)
     {
-      self.exports.push((name.to_string(), node));
+      self.exports.push((name.to_string(), node, vis));
     }
 
     self.pattern(lhs, value, origin);
   }
 
-  /// Whether the binding at site `id` leaves the module -- read from scope
-  /// visibility (`vis != Local`), the same signal CPS uses to decide exports.
-  fn is_exported(&self, id: AstId) -> bool {
+  /// The visibility with which the binding at site `id` leaves the module,
+  /// or `None` if it does not leave (module-local). Read from scope
+  /// visibility -- the same signal CPS uses to decide exports. `Package` and
+  /// `Public` both export; the interface renders the distinction (`pub` vs
+  /// unmarked).
+  fn export_vis(&self, id: AstId) -> Option<Visibility> {
     self
       .def_sites
       .get(&id.0)
-      .map(|&bid| self.scope.binds.get(bid).vis != Visibility::Local)
-      .unwrap_or(false)
+      .map(|&bid| self.scope.binds.get(bid).vis)
+      .filter(|&vis| vis != Visibility::Local)
   }
 
   // -------------------------------------------------------------------------

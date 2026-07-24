@@ -21,7 +21,7 @@
 
 use crate::ast::{Ast, AstId, CmpPart, Node, NodeKind};
 use crate::propgraph::PropGraph;
-use crate::passes::scopes::{BindId, BindInfo, BindOrigin, ScopeResult, Visibility};
+use crate::passes::scopes::{BindId, BindInfo, BindOrigin, ScopeId, ScopeInfo, ScopeKind, ScopeResult, Visibility};
 use super::ir::{
   Arg, Bind, BindNode, BuiltIn, Callable, Cont, ContKind, CpsFnKind, CpsId, CpsResult,
   Expr, ExprKind, PanicReason, Ref, Lit, IntWidth, FloatWidth, Param, Val, ValKind,
@@ -48,6 +48,10 @@ pub struct Gen<'scope, 'src> {
   resolution: &'scope PropGraph<AstId, Option<BindId>>,
   /// Scope binds: BindId → BindInfo. Used to detect builtins.
   binds: &'scope PropGraph<BindId, BindInfo>,
+  /// Scope tree: ScopeId → ScopeInfo. Used to classify a resolved binding's
+  /// scope kind (e.g. whether a standalone `pub foo` directive sits at module
+  /// scope, the only place it is valid).
+  scopes: &'scope PropGraph<ScopeId, ScopeInfo>,
   /// The current continuation — the `·ƒ_cont` in scope for the current function body.
   /// Set to the module-level cont at transform start; swapped per LetFn scope.
   cont: CpsId,
@@ -88,12 +92,30 @@ impl<'scope, 'src> Gen<'scope, 'src> {
       _ => ast.root,
     };
     let cont_id: CpsId = origin.push(Some(ret_origin));
-    Gen { ast, origin, bind_to_cps, bind_site_to_cps, resolution: &scope.resolution, binds: &scope.binds, cont: cont_id, src }
+    Gen { ast, origin, bind_to_cps, bind_site_to_cps, resolution: &scope.resolution, binds: &scope.binds, scopes: &scope.scopes, cont: cont_id, src }
   }
 
   /// Look up a node in the AST.
   fn node(&self, id: AstId) -> &Node<'src> {
     self.ast.nodes.get(id)
+  }
+
+  /// Whether a standalone `pub <inner>` statement is a valid module-level
+  /// visibility directive (compile it away), as opposed to an erroneous
+  /// `pub` written outside module scope. The scope pass only recognises the
+  /// directive at module scope; there it resolves `inner` to a module-scope
+  /// binding. Elsewhere `pub` is walked as an ordinary call, so we must NOT
+  /// erase the node -- it lowers to the same unresolved-`pub` error both
+  /// passes agree on. Checks that `inner` resolves to a Module-scope binding.
+  fn pub_stmt_is_directive(&self, inner: AstId) -> bool {
+    self
+      .resolution
+      .try_get(inner)
+      .and_then(|opt| *opt)
+      .is_some_and(|bind_id| {
+        let scope = self.binds.get(bind_id).scope;
+        self.scopes.get(scope).kind == ScopeKind::Module
+      })
   }
 
   /// Allocate a fresh cont BindNode, set it as the current cont, and return
@@ -416,6 +438,23 @@ fn lower_seq_with_tail(g: &mut Gen, exprs: &[AstId], tail: Cont) -> Expr {
   let n = exprs.len();
   for (i, &expr_id) in exprs.iter().enumerate() {
     let is_last = i + 1 == n;
+    // Standalone `pub foo` statement -- a `pub` marker re-flagging an
+    // already-bound name as public. Valid only at module scope, where the
+    // scope pass raised `foo`'s visibility and resolved the inner ref; the
+    // export intent then rides on scope visibility (realised by `·ƒexport`),
+    // so `pub` has no residual meaning to lower and is compiled away (a
+    // non-last statement is a pure no-op; the last one peels to its inner ref
+    // so the module still returns that value). Outside module scope the inner
+    // ref is unresolved (scopes rejected the `pub`) -- leave the node intact
+    // so it lowers to the same unresolved-call error both passes agree on.
+    let expr_id = if let Some(inner) = pub_stmt_inner(g.ast, expr_id)
+      && g.pub_stmt_is_directive(inner)
+    {
+      if !is_last { continue; }
+      inner
+    } else {
+      expr_id
+    };
     let o = Some(expr_id);
     if is_last {
       let (val, pending) = lower(g, expr_id);
@@ -480,6 +519,10 @@ fn lower_bind_stmt(
   rhs: AstId,
   origin: Option<AstId>,
 ) -> Vec<Pending> {
+  // Peel the `pub` marker wrapper from the LHS, if present. See
+  // `unwrap_modifier_lhs`: the wrapper is transparent to CPS; export intent
+  // rides on scope visibility, not the wrapper.
+  let lhs = unwrap_modifier_lhs(g.ast, lhs);
   let (val, mut pending) = lower_bind_rhs(g, lhs, rhs);
   match &g.node(lhs).kind {
     NodeKind::Wildcard => {
@@ -526,9 +569,11 @@ fn lower_bind(
   rhs: AstId,
   origin: Option<AstId>,
 ) -> Lower {
-  // Peel the synthetic `pub` modifier wrapper from the LHS, if present.
-  // CPS lowering does not decide exports: `collect_module_exports` reads
-  // scope visibility and `inject_export_calls` emits the `·ƒexport` sites.
+  // Peel the `pub` marker wrapper from the LHS, if present. CPS lowering
+  // does not decide exports: `collect_module_exports` reads scope
+  // visibility and `inject_export_calls` emits the `·ƒexport` sites; the
+  // wrapper is transparent here (see `unwrap_modifier_lhs`).
+  let lhs = unwrap_modifier_lhs(g.ast, lhs);
   let (val, mut pending) = lower_bind_rhs(g, lhs, rhs);
   match &g.node(lhs).kind {
     NodeKind::Wildcard => {
@@ -2468,6 +2513,9 @@ fn walk_bind_lhs(
   bind_site_to_cps: &std::collections::HashMap<u32, CpsId>,
   out: &mut Vec<(CpsId, String)>,
 ) {
+  // Peel the `pub` marker wrapper if present -- the inner subtree is the
+  // real bind LHS for module-locals naming (see `unwrap_modifier_lhs`).
+  let id = unwrap_modifier_lhs(ast, id);
   let kind = ast.nodes.get(id).kind.clone();
   match kind {
     NodeKind::Ident(name) => {
@@ -4264,6 +4312,38 @@ fn lower_typed_destructure(
 
 /// Extract the binding AstId from a pattern LHS.
 /// Recurses through nested InfixOps to find the innermost ident.
+/// If `id` is a `pub` marker wrapper `Apply(Ident "pub", [inner])`, return
+/// the inner AstId; otherwise return `id` unchanged. A user-written
+/// `pub foo = ...` parses to `Bind{lhs: Apply(pub,[foo]), rhs}` -- the `pub`
+/// wrapper is transparent to CPS lowering (the inner subtree is the real
+/// bind LHS). The export intent is carried separately by scope visibility,
+/// read by `collect_module_exports` and realised by `inject_export_calls`;
+/// CPS just peels the wrapper so the inner name gets a slot.
+fn unwrap_modifier_lhs(ast: &Ast<'_>, id: AstId) -> AstId {
+  if let NodeKind::Apply { func, args } = &ast.nodes.get(id).kind
+    && args.items.len() == 1
+    && matches!(&ast.nodes.get(*func).kind, NodeKind::Ident("pub"))
+  {
+    return args.items[0];
+  }
+  id
+}
+
+/// If `id` is a standalone `pub <expr>` statement (`Apply(Ident "pub",
+/// [inner])`), return `Some(inner)`; otherwise `None`. Distinct from
+/// `unwrap_modifier_lhs` (which peels a bind LHS): this recognises the
+/// wrapper occupying a whole statement slot so the seq lowering can compile
+/// it away -- the export is already carried by scope visibility.
+fn pub_stmt_inner(ast: &Ast<'_>, id: AstId) -> Option<AstId> {
+  if let NodeKind::Apply { func, args } = &ast.nodes.get(id).kind
+    && args.items.len() == 1
+    && matches!(&ast.nodes.get(*func).kind, NodeKind::Ident("pub"))
+  {
+    return Some(args.items[0]);
+  }
+  None
+}
+
 fn extract_bind_ast_id(g: &Gen, id: AstId) -> AstId {
   match &g.node(id).kind {
     NodeKind::Ident(_) => id,

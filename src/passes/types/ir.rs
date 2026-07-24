@@ -23,7 +23,7 @@
 //!   capture records every alternative with its origin. It does not meet them.
 
 use crate::ast::AstId;
-use crate::passes::scopes::BindId;
+use crate::passes::scopes::{BindId, Visibility};
 
 // ---------------------------------------------------------------------------
 // Node space
@@ -313,9 +313,10 @@ pub struct CaptureResult {
   /// Shape alternatives per node. Never joined — a node with two entries has
   /// two alternatives, and that IS the fact.
   pub shapes: Vec<(NodeRef, Alt)>,
-  /// Nodes that are module exports, per the implicit-`pub` marker desugar
-  /// injects. Interface emission keys off these, not "all top-level names".
-  pub exports: Vec<(String, NodeRef)>,
+  /// Nodes that are module exports, with the visibility each reaches (read
+  /// from scope). Interface emission keys off these, not "all top-level
+  /// names", and renders the `Public`/`Package` distinction.
+  pub exports: Vec<(String, NodeRef, Visibility)>,
   /// How many anon nodes were minted.
   pub anon_count: u32,
 }

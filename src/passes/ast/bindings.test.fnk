@@ -507,3 +507,47 @@ test 'implicit wildcard in fn params', fn:
           Wildcard
           Ident 'c'
         Ident 'c'
+
+
+---
+pub marker
+---
+
+test 'pub binding', fn:
+  ast ƒink:
+    pub foo = 1
+  | equals ?, snapshot ƒink:
+    Module
+      Bind '=',
+        Apply
+          Ident 'pub'
+          Ident 'foo'
+        LitInt '1'
+
+
+test 'pub destructure binding', fn:
+  ast ƒink:
+    pub {x, y} = p
+  | equals ?, snapshot ƒink:
+    Module
+      Bind '=',
+        Apply
+          Ident 'pub'
+          LitRec '{..}',
+            Ident 'x'
+            Ident 'y'
+        Ident 'p'
+
+
+test 'standalone pub statement', fn:
+  ast ƒink:
+    foo = 1
+    pub foo
+  | equals ?, snapshot ƒink:
+    Module
+      Bind '=',
+        Ident 'foo'
+        LitInt '1'
+      Apply
+        Ident 'pub'
+        Ident 'foo'

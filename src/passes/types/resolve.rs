@@ -19,6 +19,7 @@
 
 use std::collections::HashMap;
 
+use crate::passes::scopes::Visibility;
 use super::ir::*;
 
 /// A resolved type, in the subset the interface can currently spell.
@@ -41,9 +42,10 @@ pub enum Type {
   Wide,
 }
 
-/// What resolve produces: a type per exported name, in source order.
+/// What resolve produces: a type and visibility per exported name, in source
+/// order.
 pub struct ResolveResult {
-  pub exports: Vec<(String, Type)>,
+  pub exports: Vec<(String, Type, Visibility)>,
 }
 
 pub fn resolve(graph: &CaptureResult) -> ResolveResult {
@@ -52,7 +54,7 @@ pub fn resolve(graph: &CaptureResult) -> ResolveResult {
     exports: graph
       .exports
       .iter()
-      .map(|(name, node)| (name.clone(), r.type_of(*node, 0)))
+      .map(|(name, node, vis)| (name.clone(), r.type_of(*node, 0), *vis))
       .collect(),
   }
 }

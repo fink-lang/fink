@@ -206,8 +206,7 @@ impl<'src> Ctx<'src> {
     }
   }
 
-  fn push_bind(&mut self, scope: ScopeId, name: &str, origin: BindOrigin) -> BindId {
-    let vis = self.default_vis(scope);
+  fn push_bind(&mut self, scope: ScopeId, name: &str, origin: BindOrigin, vis: Visibility) -> BindId {
     let id = self.binds.push(BindInfo {
       scope,
       name: name.to_string(),
@@ -222,8 +221,7 @@ impl<'src> Ctx<'src> {
   /// Pre-register a binding for mutual recursion (module scope).
   /// Adds to name_stack for resolution but does NOT emit a bind event —
   /// the event is emitted later when the binding is encountered during walk.
-  fn pre_register_bind(&mut self, scope: ScopeId, name: &str, origin: BindOrigin) -> BindId {
-    let vis = self.default_vis(scope);
+  fn pre_register_bind(&mut self, scope: ScopeId, name: &str, origin: BindOrigin, vis: Visibility) -> BindId {
     let id = self.binds.push(BindInfo {
       scope,
       name: name.to_string(),
@@ -321,6 +319,31 @@ impl<'src> Ctx<'src> {
       bind_id: BindId(u32::MAX),
       depth: 0,
       ast_id: ref_ast_id,
+    }));
+  }
+
+  /// Raise the visibility of an already-bound module-level name to `Public`.
+  /// Backs a standalone `pub foo` statement: `foo` must already be bound
+  /// (a prior binding or an import) at module scope. Emits an `Unresolved`
+  /// ref event if no such binding exists, matching how a value reference to
+  /// an unbound name surfaces. Emits no `Ref` event -- `pub foo` is a
+  /// visibility directive, not a value use.
+  fn raise_vis_to_public(&mut self, name: &str, ast_id: AstId, scope: ScopeId) {
+    for i in (0..self.name_stack.len()).rev() {
+      let (bind_name, bind_id, bind_scope) = &self.name_stack[i];
+      if bind_name == name && self.scopes.get(*bind_scope).kind == ScopeKind::Module {
+        let bind_id = *bind_id;
+        self.binds.get_mut(bind_id).vis = Visibility::Public;
+        self.resolution.set(ast_id, Some(bind_id));
+        return;
+      }
+    }
+    self.scope_events.get_mut(scope).push(ScopeEvent::Ref(RefInfo {
+      kind: RefKind::Unresolved,
+      name: name.to_string(),
+      bind_id: BindId(u32::MAX),
+      depth: 0,
+      ast_id,
     }));
   }
 
@@ -510,83 +533,113 @@ fn pre_register_pattern_binds<'src>(ast: &Ast<'src>, id: AstId, scope: ScopeId, 
 }
 
 fn register_pattern_binds_inner<'src>(ast: &Ast<'src>, id: AstId, scope: ScopeId, ctx: &mut Ctx<'src>, pre_register: bool) {
+  let vis = ctx.default_vis(scope);
+  register_pattern_binds_vis(ast, id, scope, ctx, pre_register, vis);
+}
+
+/// As `register_pattern_binds_inner`, but with an explicit leaf visibility --
+/// used to propagate `Public` down from a `pub` marker. Every recursive arm
+/// carries `vis` forward unchanged; only the `pub` head raises it.
+fn register_pattern_binds_vis<'src>(
+  ast: &Ast<'src>,
+  id: AstId,
+  scope: ScopeId,
+  ctx: &mut Ctx<'src>,
+  pre_register: bool,
+  vis: Visibility,
+) {
   // Clone the kind for match to avoid holding a borrow of `ast` across recursive calls.
   let kind = ast.nodes.get(id).kind.clone();
   match kind {
     NodeKind::Ident(name) => {
       let origin = BindOrigin::Ast(id);
       if pre_register {
-        ctx.pre_register_bind(scope, name, origin);
+        ctx.pre_register_bind(scope, name, origin, vis);
       } else {
-        ctx.push_bind(scope, name, origin);
+        ctx.push_bind(scope, name, origin, vis);
       }
     }
     NodeKind::SynthIdent(n) => {
       let name = format!("·$_{n}");
       let origin = BindOrigin::Ast(id);
       if pre_register {
-        ctx.pre_register_bind(scope, &name, origin);
+        ctx.pre_register_bind(scope, &name, origin, vis);
       } else {
-        ctx.push_bind(scope, &name, origin);
+        ctx.push_bind(scope, &name, origin, vis);
       }
     }
     // Destructuring patterns: [a, b] = ..., {x, y} = ...
+    //
+    // Leaves register through the EMITTING (`pre_register = false`) path
+    // regardless of the incoming flag -- a destructure's binds emit their
+    // event during the phase-1 walk, not phase 2. Preserve that, carrying vis.
     NodeKind::LitSeq { items, .. } | NodeKind::LitRec { items, .. }
     | NodeKind::Patterns(items) => {
       for &item_id in items.items.iter() {
-        register_pattern_binds(ast, item_id, scope, ctx);
+        register_pattern_binds_vis(ast, item_id, scope, ctx, false, vis);
       }
     }
     NodeKind::Spread { inner: Some(inner_id), .. } => {
-      register_pattern_binds(ast, inner_id, scope, ctx);
+      register_pattern_binds_vis(ast, inner_id, scope, ctx, false, vis);
     }
     NodeKind::Bind { lhs, rhs, .. } => {
       // Substructure-bind in pattern: `{foo = spam: {bar}}` / `[foo = [bar]]` —
       // lhs binds the matched value, rhs is the sub-pattern (which introduces its
       // own binds). Left-mirror of BindRight.
-      register_pattern_binds_inner(ast, lhs, scope, ctx, pre_register);
-      register_pattern_binds_inner(ast, rhs, scope, ctx, pre_register);
+      register_pattern_binds_vis(ast, lhs, scope, ctx, pre_register, vis);
+      register_pattern_binds_vis(ast, rhs, scope, ctx, pre_register, vis);
     }
     NodeKind::BindRight { lhs, rhs, .. } => {
       // `foo |= [bar, spam]` — lhs binds the whole value, rhs destructures it.
-      register_pattern_binds_inner(ast, lhs, scope, ctx, pre_register);
-      register_pattern_binds_inner(ast, rhs, scope, ctx, pre_register);
+      register_pattern_binds_vis(ast, lhs, scope, ctx, pre_register, vis);
+      register_pattern_binds_vis(ast, rhs, scope, ctx, pre_register, vis);
     }
     NodeKind::InfixOp { lhs, .. } => {
       // Guard pattern: `a > 0` — lhs holds the binding Ident; rhs is the guard value.
       // Only the lhs side introduces a binding.
-      register_pattern_binds_inner(ast, lhs, scope, ctx, pre_register);
+      register_pattern_binds_vis(ast, lhs, scope, ctx, pre_register, vis);
+    }
+    // `pub <pattern>` — the userland marker that a binding is part of the
+    // package's public API. It wraps the whole pattern; its leaves bind with
+    // `Public` visibility. Distinguished from a guard / nominal pattern (below)
+    // by the `pub` head.
+    NodeKind::Apply { func, args }
+      if matches!(ast.nodes.get(func).kind, NodeKind::Ident("pub"))
+        && args.items.len() == 1 =>
+    {
+      register_pattern_binds_vis(ast, args.items[0], scope, ctx, pre_register, Visibility::Public);
     }
     NodeKind::Apply { args, .. } => {
-      // Predicate/constructor pattern: `is_even y`, `Ok b` — func is a reference, args are bindings.
+      // Predicate/constructor pattern: `is_even y`, `Ok b`, `Foo{bar}` — func is
+      // a reference, args are bindings.
       for &arg_id in args.items.iter() {
-        register_pattern_binds_inner(ast, arg_id, scope, ctx, pre_register);
+        register_pattern_binds_vis(ast, arg_id, scope, ctx, pre_register, vis);
       }
     }
     NodeKind::Group { inner, .. } => {
       // Parenthesized pattern: `(bool v) = x` / `(Foo bar) = x` — the parens
       // are the escape hatch keeping a typed destructure a bind; transparent
       // to binding registration, so recurse on the inner pattern.
-      register_pattern_binds_inner(ast, inner, scope, ctx, pre_register);
+      register_pattern_binds_vis(ast, inner, scope, ctx, pre_register, vis);
     }
     NodeKind::Arm { body, .. } => {
       // Record field rename pattern in a LitRec: `y: z` — lhs is the field key (a ref),
       // body items are the binding targets.
       for &item_id in body.items.iter() {
-        register_pattern_binds_inner(ast, item_id, scope, ctx, pre_register);
+        register_pattern_binds_vis(ast, item_id, scope, ctx, pre_register, vis);
       }
     }
     NodeKind::NamedValue { value, .. } | NodeKind::KeyValue { value, .. } => {
       // Field rename pattern `{key: target}` / `{key = target}` — the key names
       // a field (not a bind); the value is the binding target.
-      register_pattern_binds_inner(ast, value, scope, ctx, pre_register);
+      register_pattern_binds_vis(ast, value, scope, ctx, pre_register, vis);
     }
     NodeKind::StrTempl { children, .. } => {
       // String template pattern: `'prefix${capture}suffix'` — register binds from
       // non-LitStr children (the interpolation expressions).
       for &child_id in children.iter() {
         if !matches!(ast.nodes.get(child_id).kind, NodeKind::LitStr { .. }) {
-          register_pattern_binds_inner(ast, child_id, scope, ctx, pre_register);
+          register_pattern_binds_vis(ast, child_id, scope, ctx, pre_register, vis);
         }
       }
     }
@@ -889,6 +942,19 @@ fn walk_node<'src>(ast: &Ast<'src>, id: AstId, scope: ScopeId, ctx: &mut Ctx<'sr
     }
 
     NodeKind::Apply { func, args } => {
+      // Standalone `pub foo` statement -- a module-level visibility directive
+      // raising an already-bound name to `Public`. Only valid at module
+      // scope; `foo` must be bound beforehand (a prior binding or an import).
+      // Handled here (not the pattern path) because it stands as a whole
+      // statement, not a bind LHS.
+      if ctx.scopes.get(scope).kind == ScopeKind::Module
+        && matches!(ast.nodes.get(func).kind, NodeKind::Ident("pub"))
+        && args.items.len() == 1
+        && let NodeKind::Ident(name) = ast.nodes.get(args.items[0]).kind
+      {
+        ctx.raise_vis_to_public(name, args.items[0], scope);
+        return;
+      }
       walk_node(ast, func, scope, ctx);
       for &arg_id in args.items.iter() {
         walk_node(ast, arg_id, scope, ctx);

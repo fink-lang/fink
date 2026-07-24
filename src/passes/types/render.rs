@@ -35,7 +35,7 @@
 use std::collections::HashMap;
 
 use crate::passes::ast::Ast;
-use crate::passes::scopes::{BindOrigin, ScopeResult};
+use crate::passes::scopes::{BindOrigin, ScopeResult, Visibility};
 
 use super::ir::*;
 
@@ -105,8 +105,9 @@ impl Renderer<'_, '_> {
       }
     }
 
-    for (name, _) in &self.result.exports {
-      out.push_str(&format!("pub {name}\n"));
+    for (name, _, vis) in &self.result.exports {
+      let marker = if *vis == Visibility::Public { "pub " } else { "" };
+      out.push_str(&format!("{marker}{name}\n"));
     }
 
     out

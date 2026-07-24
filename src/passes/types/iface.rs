@@ -41,6 +41,7 @@
 
 use std::collections::HashMap;
 
+use crate::passes::scopes::Visibility;
 use super::ir::ScalarKind;
 use super::resolve::{ResolveResult, Type};
 
@@ -58,12 +59,12 @@ pub fn emit(result: &ResolveResult) -> String {
   // not export that name, when in truth it does and only its type is unknown —
   // and a consumer must know the name exists in order to fall back to the
   // dynamic path for it.
-  let exports: Vec<(String, String)> = result
+  let exports: Vec<(String, String, Visibility)> = result
     .exports
     .iter()
-    .map(|(name, ty)| {
+    .map(|(name, ty, vis)| {
       let t = e.type_expr(ty).unwrap_or_else(|| WIDE.to_string());
-      (name.clone(), t)
+      (name.clone(), t, *vis)
     })
     .collect();
 
@@ -81,8 +82,12 @@ pub fn emit(result: &ResolveResult) -> String {
   // already is. A userland `Point = type: ...` is re-listed verbatim in the
   // interface, because a type declaration IS its own type; wrapping only some
   // of the file in a record would split one idea across two forms.
-  for (name, ty) in &exports {
-    out.push_str(&format!("{name} = {ty}\n"));
+  // The interface is fink, so it carries visibility the only way fink spells
+  // it: a `pub` prefix for a public binding, nothing for a package-level one
+  // (the default). There is no `pkg` keyword.
+  for (name, ty, vis) in &exports {
+    let marker = if *vis == Visibility::Public { "pub " } else { "" };
+    out.push_str(&format!("{marker}{name} = {ty}\n"));
   }
   // No trailing newline: it is not part of the interface, and a block-string
   // expectation cannot carry one.

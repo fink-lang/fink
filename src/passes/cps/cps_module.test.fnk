@@ -365,3 +365,100 @@ test 'export args do not leak call args', fn:
     # sm:rwEAAQBUAAEAVCQBAFQYAZABDBIAAgAGAY8BVAABAFQYAQADEgEwAQ4BHAMSAUQBCgACAAoBgwEQAAEAEAgAFAAYARYFGAEPAQ4BBgEKAAQBCgUAAQAFFAAUAAQBAAEKAAQBCAEKAAQBBwUUABQBFRAQAAIAEgELFgABABYMAQADDgAEAQwQEAAIAAIAFgELAwABAAMWABQABAEAAw4ACgAUAAIAGgE4CAABAAMsADgAGAEACBAAAgAiAQcMAAEADAwBAAEKAAQBCAgQAAgAAgAmAQcBAAEAARYAFAAEAQABCgAKABQAAgAqASgaAAEAGggANAAYATACGAEpAQ4BBgEKAAIAMgELGgABABoYARYCDAACADYBCgUAAQAFEgAUAAQBAAEKAAQBCAEKAAoAGAEHBRAAAgA6AQkKAAEACgwBAAIMAAQBCgUQAAgAAgA-ARACAAEAAhYAFAAEAQACDAA0AS8aEAACADIBCyAAAQAgDAEAAw4ABAEMGhAACAACADYBCwMAAQADFgAUAAQBAAMOAAoAFAACADoBTAgAAQADTABYABgBAAgQAAIAQgEHDAABAAwMAQABCgAEAQgIEAAIAAIARgEHAQABAAEWABQABAEAAQoACgAUAAIASgEAAQABAAEUABQABAEAAUgBEAFIAQYBAAEAAQYBAAEgAWUBAAEAAQYBAAEgAQYBAAEAAQYBAAE
 
 
+---
+pub marker
+---
+
+# The `pub` marker is compiled away at CPS: a `pub`-wrapped bind lowers
+# exactly like a plain bind (`·set` + `·ƒexport`, no `·∅pub` guard). The
+# export rides on scope visibility, not on the wrapper.
+test 'pub binding compiles away', fn:
+  cps_module ƒink:
+    pub foo = 1
+  | equals ?, snapshot ƒink:
+    ·ƒink_module fn ·ƒctx_11, ·ƒret_1:
+      ·letrec fn ·foo_0:
+        ·set ·foo_0, (i8 1), fn:
+          ·ƒexport ·ƒctx_11, ·foo_0, fn ·ƒctx_14:
+            ·ƒret_1 ·ƒctx_14, ·foo_0
+    # sm:IwABAAsAAQALJAEACxgBAAsSAAIABgEACwABAAsYAQgDDgACAAoBBwsAAQALDAEIAw4ABgEMAQABAAEGAQABBAAIAAIADgELAwABAAMWABQABAEAAw4ACgAUAAIAEgEAAwABAAMUABQABAEAAw
+
+
+test 'pub destructure binding compiles away', fn:
+  cps_module ƒink:
+    pub {x, y} = p
+  | equals ?, snapshot ƒink:
+    ·ƒink_module fn ·ƒctx_56, ·ƒret_2:
+      ·letrec fn ·x_0, ·y_1:
+        ·fn
+          fn ·ƒctx_58, ·ƒv_7, ·ƒv_8:
+            ·let ·ƒv_7, fn ·x_0:
+              ·ƒexport ·ƒctx_58, ·x_0, fn ·ƒctx_60:
+                ·let ·ƒv_8, fn ·y_1:
+                  ·ƒexport ·ƒctx_60, ·y_1, fn ·ƒctx_62:
+                    ·ƒret_2 ·ƒctx_62, ·y_1
+          fn ·ƒv_38:
+            ·fn
+              fn ·ƒctx_64, ·ƒsucc_5, ·ƒfail_6, ·ƒv_4:
+                ·guard_apply ·ƒctx_64, ·rec_protocol, ·ƒv_4,
+                  fn ·ƒctx_66, ·ƒv_14:
+                    ·rec_pop ·ƒctx_66, ·ƒv_14, ƒ'x', ·ƒfail_6, fn ·ƒctx_68, ·ƒv_7, ·ƒv_15:
+                      ·rec_pop ·ƒctx_68, ·ƒv_15, ƒ'y', ·ƒfail_6, fn ·ƒctx_70, ·ƒv_8, ·ƒv_13:
+                        ·ƒsucc_5 ·ƒctx_70, ·ƒv_7, ·ƒv_8
+                  fn ·ƒctx_72: ·ƒfail_6 ·ƒctx_72
+              fn ·ƒv_29:
+                ·fn
+                  fn ·ƒctx_74: ·panic ·ƒctx_74
+                  fn ·ƒv_41: ·ƒv_29 ·ƒctx_56, ·ƒv_38, ·ƒv_41, ·∅p
+    # sm:lgEAAQAOAAEADiQBAA4YAQAOEgACAAYBAA4AAQAOGAEKAQ4BBgEKAAIACgEPDgABAA4IABQAGAEADhIBAA4OAAIAEgEKAQABAAEMAQkODgAKAQoBCgACABYBAAEAAQABFgAUAAQBAAEKAAoAFAACABoBBgEAAQABDAEPDg4ACgEQAQoAAgAeAQABAAEAARYAFAAEAQABCgAKABQAAgAiAQABAAEAARQAFAAEAQABCgAUAQ8OEAACABIBAA4AAQAOCAAcABgAGAAYAQAODgACABoBAA4AAQAOHAAUAAQBAA4cAAQBAA4OAAIAJAAYAQAOEAACACIBAA4AAQAOFAAUAAQBAA4QAAQBAA4KAAQBAA4UAAoAGAEADhIBAA4QAAIAJgEADgABAA4UABQABAEADhAABAEADgoABAEADhQACgAYAQAOEgEADhAAAgAqAQAOAAEADhYAFAAEAQAODgAEAQAODgAkABQABAEADgABAA4WABQAHAEADhAAAgAaAQAOAAEADggAJAAUAAQBAA4AAQAOEAAUACQBAA4QAAQBAA4AAQAOEgAUAAQBAA4QAAQBAA4QAAQBGgE
+
+
+# A standalone `pub foo` statement is fully consumed by the scope pass
+# (it raises `foo`'s visibility). At CPS it contributes nothing: the module
+# already exports every top-level binding, so pub-vs-pkg does not gate the
+# `·ƒexport`. The statement leaves only the plain binding + export behind.
+test 'standalone pub statement is a noop', fn:
+  cps_module ƒink:
+    foo = 1
+    pub foo
+    foo
+  | equals ?, snapshot ƒink:
+    ·ƒink_module fn ·ƒctx_10, ·ƒret_1:
+      ·letrec fn ·foo_0:
+        ·set ·foo_0, (i8 1), fn:
+          ·ƒexport ·ƒctx_10, ·foo_0, fn ·ƒctx_13:
+            ·ƒret_1 ·ƒctx_13, ·foo_0
+    # sm:IwABABMAAQATJAEAExgBIAMSAAIABgEfEwABABMYAQADDgACAAoBAAcAAQAHDAEAAw4ABgEMAQABAAEGAQABBAAIAAIADgELAwABAAMWABQABAEAAw4ACgAUAAIAEgEgAwABAAMUABQABAEAAw
+
+
+# `pub` is only a directive at MODULE scope. Written inside a fn body it is
+# not a directive -- the scope pass leaves it as an ordinary (unresolved)
+# `pub` call, and CPS must agree: the `pub x` is NOT compiled away, it lowers
+# to an unresolved `·∅pub` call, the same error both passes report. This
+# guards against CPS erasing a `pub` that scopes rejected.
+test 'pub inside a fn body is not compiled away', fn:
+  cps_module ƒink:
+    f = fn:
+      x = 1
+      pub x
+      x
+  | equals ?, snapshot ƒink:
+    ·ƒink_module fn ·ƒctx_31, ·ƒret_2:
+      ·letrec fn ·f_0:
+        ·fn
+          fn ·ƒctx_33, ·ƒret_4:
+            ·letrec fn ·x_1:
+              ·set ·x_1, (i8 1), fn:
+                ·∅pub
+                  ·ƒctx_33
+                  fn ·ƒctx_35, ·ƒv_8:
+                    ·let ·ƒv_8, fn ·ƒv_10:
+                      ·ƒret_4 ·ƒctx_35, ·x_1
+                  ·x_1
+          fn ·ƒv_3:
+            ·set ·f_0, ·ƒv_3, fn:
+              ·ƒexport ·ƒctx_31, ·f_0, fn ·ƒctx_38:
+                ·ƒret_2 ·ƒctx_38, ·f_0
+    # sm:TwABABsAAQAbJAEAGxgBABsSAAIABgEAGwABABsYAQABCgACAAoBCBcAAQAXCAAUABgBLAESAAIAEgErFwABABcYAQwBCgACABYBAAUAAQAFDAEAAQoABgEIAQABAAEGAQABBAAIAAIAGgEIBQABAAMuADgAGAEABQ4AAgAiAQAFAAEABQwBAAUOAAoBAAUQAAIAJgEQAQABAAEUABQABAEAASgBBwEKABQBIxcOAAIAEgEHGwABABsMAQABCgAEAQgXDgAIAAIAFgEHAQABAAEWABQABAEAAQoACgAUAAIAGgEAAQABAAEUABQABAEAAQ
+
+

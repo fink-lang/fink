@@ -30,3 +30,28 @@ test 'float and decimal', fn:
   | equals ?, snapshot ƒink:
     f = float
     d = decimal
+
+
+---
+Visibility in the interface. The interface is fink, so it carries visibility
+the only way fink spells it: a `pub` prefix marks a public binding; a
+package-level binding is unmarked (the default), exactly as in source.
+---
+
+test 'pub binding is marked pub, package binding is unmarked', fn:
+  types ƒink:
+    pub n = 42
+    m = 7
+  | equals ?, snapshot ƒink:
+    pub n = int
+    m = int
+
+
+test 'standalone pub raises a prior binding in the interface', fn:
+  --- `pub n` after the binding publishes it, same as a `pub` prefix on the
+      bind itself. ---
+  types ƒink:
+    n = 42
+    pub n
+  | equals ?, snapshot ƒink:
+    pub n = int
