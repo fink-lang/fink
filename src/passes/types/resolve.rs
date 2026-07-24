@@ -33,11 +33,11 @@ pub enum Type {
   /// all-int `[1, 2, 3]` is a 3-tuple. An unbounded `[...]` is a list, not a
   /// tuple.
   Tuple(Vec<Type>),
-  /// A function: a known arity (one `params` entry per parameter) and a
-  /// result. Params are a positional destructure of the arg-tuple and the
-  /// result is the body's type. Arity alone is a real fact, so a fn is
-  /// published even before anything narrows.
-  Fn { params: Vec<Type>, result: Box<Type> },
+  /// A function: its single positional argument `args` (a tuple when the
+  /// param list is fixed, a list when variadic) and its result. The surface
+  /// param list is the destructuring pattern of `args`, so the fn's shape is
+  /// just `args`'s positional type and the result's type.
+  Fn { args: Box<Type>, result: Box<Type> },
   /// A type VARIABLE: an unknown type that is nonetheless TRACKED, so the same
   /// variable appearing twice means "the same type". Distinct from `Wide`,
   /// which is untracked (inference gave up). Identity is `(origin node, slot)`
@@ -132,7 +132,7 @@ impl Resolver<'_> {
         Shape::Scalar(k) => Type::Scalar(*k),
         Shape::Rec(keys) => self.rec_type(node, keys, depth),
         Shape::Seq(size) => self.tuple_type(node, size, depth),
-        Shape::Fn { params } => self.fn_type(node, params, depth),
+        Shape::Fn { args, result } => self.fn_type(*args, *result, depth),
       })
       .collect();
     union_of(ts)
@@ -337,31 +337,53 @@ impl Resolver<'_> {
     Type::Tuple(elems)
   }
 
-  /// A function type: its arity from the param-list `SizeExpr`, its param
-  /// types from the `Elem(i)` param slots (a param list is a positional
-  /// destructure of the arg-tuple, so params attach by position -- the same
-  /// `Elem` edges a tuple uses). Each param is `Wide` until a caller pins it
-  /// (meet-over-callers, a later slice); the result is `Wide` until the body
-  /// flows to it (also later). Arity alone is a real fact, so a fn resolves
-  /// even with every part wide -- a variadic `..args` (symbolic arity) is the
-  /// one case that cannot yet, so it stays wide.
-  fn fn_type(&self, node: NodeRef, params: &SizeExpr, _depth: u32) -> Type {
-    let mut arity: u32 = 0;
-    for term in &params.terms {
-      match term {
-        SizeTerm::Known(k) => arity += k,
-        // Variadic `..args`: symbolic arity -> a later slice (lists).
-        SizeTerm::SizeOf(_) | SizeTerm::Open => return Type::Wide,
-      }
-    }
+  /// A function type: its single positional argument `args` and its result.
+  /// The param list destructures `args`, so its type is `args`'s positional
+  /// type (a tuple when fixed) and the result is the body's type. Each is an
+  /// untethered slot until it narrows -- a param from a caller (meet-over-
+  /// callers), the result from the body (both later slices) -- so it resolves
+  /// to a fresh type VARIABLE (keyed on its node) rather than `Wide`: it is
+  /// unknown but TRACKED, which is what lets a later slice link or narrow it.
+  fn fn_type(&self, args: NodeRef, result: NodeRef, depth: u32) -> Type {
+    let args_ty = self.positional_or_var(args, depth);
+    let result_ty = self.type_or_var(result, depth);
+    Type::Fn { args: Box::new(args_ty), result: Box::new(result_ty) }
+  }
 
-    // Widest slice: a fresh, independent type VARIABLE per parameter and one
-    // for the result -- nothing linked yet. Identity is `(fn node, slot)`:
-    // slot `i` for param `i`, slot `arity` for the result. Later narrowings
-    // replace a fresh variable with a concrete type (from the body or callers)
-    // or hand back a param's identity where the result returns that param.
-    let param_types: Vec<Type> = (0..arity).map(|i| Type::Var(node, i)).collect();
-    Type::Fn { params: param_types, result: Box::new(Type::Var(node, arity)) }
+  /// The positional type of `args`: a tuple whose elements resolve, but with
+  /// each untethered element (an unconstrained parameter) becoming a fresh
+  /// variable rather than `Wide`. A variadic `args` (open size) is a list --
+  /// a later slice -- so for now it stays wide.
+  fn positional_or_var(&self, args: NodeRef, depth: u32) -> Type {
+    let Some(shapes) = self.shapes.get(&key(args)) else {
+      return self.type_or_var(args, depth);
+    };
+    let Some(Shape::Seq(size)) = shapes.first() else {
+      return self.type_or_var(args, depth);
+    };
+    // Fixed size only: an open (variadic) positional is a list, deferred.
+    if !size.terms.iter().all(|t| matches!(t, SizeTerm::Known(_))) {
+      return Type::Wide;
+    }
+    let n: u32 = size.terms.iter().map(|t| if let SizeTerm::Known(k) = t { *k } else { 0 }).sum();
+    let slots = self.elem_values(args);
+    let elems: Vec<Type> = (0..n)
+      .map(|i| match slots.get(&i) {
+        Some(&v) => self.type_or_var(v, depth),
+        None => Type::Var(args, i),
+      })
+      .collect();
+    Type::Tuple(elems)
+  }
+
+  /// Resolve `node`, but yield a fresh type VARIABLE (keyed on the node)
+  /// instead of `Wide` when it does not narrow: an untethered node in a fn is
+  /// an unconstrained-but-tracked type, not an absence of information.
+  fn type_or_var(&self, node: NodeRef, depth: u32) -> Type {
+    match self.type_of(node, depth + 1) {
+      Type::Wide => Type::Var(node, 0),
+      t => t,
+    }
   }
 
   /// Position -> the node supplying it, from this value's inbound `Elem`

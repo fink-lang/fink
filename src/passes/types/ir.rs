@@ -197,10 +197,12 @@ pub enum Shape {
   /// AbstractValue graph over these same nodes, never in the type graph.
   /// Literal/singleton types are explicitly not modelled.
   Scalar(ScalarKind),
-  /// A function, with its param-list size. A param list is a tuple
-  /// destructure of the arg-tuple, so arity is the same interval problem as
-  /// any other size — not a special case.
-  Fn { params: SizeExpr },
+  /// A function: the node of its single positional argument (`args`, which the
+  /// param list destructures) and the node of its result (the body's value).
+  /// A fn is arity-1 over `args`; the surface param list is that positional's
+  /// destructuring pattern, so arity is not a special case -- it is the size of
+  /// `args`, read like any other positional.
+  Fn { args: NodeRef, result: NodeRef },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -259,7 +259,7 @@ fn render_shape(s: &Shape) -> String {
     Shape::Rec(k) => format!("rec {}", render_key_expr(k)),
     Shape::Seq(sz) => format!("seq {}", render_size_expr(sz)),
     Shape::Scalar(k) => format!("{k:?}").to_lowercase(),
-    Shape::Fn { params } => format!("fn/{}", render_size_expr(params)),
+    Shape::Fn { args, result } => format!("fn {args:?} -> {result:?}"),
   }
 }
 

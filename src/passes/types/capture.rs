@@ -408,29 +408,28 @@ impl<'src> Ctx<'_, 'src> {
       NodeKind::LitSeq { items, .. } => { self.seq_literal(&items, me, id); me }
 
       NodeKind::Fn { params, body, .. } => {
-        let arity = match self.kind(params) {
-          NodeKind::Patterns(ps) => ps.items.len() as u32,
-          _ => 0,
-        };
-        // A param list is a tuple destructure of the arg-tuple, so each param
-        // is a slot of the fn identified by POSITION — the demand side of the
-        // same algebra a call site supplies with `Arg(i)`. Matching `Elem(i)`
-        // to `Arg(i)` on the same fn is what lets every call site's argument
-        // reach the param, so the param is the fan-in hub where their arities
-        // meet. That fan-in is the whole reason names are their own node
-        // space, and it is why the slot hangs off the fn rather than off any
-        // one call.
+        // A fn takes ONE positional argument -- `args` -- and its param list is
+        // the DESTRUCTURING PATTERN of that positional, identical to a `[...]`
+        // pattern (`fn a, ..b, c:` ≡ `[a, ..b, c] = args`). So capture the
+        // params by running them through the same positional path a seq pattern
+        // uses, over a single `args` node. A call constructs `args` (the arg
+        // tuple, supply); the param pattern destructures it (demand) -- the
+        // same slice algebra from opposite ends, which is where meet-over-
+        // callers happens. (ctx is invisible substrate, not modelled here.)
+        let args = self.anon();
         if let NodeKind::Patterns(ps) = self.kind(params).clone() {
-          for (i, &p) in ps.items.iter().enumerate() {
-            let slot = self.anon();
-            self.edge(me, slot, EdgeKind::Elem(i as u32), p);
-            self.pattern(p, slot, p);
-          }
+          self.seq_pattern(&ps, args, params);
         }
+
+        // The result node collects the body's value (its last expression). The
+        // flow from body to result is a later slice; for now the result is an
+        // untethered node, so it resolves to a fresh variable.
+        let result = self.anon();
         for &b in body.items.iter() {
           self.stmt(b);
         }
-        self.shape(me, Shape::Fn { params: SizeExpr::known(arity) }, id);
+
+        self.shape(me, Shape::Fn { args, result }, id);
         me
       }
 

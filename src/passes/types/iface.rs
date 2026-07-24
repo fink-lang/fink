@@ -159,16 +159,24 @@ impl Emitter {
         self.declare("type", body)
       }
       Type::Var(node, slot) => Some(self.declare_var((*node, *slot))),
-      Type::Fn { params, result } => {
+      Type::Fn { args, result } => {
         // A fn type hoists to a `type:` whose body is one `fn` line:
-        // `fn <param types>: <result type>` -- params inline and comma-
-        // separated (the type-position form `fn u8, u8: u8`), result after
-        // the `:`. Param/result types resolve FIRST (each may hoist a variable
-        // or nested type that must precede this decl); a wide one is `_`.
-        let ps: Vec<String> = params
-          .iter()
-          .map(|p| self.type_expr(p).unwrap_or_else(|| WIDE.to_string()))
-          .collect();
+        // `fn <param types>: <result type>`. The params are the DESTRUCTURED
+        // view of the single `args` positional, spelled inline and comma-
+        // separated (the type-position form `fn u8, u8: u8`), the result after
+        // the `:`. Element/result types resolve FIRST (each may hoist a
+        // variable or nested type that must precede this decl); a wide one is
+        // `_`.
+        let ps: Vec<String> = match args.as_ref() {
+          // A fixed args tuple shows its elements as the param list.
+          Type::Tuple(elems) => elems
+            .iter()
+            .map(|p| self.type_expr(p).unwrap_or_else(|| WIDE.to_string()))
+            .collect(),
+          // A variadic (list) args positional has no fixed-element spelling
+          // yet; render nothing before the `:` (the open form lands later).
+          _ => Vec::new(),
+        };
         let r = self.type_expr(result).unwrap_or_else(|| WIDE.to_string());
         // A nullary fn has no param list before the `:` (`fn: R`).
         let head = if ps.is_empty() { "fn".to_string() } else { format!("fn {}", ps.join(", ")) };
