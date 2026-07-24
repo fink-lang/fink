@@ -55,3 +55,33 @@ test 'standalone pub raises a prior binding in the interface', fn:
     pub n
   | equals ?, snapshot ƒink:
     pub n = int
+
+
+test 'pub marks every leaf of a destructure', fn:
+  --- `pub` marks the binding whatever it binds, so a destructure publishes
+      every leaf at `pub`; an unmarked destructure publishes them at `pkg`. ---
+  types ƒink:
+    p = {a: 1, b: 'two'}
+    pub {a, b} = p
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      a: int
+      b: str
+
+    p = ·T_1
+    pub a = int
+    pub b = str
+
+
+test 'unmarked destructure leaf is package-level', fn:
+  types ƒink:
+    p = {a: 1, b: 'two'}
+    {a, b} = p
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      a: int
+      b: str
+
+    p = ·T_1
+    a = int
+    b = str

@@ -141,6 +141,8 @@ test 'destructured rest same shape as existing rec', fn:
 
     foo = ·T_1
     bar = ·T_2
+    a = int
+    rest = ·T_2
     out = ·T_2
 
 
@@ -162,6 +164,8 @@ test 'minus resolves when the source is closed', fn:
       b: int
 
     r = ·T_1
+    a = int
+    rest = ·T_2
     out = ·T_2
 
 
@@ -204,7 +208,10 @@ skip test 'named sub-destructure via reverse bind', fn:
     TODO
 
 
-test 'destructure bind does not export', fn:
+test 'destructure leaf is exported like any binding', fn:
+  --- a module-level destructure leaf reaches the package, so it appears in
+      the interface at its visibility (here `pkg`, unmarked) -- same as a
+      whole binding. ---
   types ƒink:
     r = {a: 1}
     {a} = r
@@ -213,6 +220,7 @@ test 'destructure bind does not export', fn:
       a: int
 
     r = ·T_1
+    a = int
 
 
 

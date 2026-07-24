@@ -149,17 +149,10 @@ impl<'src> Ctx<'_, 'src> {
     let lhs = unwrap_modifier_lhs(self.ast, lhs);
     let value = self.expr(rhs);
 
-    // A plain-Ident LHS is an export when scopes marks it non-`Local` (i.e.
-    // module-scope). Destructure patterns are handled by `pattern`; their
-    // leaves become exports the same way if any consumer reads them, but the
-    // interface currently publishes only whole-binding exports.
-    if let NodeKind::Ident(name) = self.kind(lhs)
-      && let Some(vis) = self.export_vis(lhs)
-      && let Some(node) = self.resolved(lhs)
-    {
-      self.exports.push((name.to_string(), node, vis));
-    }
-
+    // Every bound leaf that leaves the module is published -- a plain-Ident
+    // LHS and each leaf of a destructure alike. `pattern` walks both and
+    // records the export at each Ident leaf (see its `Ident` arm), so the
+    // export set is populated there; `bind` only threads the value in.
     self.pattern(lhs, value, origin);
   }
 
@@ -176,6 +169,16 @@ impl<'src> Ctx<'_, 'src> {
       .filter(|&vis| vis != Visibility::Local)
   }
 
+  /// Publish a bound leaf at `site` (named `name`, hub `target`) as an export
+  /// if it leaves the module. One place so every binding form -- whole-Ident,
+  /// rec/seq destructure leaf, spread rest -- publishes identically, each at
+  /// the visibility scopes assigned it.
+  fn export_leaf(&mut self, site: AstId, name: &str, target: NodeRef) {
+    if let Some(vis) = self.export_vis(site) {
+      self.exports.push((name.to_string(), target, vis));
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Patterns — the demand side
   // -------------------------------------------------------------------------
@@ -188,7 +191,14 @@ impl<'src> Ctx<'_, 'src> {
   /// the first is what the slice label encodes.
   fn pattern(&mut self, pat: AstId, value: NodeRef, origin: AstId) {
     match self.kind(pat).clone() {
-      NodeKind::Ident(_) | NodeKind::SynthIdent(_) => {
+      NodeKind::Ident(name) => {
+        if let Some(target) = self.resolved(pat) {
+          self.edge(value, target, EdgeKind::Flow, origin);
+          self.export_leaf(pat, name, target);
+        }
+      }
+
+      NodeKind::SynthIdent(_) => {
         if let Some(target) = self.resolved(pat) {
           self.edge(value, target, EdgeKind::Flow, origin);
         }
@@ -236,6 +246,7 @@ impl<'src> Ctx<'_, 'src> {
               EdgeKind::Slice(Slice::Select(Keys::Names(vec![name.to_string()]))),
               item,
             );
+            self.export_leaf(item, name, target);
           }
         }
 
