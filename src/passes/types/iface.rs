@@ -6,24 +6,40 @@
 //! type-declaration surface has to grow to cover it, which keeps the inferred
 //! and surface type languages unified.
 //!
-//! **The interface is the module with types where the values were**, binding for
-//! binding:
+//! **The interface is the module WITHOUT its implementations.** Every export is
+//! the binding it was, with `_` where the value used to be, and what its type
+//! is gets said the way fink already says it — with a GUARD:
 //!
 //! ```text
-//!   Point = type:              Point = type:
-//!     x: int                     x: int
-//!     y: int          emits      y: int
-//!
-//!   origin = {x: 0, y: 0}      origin = Point
-//!   foo = {bar: 'spam'}        ·T_1 = type:
-//!                                bar: str
-//!                              foo = ·T_1
+//!   Point = type:              ·T_1 = type:
+//!     x: int                     bar: str
+//!     y: int          emits
+//!                              Point = type:
+//!   origin = {x: 0, y: 0}        x: int
+//!   foo = {bar: 'spam'}          y: int
+//!   n = 42
+//!                              Point ..origin = _
+//!                              ·T_1 ..foo = _
+//!                              int n = _
 //! ```
 //!
-//! A userland type declaration is re-listed verbatim, because a type
-//! declaration already IS its own type. There is no `Exports` record wrapping
-//! the rest: that would state the same relationship in a second notation
-//! (record fields) beside the bindings, splitting one idea across two forms.
+//! `=` stays what it is — value binding — and a type declaration keeps it
+//! because a declaration is a genuine ALIAS: the type IS the value bound. Using
+//! `=` for "is of type" was the thing that made a constructor and an instance
+//! read identically.
+//!
+//! A guard's argument is a positional PATTERN mirroring construction, so
+//! `Foo v` peels Foo's first position rather than binding the whole value —
+//! which is why every structured export takes the whole-value spread, `..v`.
+//! A scalar has no positions to peel, so `int n` already binds the whole and
+//! `int ..n` would be a form with no use.
+//!
+//! A guard head must be a NAME, which is why anonymous types hoist: `fn int: R`
+//! in head position parses as an actual fn block, not as a type.
+//!
+//! There is no `Exports` record wrapping the rest: that would state the same
+//! relationship in a second notation (record fields) beside the bindings,
+//! splitting one idea across two forms.
 //!
 //! Anonymous record types are hoisted to named declarations because a record
 //! type has to be referable from the binding that carries it (and, later, from
@@ -43,37 +59,94 @@ use std::collections::HashMap;
 
 use crate::passes::scopes::Visibility;
 use super::ir::{NodeRef, ScalarKind};
-use super::resolve::{ResolveResult, Type};
+use super::resolve::{Reach, ResolveResult, Type};
 
-/// How an unnarrowed type is spelled. `_` is fink's existing wildcard, so the
-/// interface stays parseable rather than needing new syntax for "unknown".
+/// How an unnarrowed type is spelled where a type is expected. Naming it makes
+/// the gap visible: an unresolved type is a hole inference failed to fill, and
+/// eventually an error, where a bare `_` would read as a deliberate wildcard.
+/// The `·` sigil is not writable in user source, so it cannot collide with a
+/// user's own name -- and unlike `·T_N` it is one fixed type, not a per-file
+/// synthesised one.
+const UNKNOWN: &str = "·Unknown";
+
+/// How an unnarrowed type is spelled INSIDE a type expression -- a record
+/// field, a tuple position, a fn param. `_` is fink's existing wildcard and
+/// already means "infer this" in a `type:` body, so a hole nested in a type
+/// keeps that spelling.
 const WIDE: &str = "_";
+
+/// What an export publishes. A type declaration is an ALIAS -- the type is the
+/// value, so `=` is right. Everything else is GUARDED: the type is asserted of
+/// the name the way a pattern does it, and `= _` stands where the
+/// implementation would be in the module this interface describes.
+///
+/// A guard's argument is a positional PATTERN mirroring construction, so
+/// `Foo v` peels Foo's first position rather than binding the whole value.
+/// Binding the whole is the ordinary spread, `Foo ..v` -- which is what an
+/// interface always wants, since it asserts types and never destructures.
+/// A scalar has no positions to peel, so `int v` already binds the whole and
+/// `int ..v` would be a form with no use.
+enum Export {
+  Alias(String),
+  Guarded(String, Whole),
+}
+
+/// Whether a guarded export needs the whole-value spread. A type with
+/// positional structure does; a scalar, which bottoms out, does not.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Whole {
+  Spread,
+  Bare,
+}
+
+/// How a type's value must be bound to mean "is of this type". Anything with
+/// structure a positional pattern could peel needs the spread; a scalar and an
+/// unresolved type bottom out, so the bare name already binds the whole.
+fn whole_of(ty: &Type) -> Whole {
+  match ty {
+    Type::Scalar(_) | Type::Wide => Whole::Bare,
+    _ => Whole::Spread,
+  }
+}
 
 pub fn emit(result: &ResolveResult) -> String {
   let mut e = Emitter { decls: Vec::new(), interned: HashMap::new(), vars: HashMap::new() };
 
-  // Resolve each export to a type EXPRESSION, hoisting anon records to named
-  // declarations as we go.
+  // Resolve each export, hoisting anon records to named declarations as we go.
   //
   // A wide export is LISTED, not dropped. Omitting it would say the module does
   // not export that name, when in truth it does and only its type is unknown —
   // and a consumer must know the name exists in order to fall back to the
   // dynamic path for it.
-  let exports: Vec<(String, String, Visibility)> = result
+  let exports: Vec<(String, Export, Visibility)> = result
     .exports
     .iter()
     .map(|(name, ty, vis)| {
       // A declared type IS its own type, so it is written out at its own name
-      // rather than hoisted to a `·T_N` the name then points at. Only at ITS
-      // OWN binding, though -- every other export that has this type is
-      // spelled by the name, which is what `type_expr` does.
-      let t = match ty {
-        Type::Decl(decl, inner) if decl == name => {
-          e.decl_body(inner).unwrap_or_else(|| WIDE.to_string())
+      // rather than hoisted to a `·T_N` the name then points at -- an ALIAS,
+      // which is what `=` says. Only at ITS OWN binding, though; every other
+      // export that has this type is guarded by the name.
+      let ex = match ty {
+        Type::Decl(decl, inner) if decl == name => match e.decl_body(inner) {
+          Some(body) => Export::Alias(body),
+          None => Export::Guarded(UNKNOWN.to_string(), Whole::Bare),
+        },
+        // A name bound to a case TYPE (`{Some, None} = Opt`) is an alias, the
+        // same relation the enum's own binding has. It publishes because a
+        // consumer importing `Some` needs the interface to declare that name,
+        // even though the type is also reachable as `Opt.Some`.
+        Type::Qualified(_, _, Reach::Type) => match e.type_expr(ty) {
+          Some(t) => Export::Alias(t),
+          None => Export::Guarded(UNKNOWN.to_string(), Whole::Bare),
+        },
+        // A guard head must be a NAME, so anything anonymous has already
+        // hoisted to one by the time it gets here.
+        _ => {
+          let head = e.type_expr(ty).unwrap_or_else(|| UNKNOWN.to_string());
+          Export::Guarded(head, whole_of(ty))
         }
-        _ => e.type_expr(ty).unwrap_or_else(|| WIDE.to_string()),
       };
-      (name.clone(), t, *vis)
+      (name.clone(), ex, *vis)
     })
     .collect();
 
@@ -89,20 +162,40 @@ pub fn emit(result: &ResolveResult) -> String {
     out.push('\n');
   }
 
-  // Each export is a BINDING whose value is its type — the interface is the
-  // module with types where the values were, name for name.
+  // An interface is the module WITHOUT its implementations: every export is
+  // the binding it was, with `_` where the value used to be. What a name's
+  // type is gets said the way fink already says it -- with a GUARD, `int x`,
+  // the same form a pattern uses. `=` stays what it is, value binding, and a
+  // type declaration keeps it because a declaration is a genuine alias: the
+  // type IS the value bound.
   //
   // There is no `Exports` wrapper: it would state the same relationship in a
   // second notation (record fields) alongside the bindings a type declaration
-  // already is. A userland `Point = type: ...` is re-listed verbatim in the
-  // interface, because a type declaration IS its own type; wrapping only some
-  // of the file in a record would split one idea across two forms.
+  // already is, splitting one idea across two forms.
+  //
   // The interface is fink, so it carries visibility the only way fink spells
   // it: a `pub` prefix for a public binding, nothing for a package-level one
   // (the default). There is no `pkg` keyword.
-  for (name, ty, vis) in &exports {
+  for (name, ex, vis) in &exports {
     let marker = if *vis == Visibility::Public { "pub " } else { "" };
-    out.push_str(&format!("{marker}{name} = {ty}\n"));
+    match ex {
+      // A block alias gets a blank line after it, the way a hoisted block decl
+      // does: without one its indented body runs straight into the next
+      // export, and the two read as one statement.
+      Export::Alias(body) => {
+        out.push_str(&format!("{marker}{name} = {body}\n"));
+        if body.contains('\n') {
+          out.push('\n');
+        }
+      }
+      Export::Guarded(ty, whole) => {
+        let bind = match whole {
+          Whole::Spread => format!("..{name}"),
+          Whole::Bare => name.clone(),
+        };
+        out.push_str(&format!("{marker}{ty} {bind} = _\n"));
+      }
+    }
   }
   // No trailing newline: it is not part of the interface, and a block-string
   // expectation cannot carry one.
@@ -197,10 +290,10 @@ impl Emitter {
         let r = self.type_expr(result).unwrap_or_else(|| WIDE.to_string());
         // A nullary fn has no param list before the `:` (`fn: R`).
         let head = if ps.is_empty() { "fn".to_string() } else { format!("fn {}", ps.join(", ")) };
-        // Rendered inline at the use site (`f = type:\n  fn ...`), not hoisted
-        // to its own `·T_N`: a fn type is spelled where it is used, its
-        // variables and nested types being the parts that hoist.
-        Some(format!("type:\n  {head}: {r}"))
+        // Hoisted like any other structural type: a guard head must be a NAME,
+        // and `fn int: R` in head position parses as an actual fn block rather
+        // than as a type. Giving it a name is what makes it usable as one.
+        self.declare("type", format!("  {head}: {r}\n"))
       }
       Type::Union(members) => {
         // Members resolve first, for the same reason record fields do: each
@@ -215,6 +308,16 @@ impl Emitter {
       // -- nothing for a nullary singleton, the element types for a positional
       // payload, the record for a keyed one.
       Type::Case(name, payload) => Some(self.case_expr(name, payload.as_deref())),
+      // Outside its declaration a case is spelled by its qualified name, and
+      // only that: members do not leak, so bare `Some` names nothing. The
+      // payload is not repeated -- the declaration already states it.
+      Type::Qualified(enum_name, case, _) => {
+        let name = match case.as_ref() {
+          Type::Case(n, _) => n.as_str(),
+          _ => return self.type_expr(case),
+        };
+        Some(format!("{enum_name}.{name}"))
+      }
     }
   }
 }

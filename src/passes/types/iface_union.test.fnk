@@ -29,8 +29,10 @@ test 'a declared union is re-listed verbatim', fn:
   | equals ?, snapshot ƒink:
     A = type:
       a: int
+
     B = type:
       b: str
+
     AB = union:
       A
       B
@@ -64,10 +66,13 @@ test 'a union is referred to by name', fn:
   | equals ?, snapshot ƒink:
     A = type:
       a: int
+
     B = type:
       b: str
+
     AB = union:
       A
       B
+
     C = type:
       v: AB

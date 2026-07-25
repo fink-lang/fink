@@ -18,9 +18,9 @@ test 'scalar exports need no anon type', fn:
     s = 'hi'
     t = true
   | equals ?, snapshot ƒink:
-    n = int
-    s = str
-    t = bool
+    int n = _
+    str s = _
+    bool t = _
 
 
 test 'float and decimal', fn:
@@ -28,8 +28,8 @@ test 'float and decimal', fn:
     f = 1.5
     d = 1.5d
   | equals ?, snapshot ƒink:
-    f = float
-    d = decimal
+    float f = _
+    decimal d = _
 
 
 ---
@@ -43,8 +43,8 @@ test 'pub binding is marked pub, package binding is unmarked', fn:
     pub n = 42
     m = 7
   | equals ?, snapshot ƒink:
-    pub n = int
-    m = int
+    pub int n = _
+    int m = _
 
 
 test 'standalone pub raises a prior binding in the interface', fn:
@@ -52,7 +52,7 @@ test 'standalone pub raises a prior binding in the interface', fn:
     n = 42
     pub n
   | equals ?, snapshot ƒink:
-    pub n = int
+    pub int n = _
 
 
 test 'pub marks every leaf of a destructure', fn:
@@ -64,9 +64,9 @@ test 'pub marks every leaf of a destructure', fn:
       a: int
       b: str
 
-    p = ·T_1
-    pub a = int
-    pub b = str
+    ·T_1 ..p = _
+    pub int a = _
+    pub str b = _
 
 
 test 'unmarked destructure leaf is package-level', fn:
@@ -78,6 +78,6 @@ test 'unmarked destructure leaf is package-level', fn:
       a: int
       b: str
 
-    p = ·T_1
-    a = int
-    b = str
+    ·T_1 ..p = _
+    int a = _
+    str b = _

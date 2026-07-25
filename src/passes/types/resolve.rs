@@ -68,9 +68,35 @@ pub enum Type {
   /// One case of an `enum:` -- a minted nominal type, named under the enum's
   /// namespace, carrying the structure of its payload. A nullary case has no
   /// payload to carry: it is a singleton, and the type IS its value.
+  ///
+  /// The name is unqualified: the enum it belongs to is known from where the
+  /// case appears (inside its own declaration's block) or supplied by the
+  /// access that reached it (`Opt.Some`). Members do not leak into lexical
+  /// scope, so a case is never spelled bare outside its declaration -- two
+  /// enums may each mint a `Some`, and only the qualifier tells them apart.
   Case(String, Option<Box<Type>>),
+  /// A case reached from OUTSIDE its declaration, carrying the enum name that
+  /// qualifies it. `Opt.Some` is how such a case is spelled, and the only way
+  /// it can be: bare `Some` names nothing in lexical scope.
+  ///
+  /// `Reach` says which side of the type/value line the reference falls on.
+  /// Both spell `Opt.Some`; only the relation differs, and conflating them is
+  /// what made a constructor and an instance read identically.
+  Qualified(String, Box<Type>, Reach),
   /// Not narrowed. Falls back to the dynamic path; publishes nothing.
   Wide,
+}
+
+/// Whether a reference names a TYPE or a value OF that type. Reaching into a
+/// namespace (`{Some} = Opt`) names the case type itself, so the binding is an
+/// alias; constructing one (`Opt.Some 1`) yields a value of it, so the binding
+/// is guarded.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Reach {
+  /// The reference IS the type -- reached by naming it.
+  Type,
+  /// The reference is a value of the type -- reached by constructing one.
+  Value,
 }
 
 /// What resolve produces: a type and visibility per exported name, in source
@@ -165,10 +191,19 @@ impl Resolver<'_> {
     // `Foo` nominally: the fields are checked against the declaration, but the
     // value's identity comes from the declaration, not from its structure --
     // which is exactly what keeps it distinct from a structural twin.
-    if let Some(g) = self.guard(node)
-      && let Some(d) = self.declaration_behind(g)
-    {
-      return self.type_of(d, depth + 1);
+    if let Some(g) = self.guard(node) {
+      if let Some(d) = self.declaration_behind(g) {
+        return self.type_of(d, depth + 1);
+      }
+      // A case constructor is the same story one level in: `Opt.Some 1` is an
+      // `Opt.Some`. The head is not a declaration node -- it is a case reached
+      // through one -- so it is recognised by what it resolves TO. Applying it
+      // produces a VALUE of the case, where naming it gave the type.
+      if let Type::Qualified(e, c, _) = self.type_of(g, depth + 1)
+        && matches!(*c, Type::Case(..))
+      {
+        return Type::Qualified(e, c, Reach::Value);
+      }
     }
 
     self.structure_of(node, depth)
@@ -343,7 +378,28 @@ impl Resolver<'_> {
     // for it would claim a type the user never declared. Nominal identity is
     // what construction confers and what slicing gives up; a select is the
     // same story one level down (`foo.a` is an int, not a `Foo`'s int).
-    let src_ty = match self.type_of(src, depth + 1) {
+    let declared = self.type_of(src, depth + 1);
+
+    // An enum is a NAMESPACE, not a structure: a keyed select reaches a CASE,
+    // the way it reaches a module's export. That is why members do not leak
+    // into lexical scope -- two enums may each mint a `Some`, and the
+    // namespace is what tells them apart.
+    if let Some(cases) = enum_cases(&declared) {
+      if let Slice::Select(Keys::Names(ns)) = slice
+        && let [name] = &ns[..]
+        && let Some(case) = cases.iter().find(|c| case_name(c) == Some(name.as_str()))
+      {
+        // Reached from outside the declaration, so it carries the qualifier
+        // that names it -- the enum is known here and nowhere downstream.
+        // Reaching into the namespace NAMES the case type; it does not
+        // produce a value of it.
+        let Type::Decl(enum_name, _) = &declared else { return Type::Wide };
+        return Type::Qualified(enum_name.clone(), Box::new(case.clone()), Reach::Type);
+      }
+      return Type::Wide;
+    }
+
+    let src_ty = match declared {
       Type::Decl(_, inner) => *inner,
       t => t,
     };
@@ -606,6 +662,26 @@ fn upsert(fields: &mut Vec<(String, Type)>, name: String, t: Type) {
 
 /// Combine alternatives into one type.
 ///
+/// The cases of an enum declaration, or `None` if this is not one. A
+/// single-case enum resolves to the bare case rather than a union of one, so
+/// both spellings count.
+fn enum_cases(ty: &Type) -> Option<Vec<Type>> {
+  let Type::Decl(_, inner) = ty else { return None };
+  match inner.as_ref() {
+    Type::Union(ms) if ms.iter().all(|m| matches!(m, Type::Case(..))) => Some(ms.clone()),
+    c @ Type::Case(..) => Some(vec![c.clone()]),
+    _ => None,
+  }
+}
+
+/// The name a case is minted under.
+fn case_name(ty: &Type) -> Option<&str> {
+  match ty {
+    Type::Case(name, _) => Some(name.as_str()),
+    _ => None,
+  }
+}
+
 /// Duplicates collapse — structural identity again, so two arms yielding the
 /// same type are one alternative, not two. If ANY alternative is wide the whole
 /// thing is: a union is only as known as its least-known member, and claiming

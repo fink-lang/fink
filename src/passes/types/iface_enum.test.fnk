@@ -1,4 +1,4 @@
-{test, skip, equals, snapshot} = import 'std/testing.fnk'
+{test, equals, snapshot} = import 'std/testing.fnk'
 {ƒink} = import 'fink/blocks.fnk'
 {types} = import 'fink/compile.fnk'
 
@@ -55,6 +55,7 @@ test 'a payload may be a declared type', fn:
   | equals ?, snapshot ƒink:
     A = type:
       a: int
+
     E = enum:
       Wrap A
 
@@ -71,23 +72,35 @@ test 'an enum is referred to by name', fn:
     Opt = enum:
       Some int
       None
+
     C = type:
       v: Opt
 
 
 
-skip test 'a case is reached by qualified access', fn:
+---
+An enum is a NAMESPACE, exactly like a module: members do not leak into lexical
+scope, so a case outside its declaration is only ever spelled qualified.
+---
+
+test 'a case is reached by qualified access', fn:
   types ƒink:
     Opt = enum:
       Some int
       None
 
     v = Opt.Some 1
+    n = Opt.None
   | equals ?, snapshot ƒink:
-    TODO
+    Opt = enum:
+      Some int
+      None
+
+    Opt.Some ..v = _
+    n = Opt.None
 
 
-skip test 'cases are reached by destructuring the enum', fn:
+test 'cases are reached by destructuring the enum', fn:
   types ƒink:
     Opt = enum:
       Some int
@@ -96,4 +109,46 @@ skip test 'cases are reached by destructuring the enum', fn:
     {Some, None} = Opt
     v = Some 1
   | equals ?, snapshot ƒink:
-    TODO
+    Opt = enum:
+      Some int
+      None
+
+    Some = Opt.Some
+    None = Opt.None
+    Opt.Some ..v = _
+
+
+test 'two enums may each mint a case of the same name', fn:
+  types ƒink:
+    A = enum:
+      Some int
+
+    B = enum:
+      Some str
+
+    x = A.Some 1
+    y = B.Some 'two'
+  | equals ?, snapshot ƒink:
+    A = enum:
+      Some int
+
+    B = enum:
+      Some str
+
+    A.Some ..x = _
+    B.Some ..y = _
+
+
+test 'a case that the enum does not mint resolves to nothing', fn:
+  types ƒink:
+    Opt = enum:
+      Some int
+      None
+
+    v = Opt.Ni
+  | equals ?, snapshot ƒink:
+    Opt = enum:
+      Some int
+      None
+
+    ·Unknown v = _

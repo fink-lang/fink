@@ -22,7 +22,7 @@ test 'heterogeneous tuple', fn:
       int
       str
 
-    t = ·T_1
+    ·T_1 ..t = _
 
 
 test 'all-int tuple is still a tuple, not a list', fn:
@@ -34,7 +34,7 @@ test 'all-int tuple is still a tuple, not a list', fn:
       int
       int
 
-    t = ·T_1
+    ·T_1 ..t = _
 
 
 test 'nested tuple hoists inner first', fn:
@@ -49,7 +49,7 @@ test 'nested tuple hoists inner first', fn:
       int
       ·T_1
 
-    t = ·T_2
+    ·T_2 ..t = _
 
 
 ---
@@ -70,8 +70,8 @@ test 'spread of a pinned tuple stays a tuple', fn:
       int
       int
 
-    xs = ·T_1
-    ys = ·T_2
+    ·T_1 ..xs = _
+    ·T_2 ..ys = _
 
 
 test 'spread splices element types in order', fn:
@@ -89,8 +89,8 @@ test 'spread splices element types in order', fn:
       str
       bool
 
-    xs = ·T_1
-    ys = ·T_2
+    ·T_1 ..xs = _
+    ·T_2 ..ys = _
 
 
 test 'spread of an inline tuple', fn:
@@ -102,7 +102,7 @@ test 'spread of an inline tuple', fn:
       int
       int
 
-    ys = ·T_1
+    ·T_1 ..ys = _
 
 
 ---
@@ -118,8 +118,8 @@ test 'two tuples same shape', fn:
       int
       str
 
-    a = ·T_1
-    b = ·T_1
+    ·T_1 ..a = _
+    ·T_1 ..b = _
 
 
 test 'position and type discriminate identity', fn:
@@ -136,9 +136,9 @@ test 'position and type discriminate identity', fn:
       str
       int
 
-    a = ·T_1
-    b = ·T_2
-    c = ·T_1
+    ·T_1 ..a = _
+    ·T_2 ..b = _
+    ·T_1 ..c = _
 
 
 ---
@@ -154,9 +154,9 @@ test 'destructure binds positional element types', fn:
       int
       str
 
-    t = ·T_1
-    a = int
-    b = str
+    ·T_1 ..t = _
+    int a = _
+    str b = _
 
 
 ---
@@ -173,9 +173,9 @@ test 'index select yields the position type', fn:
       int
       str
 
-    t = ·T_1
-    x = int
-    y = str
+    ·T_1 ..t = _
+    int x = _
+    str y = _
 
 
 test 'negative index counts from the end', fn:
@@ -188,8 +188,8 @@ test 'negative index counts from the end', fn:
       str
       bool
 
-    t = ·T_1
-    x = bool
+    ·T_1 ..t = _
+    bool x = _
 
 
 test 'head and rest -- rest is the remaining sub-tuple', fn:
@@ -206,9 +206,9 @@ test 'head and rest -- rest is the remaining sub-tuple', fn:
       str
       bool
 
-    t = ·T_1
-    a = int
-    rest = ·T_2
+    ·T_1 ..t = _
+    int a = _
+    ·T_2 ..rest = _
 
 
 test 'head, rest, and tail -- rest is the middle sub-tuple', fn:
@@ -226,10 +226,10 @@ test 'head, rest, and tail -- rest is the middle sub-tuple', fn:
       str
       bool
 
-    t = ·T_1
-    a = int
-    z = int
-    mid = ·T_2
+    ·T_1 ..t = _
+    int a = _
+    int z = _
+    ·T_2 ..mid = _
 
 
 ---
@@ -254,7 +254,7 @@ test 'alternative tuple types via match', fn:
       ·T_1
       ·T_2
 
-    foo = ·T_3
+    ·T_3 ..foo = _
 
 
 test 'same-shape tuple arms collapse to one type', fn:
@@ -267,7 +267,7 @@ test 'same-shape tuple arms collapse to one type', fn:
       int
       str
 
-    foo = ·T_1
+    ·T_1 ..foo = _
 
 
 test 'tuple pattern in a match arm binds element types', fn:
@@ -280,8 +280,8 @@ test 'tuple pattern in a match arm binds element types', fn:
       int
       str
 
-    t = ·T_1
-    foo = int
+    ·T_1 ..t = _
+    int foo = _
 
 
 ---
@@ -294,7 +294,7 @@ test 'bare empty tuple', fn:
   | equals ?, snapshot ƒink:
     ·T_1 = type: []
 
-    e = ·T_1
+    ·T_1 ..e = _
 
 
 test 'destructuring every position leaves the empty tuple', fn:
@@ -308,10 +308,10 @@ test 'destructuring every position leaves the empty tuple', fn:
 
     ·T_2 = type: []
 
-    t = ·T_1
-    a = int
-    b = str
-    rest = ·T_2
+    ·T_1 ..t = _
+    int a = _
+    str b = _
+    ·T_2 ..rest = _
 
 
 ---
@@ -340,8 +340,9 @@ test 'positional construction is nominal', fn:
     Ni = type:
       int
       str
-    ni = Ni
-    t = ·T_1
+
+    Ni ..ni = _
+    ·T_1 ..t = _
 
 
 test 'index select on a nominal value yields the position type', fn:
@@ -354,9 +355,10 @@ test 'index select on a nominal value yields the position type', fn:
     Ni = type:
       int
       str
-    ni = Ni
-    a = int
-    b = str
+
+    Ni ..ni = _
+    int a = _
+    str b = _
 
 
 test 'destructuring a nominal value drops to anonymous structure', fn:
@@ -373,6 +375,7 @@ test 'destructuring a nominal value drops to anonymous structure', fn:
       int
       str
       bool
-    ni = Ni
-    x = int
-    rest = ·T_1
+
+    Ni ..ni = _
+    int x = _
+    ·T_1 ..rest = _

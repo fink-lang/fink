@@ -18,9 +18,10 @@ test 'bare fn', fn:
     ·T_1 = type _
     ·T_2 = type _
     ·T_3 = type _
-
-    f = type:
+    ·T_4 = type:
       fn ·T_1, ·T_2: ·T_3
+
+    ·T_4 ..f = _
 
 
 test 'nullary fn -- result from the body', fn:
@@ -28,8 +29,10 @@ test 'nullary fn -- result from the body', fn:
     f = fn:
       42
   | equals ?, snapshot ƒink:
-    f = type:
+    ·T_1 = type:
       fn: int
+
+    ·T_1 ..f = _
 
 
 test 'unary fn', fn:
@@ -39,9 +42,10 @@ test 'unary fn', fn:
   | equals ?, snapshot ƒink:
     ·T_1 = type _
     ·T_2 = type _
-
-    f = type:
+    ·T_3 = type:
       fn ·T_1: ·T_2
+
+    ·T_3 ..f = _
 
 
 test 'fn returning an open row -- result stays a variable', fn:
@@ -52,9 +56,10 @@ test 'fn returning an open row -- result stays a variable', fn:
   | equals ?, snapshot ƒink:
     ·T_1 = type _
     ·T_2 = type _
-
-    g = type:
+    ·T_3 = type:
       fn ·T_1: ·T_2
+
+    ·T_3 ..g = _
 
 
 ---
@@ -70,8 +75,10 @@ test 'returns a record', fn:
     ·T_2 = type:
       x: int
 
-    f = type:
+    ·T_3 = type:
       fn ·T_1: ·T_2
+
+    ·T_3 ..f = _
 
 
 test 'returns a tuple', fn:
@@ -84,8 +91,10 @@ test 'returns a tuple', fn:
       int
       str
 
-    f = type:
+    ·T_3 = type:
       fn ·T_1: ·T_2
+
+    ·T_3 ..f = _
 
 
 test 'returns a match union', fn:
@@ -99,8 +108,10 @@ test 'returns a match union', fn:
       int
       str
 
-    f = type:
+    ·T_3 = type:
       fn ·T_1: ·T_2
+
+    ·T_3 ..f = _
 
 
 ---
@@ -114,10 +125,11 @@ test 'call result is the return type', fn:
     r = f 5
   | equals ?, snapshot ƒink:
     ·T_1 = type _
-
-    f = type:
+    ·T_2 = type:
       fn ·T_1: int
-    r = int
+
+    ·T_2 ..f = _
+    int r = _
 
 
 test 'field access on a call result', fn:
@@ -131,9 +143,11 @@ test 'field access on a call result', fn:
     ·T_2 = type:
       x: int
 
-    f = type:
+    ·T_3 = type:
       fn ·T_1: ·T_2
-    r = ·T_2
-    y = int
+
+    ·T_3 ..f = _
+    ·T_2 ..r = _
+    int y = _
 
 

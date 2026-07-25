@@ -10,10 +10,17 @@ conventions generally, which the sibling iface_*.test.fnk files rely on.
 The interface is the OBSERVABLE output of the type pipeline, and the only part
 of it worth pinning. (The flow graph underneath is an internal; see render.rs.)
 
-It is ordinary fink: the module with types where the values were, binding for
-binding. A userland type declaration is re-listed verbatim -- a type
-declaration already IS its own type -- so there is no `Exports` wrapper putting
-the same relationship in a second notation.
+It is ordinary fink: the module WITHOUT its implementations. Every export is
+the binding it was, with `_` where the value used to be, and its type is
+asserted the way fink already asserts one -- with a guard.
+
+A guard's argument is a positional PATTERN mirroring construction, so `Foo v`
+peels Foo's first position; binding the WHOLE value is the ordinary spread,
+`Foo ..v`, which is what an interface always wants. A scalar has no positions
+to peel, so `int x` already binds the whole.
+
+A type declaration keeps `=` because it is a genuine alias: the type IS the
+value bound. An unresolved type is `·Unknown`.
 
 Generated type names carry the `·` sigil (as CPS does), so they cannot clash
 with a user's own names. The NUMBERING is provisional -- Nth in emission order;
@@ -34,7 +41,7 @@ test 'monomorphic record', fn:
     ·T_1 = type:
       bar: str
 
-    foo = ·T_1
+    ·T_1 ..foo = _
 
 
 test 'several fields', fn:
@@ -46,7 +53,7 @@ test 'several fields', fn:
       bar: str
       ni: int
 
-    foo = ·T_1
+    ·T_1 ..foo = _
 
 
 test 'nested record hoists inner first', fn:
@@ -60,7 +67,7 @@ test 'nested record hoists inner first', fn:
     ·T_2 = type:
       inner: ·T_1
 
-    deep = ·T_2
+    ·T_2 ..deep = _
 
 
 ---
@@ -76,8 +83,8 @@ test 'two records same shape', fn:
     ·T_1 = type:
       bar: str
 
-    foo = ·T_1
-    ham = ·T_1
+    ·T_1 ..foo = _
+    ·T_1 ..ham = _
 
 
 test 'structural identity discriminates on names and types', fn:
@@ -96,10 +103,10 @@ test 'structural identity discriminates on names and types', fn:
     ·T_3 = type:
       baz: str
 
-    a = ·T_1
-    b = ·T_2
-    c = ·T_1
-    d = ·T_3
+    ·T_1 ..a = _
+    ·T_2 ..b = _
+    ·T_1 ..c = _
+    ·T_3 ..d = _
 
 
 test 'spread in construction', fn:
@@ -118,9 +125,9 @@ test 'spread in construction', fn:
       b: int
       c: int
 
-    foo = ·T_1
-    bar = ·T_1
-    spam = ·T_2
+    ·T_1 ..foo = _
+    ·T_1 ..bar = _
+    ·T_2 ..spam = _
 
 
 test 'destructured rest same shape as existing rec', fn:
@@ -138,11 +145,11 @@ test 'destructured rest same shape as existing rec', fn:
     ·T_2 = type:
       b: int
 
-    foo = ·T_1
-    bar = ·T_2
-    a = int
-    rest = ·T_2
-    out = ·T_2
+    ·T_1 ..foo = _
+    ·T_2 ..bar = _
+    int a = _
+    ·T_2 ..rest = _
+    ·T_2 ..out = _
 
 
 ---
@@ -162,10 +169,10 @@ test 'minus resolves when the source is closed', fn:
     ·T_2 = type:
       b: int
 
-    r = ·T_1
-    a = int
-    rest = ·T_2
-    out = ·T_2
+    ·T_1 ..r = _
+    int a = _
+    ·T_2 ..rest = _
+    ·T_2 ..out = _
 
 
 test 'select yields the field type, not a record', fn:
@@ -178,9 +185,9 @@ test 'select yields the field type, not a record', fn:
       a: int
       b: str
 
-    r = ·T_1
-    x = int
-    y = str
+    ·T_1 ..r = _
+    int x = _
+    str y = _
 
 
 skip test 'named sub-destructure', fn:
@@ -214,8 +221,8 @@ test 'destructure leaf is exported like any binding', fn:
     ·T_1 = type:
       a: int
 
-    r = ·T_1
-    a = int
+    ·T_1 ..r = _
+    int a = _
 
 
 
@@ -237,7 +244,7 @@ test 'alternative types via union', fn:
       ·T_1
       ·T_2
 
-    foo = ·T_3
+    ·T_3 ..foo = _
 
 
 
@@ -268,7 +275,8 @@ test 'a declaration does not merge with a structural twin', fn:
 
     Foo = type:
       a: int
-    bar = ·T_1
+
+    ·T_1 ..bar = _
 
 
 test 'construction is nominal', fn:
@@ -284,8 +292,9 @@ test 'construction is nominal', fn:
 
     Foo = type:
       a: int
-    foo = Foo
-    bar = ·T_1
+
+    Foo ..foo = _
+    ·T_1 ..bar = _
 
 
 test 'a declared type is referred to by name', fn:
@@ -298,6 +307,7 @@ test 'a declared type is referred to by name', fn:
   | equals ?, snapshot ƒink:
     Bar = type:
       c: int
+
     Foo = type:
       b: Bar
 
@@ -319,10 +329,11 @@ test 'nominal rec type destructure', fn:
     Foo = type:
       a: int
       b: int
-    foo = Foo
-    a = int
-    rest = ·T_1
-    bar = ·T_1
+
+    Foo ..foo = _
+    int a = _
+    ·T_1 ..rest = _
+    ·T_1 ..bar = _
 
 
 test 'select on a nominal value yields the field type', fn:
@@ -335,8 +346,9 @@ test 'select on a nominal value yields the field type', fn:
   | equals ?, snapshot ƒink:
     Foo = type:
       a: int
-    foo = Foo
-    x = int
+
+    Foo ..foo = _
+    int x = _
 
 
 skip test 'rec destructure in fn', fn:
