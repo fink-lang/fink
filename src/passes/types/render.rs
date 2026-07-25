@@ -165,6 +165,7 @@ impl Renderer<'_, '_> {
       EdgeKind::Callee => return Some(format!("{to} = call {from}")),
       EdgeKind::Spread => return Some(format!("{to} = spread {from}")),
       EdgeKind::Guard => return Some(format!("{to} = guard {from}")),
+      EdgeKind::Case(name) => return Some(format!("{to} = case '{name}', {from}")),
       EdgeKind::Slice(Slice::Select(k)) => match k {
         // A named select IS field access -- fink already says this.
         Keys::Names(ns) if ns.len() == 1 => format!("{from}.{}", ns[0]),

@@ -211,6 +211,10 @@ impl Emitter {
         }
         self.declare("union", body)
       }
+      // A case is spelled the way it was declared: its name, then its payload
+      // -- nothing for a nullary singleton, the element types for a positional
+      // payload, the record for a keyed one.
+      Type::Case(name, payload) => Some(self.case_expr(name, payload.as_deref())),
     }
   }
 }
@@ -244,8 +248,62 @@ impl Emitter {
         }
         Some(format!("type:{body}"))
       }
+      Type::Union(members) => {
+        // A declaration whose members are all cases is an `enum:` -- it MINTS
+        // them. One whose members are references is a `union:`. The members
+        // themselves say which, so nothing needs to carry the keyword.
+        let kw = if members.iter().all(|m| matches!(m, Type::Case(..))) { "enum" } else { "union" };
+        let mut body = String::new();
+        for m in members {
+          body.push_str(&format!("\n  {}", self.type_expr(m)?));
+        }
+        Some(format!("{kw}:{body}"))
+      }
+      // A single-case enum -- the newtype shape -- is still an enum: it MINTS
+      // its one case. A union of one collapses to the member itself, so the
+      // block has to be rebuilt here rather than falling through to the case's
+      // own spelling.
+      Type::Case(name, payload) => {
+        let case = self.case_expr(name, payload.as_deref());
+        Some(format!("enum:\n  {case}"))
+      }
       // Other declared forms (tuple, fn, ...) spell as their own type.
       _ => self.type_expr(inner),
+    }
+  }
+
+  /// A case as it was declared: `None`, `Some int`, `Ni int, str`, `Bar
+  /// {a: int}`. The payload follows the name inline rather than hoisting,
+  /// because a case's payload is part of how the case READS -- hoisting a
+  /// `Some int`'s `[int]` to a `·T_N` would spell the enum in a notation the
+  /// user cannot write back.
+  fn case_expr(&mut self, name: &str, payload: Option<&Type>) -> String {
+    match payload {
+      // Nullary: a singleton, nothing to construct, so the name stands alone.
+      None => name.to_string(),
+      Some(Type::Tuple(elems)) => {
+        let ps: Vec<String> = elems
+          .iter()
+          .map(|e| self.type_expr(e).unwrap_or_else(|| WIDE.to_string()))
+          .collect();
+        if ps.is_empty() { name.to_string() } else { format!("{name} {}", ps.join(", ")) }
+      }
+      // A keyed payload keeps the brace form it was declared in, rather than
+      // hoisting: `Bar {a: int}` reads back as written.
+      Some(Type::Rec(fields)) => {
+        let fs: Vec<String> = fields
+          .iter()
+          .map(|(n, t)| {
+            let t = self.type_expr(t).unwrap_or_else(|| WIDE.to_string());
+            format!("{n}: {t}")
+          })
+          .collect();
+        format!("{name} {{{}}}", fs.join(", "))
+      }
+      Some(t) => {
+        let p = self.type_expr(t).unwrap_or_else(|| WIDE.to_string());
+        format!("{name} {p}")
+      }
     }
   }
 

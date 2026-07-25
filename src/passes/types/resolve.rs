@@ -65,6 +65,10 @@ pub enum Type {
   /// `Foo{..}` publishes as `Foo`, not as its structure. The structure is
   /// written once, at the declaration's own binding.
   Decl(String, Box<Type>),
+  /// One case of an `enum:` -- a minted nominal type, named under the enum's
+  /// namespace, carrying the structure of its payload. A nullary case has no
+  /// payload to carry: it is a singleton, and the type IS its value.
+  Case(String, Option<Box<Type>>),
   /// Not narrowed. Falls back to the dynamic path; publishes nothing.
   Wide,
 }
@@ -145,11 +149,14 @@ impl Resolver<'_> {
       return Type::Wide;
     }
 
-    // A `type:` declaration is its own type: resolve its structure, but mark
-    // it declared so the interface lists it verbatim under its own name rather
-    // than hoisting it into the anonymous structural pool.
+    // A `type:` / `union:` declaration is its own type: resolve its structure,
+    // but mark it declared so the interface lists it verbatim under its own
+    // name rather than hoisting it into the anonymous structural pool. A
+    // `type:` carries its structure as a shape; a `union:` carries it as
+    // inflows, one per member -- so the declaration resolves through the same
+    // path any other node does.
     if self.graph.declared.contains(&node) {
-      let inner = self.shape_type(node, depth);
+      let inner = self.structure_of(node, depth);
       let name = self.decl_names.get(&key(node)).cloned().unwrap_or_default();
       return Type::Decl(name, Box::new(inner));
     }
@@ -164,9 +171,36 @@ impl Resolver<'_> {
       return self.type_of(d, depth + 1);
     }
 
+    self.structure_of(node, depth)
+  }
+
+  /// A node's type from its structure alone -- flow, slices, calls, shapes --
+  /// with no regard for whether it is a declaration or what guards it. This is
+  /// what a declaration wraps and what an ordinary node resolves to.
+  fn structure_of(&self, node: NodeRef, depth: u32) -> Type {
+    // An enum is the union of the cases it mints -- membership is subtyping,
+    // so a value of the enum is a value of exactly one case. Each case keeps
+    // its name, because that is its identity; the payload is its structure.
+    let cases = self.cases(node);
+    if !cases.is_empty() {
+      let ts: Vec<Type> = cases
+        .into_iter()
+        .map(|(name, payload)| {
+          // A nullary case has no payload node, so it carries no structure --
+          // there is nothing to construct and the type is its own value.
+          let p = match payload {
+            Some(p) => Some(Box::new(self.type_of(p, depth + 1))),
+            None => None,
+          };
+          Type::Case(name, p)
+        })
+        .collect();
+      return union_of(ts);
+    }
+
     // A name carries no shape of its own — it is a hub. Follow what flows into
     // it: one source means the value is unambiguous, several (the arms of a
-    // match, say) mean it is one of them, which is a union.
+    // match, or the members of a union declaration) mean it is one of them.
     let inflows = self.inflows(node);
     if !inflows.is_empty() {
       let ts: Vec<Type> = inflows.iter().map(|&s| self.type_of(s, depth + 1)).collect();
@@ -232,6 +266,26 @@ impl Resolver<'_> {
       .iter()
       .find(|e| e.to == node && matches!(e.kind, EdgeKind::Callee))
       .map(|e| e.from)
+  }
+
+  /// The cases an enum node mints, in declaration order, each with its
+  /// payload node. A nullary case's edge points at the case's own node, which
+  /// carries no structure -- there is nothing to construct -- so it is
+  /// reported as payload-less rather than as an empty one.
+  fn cases(&self, node: NodeRef) -> Vec<(String, Option<NodeRef>)> {
+    self
+      .graph
+      .edges
+      .iter()
+      .filter(|e| e.to == node)
+      .filter_map(|e| match &e.kind {
+        EdgeKind::Case(name) => {
+          let payload = self.shapes.contains_key(&key(e.from)).then_some(e.from);
+          Some((name.clone(), payload))
+        }
+        _ => None,
+      })
+      .collect()
   }
 
   /// The declaration a guard head refers to, if any. The head is a NAME, so

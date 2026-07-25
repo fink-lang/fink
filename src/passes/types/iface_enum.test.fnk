@@ -1,0 +1,99 @@
+{test, skip, equals, snapshot} = import 'std/testing.fnk'
+{ƒink} = import 'fink/blocks.fnk'
+{types} = import 'fink/compile.fnk'
+
+
+---
+Enum types in the emitted interface.
+
+An `enum:` declaration is a CLOSED sum that MINTS a nominal type per case. A
+case reuses the whole product body grammar -- nullary, positional, or keyed --
+and membership is subtyping, so a value of the enum is a value of exactly one
+of its cases.
+
+See iface_recs.test.fnk for the interface's shape and conventions, and
+iface_union.test.fnk for the open, referencing counterpart.
+---
+
+
+test 'a declared enum is re-listed verbatim', fn:
+  types ƒink:
+    Opt = enum:
+      Some int
+      None
+  | equals ?, snapshot ƒink:
+    Opt = enum:
+      Some int
+      None
+
+
+test 'a case may carry several positional payloads', fn:
+  types ƒink:
+    E = enum:
+      Ni int, str
+  | equals ?, snapshot ƒink:
+    E = enum:
+      Ni int, str
+
+
+test 'a case may carry a keyed payload', fn:
+  types ƒink:
+    E = enum:
+      Bar {a: int}
+  | equals ?, snapshot ƒink:
+    E = enum:
+      Bar {a: int}
+
+
+test 'a payload may be a declared type', fn:
+  types ƒink:
+    A = type:
+      a: int
+
+    E = enum:
+      Wrap A
+  | equals ?, snapshot ƒink:
+    A = type:
+      a: int
+    E = enum:
+      Wrap A
+
+
+test 'an enum is referred to by name', fn:
+  types ƒink:
+    Opt = enum:
+      Some int
+      None
+
+    C = type:
+      v: Opt
+  | equals ?, snapshot ƒink:
+    Opt = enum:
+      Some int
+      None
+    C = type:
+      v: Opt
+
+
+
+skip test 'a case is reached by qualified access', fn:
+  types ƒink:
+    Opt = enum:
+      Some int
+      None
+
+    v = Opt.Some 1
+  | equals ?, snapshot ƒink:
+    TODO
+
+
+skip test 'cases are reached by destructuring the enum', fn:
+  types ƒink:
+    Opt = enum:
+      Some int
+      None
+
+    {Some, None} = Opt
+    v = Some 1
+  | equals ?, snapshot ƒink:
+    TODO

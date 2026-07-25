@@ -247,6 +247,15 @@ pub enum EdgeKind {
   Arg(u32),
   /// Source is the function being called at target (the call site).
   Callee,
+  /// Source is the PAYLOAD of the named case of the enum at target.
+  ///
+  /// An `enum:` mints a nominal type per case, so a case is a name plus the
+  /// structure its payload carries -- nullary (a singleton, no payload node),
+  /// positional (`Some int`), or keyed (`Bar {a: int}`). Membership is
+  /// subtyping (`Some <: Option`), which is why the enum resolves as the
+  /// union of its cases; the label is what keeps each case's identity, since
+  /// two enums may each mint a `Some`.
+  Case(String),
   /// Target was tested by the guard whose head is `source` (`int i`, `Foo f`).
   ///
   /// Every guard is a call and every operator is a protocol, so a guard

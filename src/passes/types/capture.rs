@@ -567,8 +567,55 @@ impl<'src> Ctx<'_, 'src> {
         me
       }
 
-      // Enum/union declarations are not captured yet; see capture-model.md.
-      NodeKind::Enum { .. } | NodeKind::Union { .. } => me,
+      // A `union:` declaration is an OPEN structural union -- it references
+      // existing types rather than minting anything. Each member flows into
+      // the declaration exactly as the arms of a match do, so resolve's
+      // existing "several inflows are a union" rule covers it: capture records
+      // the alternatives and declines to join them, as ever.
+      NodeKind::Union { body, .. } => {
+        let items: Vec<AstId> = body.items.to_vec();
+        for item in items {
+          // A member is a type EXPRESSION, so a scalar name means the scalar
+          // type -- the same reading a field annotation gets.
+          let member = self.annotation(item);
+          self.edge(member, me, EdgeKind::Flow, item);
+        }
+        self.declared.push(me);
+        me
+      }
+
+      // An `enum:` declaration is a CLOSED sum that MINTS a nominal type per
+      // case. A case is a name plus the structure its payload carries:
+      // nullary (`None` -- a singleton, nothing to construct), positional
+      // (`Some int`), or keyed (`Bar {a: int}`). Membership is subtyping, so
+      // the enum is the union of its cases; each case keeps its own identity
+      // under the enum's namespace, which is what lets two enums both mint a
+      // `Some`.
+      NodeKind::Enum { body, .. } => {
+        let items: Vec<AstId> = body.items.to_vec();
+        for item in items {
+          match self.kind(item).clone() {
+            // `Some int` / `Ni int, str` / `Bar {a: int}` -- the head names
+            // the case, the args are its payload.
+            NodeKind::Apply { func, args } => {
+              let NodeKind::Ident(name) = self.kind(func) else { continue };
+              let name = name.to_string();
+              let payload = self.case_payload(&args, item);
+              self.edge(payload, me, EdgeKind::Case(name), item);
+            }
+            // `None` -- nullary, so there is no payload node to point at. The
+            // case node stands for the singleton itself.
+            NodeKind::Ident(name) => {
+              let name = name.to_string();
+              let case = NodeRef::Expr(item);
+              self.edge(case, me, EdgeKind::Case(name), item);
+            }
+            _ => {}
+          }
+        }
+        self.declared.push(me);
+        me
+      }
 
       NodeKind::Member { lhs, rhs, .. } => {
         let src = self.expr(lhs);
@@ -790,6 +837,44 @@ impl<'src> Ctx<'_, 'src> {
   /// is a tuple or a list is not asked here: it is whether the expression
   /// pins, which is resolve's read. `[1,2]` pins trivially (one Known term);
   /// `[1,2,..xs]` pins iff xs does, and xs may itself spread — so it chains.
+  /// The payload of an enum case, as a node carrying its structure. A case
+  /// reuses the whole product body grammar, so its payload is read the way a
+  /// `type:` body is: a lone record is keyed (`Bar {a: int}`), anything else
+  /// is positional (`Some int`, `Ni int, str`) -- a 1-tuple being just the
+  /// one-element case of that, not a special form.
+  fn case_payload(&mut self, args: &Exprs<'src>, item: AstId) -> NodeRef {
+    if let [arg] = *args.items.as_ref()
+      && let NodeKind::LitRec { items, .. } = self.kind(arg).clone()
+    {
+      // A keyed payload is a TYPE body wearing rec-literal syntax: `a: int`
+      // names a field and its type, not a field and a value, so each entry is
+      // read as an annotation the way a `type:` field is.
+      let me = NodeRef::Expr(arg);
+      let entries: Vec<AstId> = items.items.to_vec();
+      let mut fields: Vec<String> = Vec::new();
+      for entry in entries {
+        let NodeKind::NamedValue { name, value, .. } = self.kind(entry).clone() else { continue };
+        let NodeKind::Ident(field) = self.kind(name) else { continue };
+        let field = field.to_string();
+        let slot = self.annotation(value);
+        self.edge(slot, me, EdgeKind::Field(field.clone()), entry);
+        fields.push(field);
+      }
+      self.shape(me, Shape::Rec(KeyExpr { terms: vec![KeyTerm::Known(fields)] }), arg);
+      return me;
+    }
+
+    let me = NodeRef::Expr(item);
+    let elems: Vec<AstId> = args.items.to_vec();
+    for (pos, elem) in elems.into_iter().enumerate() {
+      let v = self.annotation(elem);
+      self.edge(v, me, EdgeKind::Elem(pos as u32), elem);
+    }
+    let n = args.items.len() as u32;
+    self.shape(me, Shape::Seq(SizeExpr { terms: vec![SizeTerm::Known(n)] }), item);
+    me
+  }
+
   fn seq_literal(&mut self, items: &Exprs<'src>, me: NodeRef, id: AstId) {
     let mut terms: Vec<SizeTerm> = Vec::new();
     let mut known: u32 = 0;

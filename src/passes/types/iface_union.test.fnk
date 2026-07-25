@@ -1,0 +1,73 @@
+{test, equals, snapshot} = import 'std/testing.fnk'
+{ƒink} = import 'fink/blocks.fnk'
+{types} = import 'fink/compile.fnk'
+
+
+---
+Union types in the emitted interface.
+
+A `union:` declaration is OPEN and structural: it references existing types
+rather than minting anything. Its members are alternatives, which is what the
+inferred union of several match arms already is -- so a declared union and an
+inferred one are the same type, spelled the same way.
+
+See iface_recs.test.fnk for the interface's shape and conventions.
+---
+
+
+test 'a declared union is re-listed verbatim', fn:
+  types ƒink:
+    A = type:
+      a: int
+
+    B = type:
+      b: str
+
+    AB = union:
+      A
+      B
+  | equals ?, snapshot ƒink:
+    A = type:
+      a: int
+    B = type:
+      b: str
+    AB = union:
+      A
+      B
+
+
+test 'members may be scalars', fn:
+  types ƒink:
+    AB = union:
+      int
+      str
+  | equals ?, snapshot ƒink:
+    AB = union:
+      int
+      str
+
+
+test 'a union is referred to by name', fn:
+  types ƒink:
+    A = type:
+      a: int
+
+    B = type:
+      b: str
+
+    AB = union:
+      A
+      B
+
+    C = type:
+      v: AB
+  | equals ?, snapshot ƒink:
+    A = type:
+      a: int
+    B = type:
+      b: str
+    AB = union:
+      A
+      B
+    C = type:
+      v: AB
