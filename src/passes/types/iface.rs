@@ -63,7 +63,12 @@ pub fn emit(result: &ResolveResult) -> String {
     .exports
     .iter()
     .map(|(name, ty, vis)| {
-      let t = e.type_expr(ty).unwrap_or_else(|| WIDE.to_string());
+      // A declared type IS its own type, so it is written out at its own name
+      // rather than hoisted to a `·T_N` the name then points at.
+      let t = match ty {
+        Type::Decl(inner) => e.decl_body(inner).unwrap_or_else(|| WIDE.to_string()),
+        _ => e.type_expr(ty).unwrap_or_else(|| WIDE.to_string()),
+      };
       (name.clone(), t, *vis)
     })
     .collect();
@@ -158,6 +163,11 @@ impl Emitter {
         }
         self.declare("type", body)
       }
+      // A declared type at a USE site is spelled by its name; its structure is
+      // written once, at its own export line. Until construction is tagged
+      // nominally (so a use can be traced back to the declaration's name),
+      // fall through to the structure.
+      Type::Decl(inner) => self.type_expr(inner),
       Type::Var(node, slot) => Some(self.declare_var((*node, *slot))),
       Type::Fn { args, result } => {
         // A fn type hoists to a `type:` whose body is one `fn` line:
@@ -209,6 +219,27 @@ impl Emitter {
     self.decls.push(format!("{id} = {kw}:\n{body}"));
     self.interned.insert(body, id.clone());
     Some(id)
+  }
+
+  /// A declared type's own spelling, written inline at its name rather than
+  /// hoisted: `Foo = type:` followed by its fields. Nested types inside it
+  /// still hoist -- only the declaration's own body is inlined.
+  fn decl_body(&mut self, inner: &Type) -> Option<String> {
+    match inner {
+      Type::Rec(fields) => {
+        let mut rendered = Vec::with_capacity(fields.len());
+        for (name, t) in fields {
+          rendered.push((name.clone(), self.type_expr(t)?));
+        }
+        let mut body = String::new();
+        for (name, t) in rendered {
+          body.push_str(&format!("\n  {name}: {t}"));
+        }
+        Some(format!("type:{body}"))
+      }
+      // Other declared forms (tuple, fn, ...) spell as their own type.
+      _ => self.type_expr(inner),
+    }
   }
 
   /// Declare a type variable `·T_N = type _`, keyed by its identity so the

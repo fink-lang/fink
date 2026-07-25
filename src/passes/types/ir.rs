@@ -319,6 +319,11 @@ pub struct CaptureResult {
   /// from scope). Interface emission keys off these, not "all top-level
   /// names", and renders the `Public`/`Package` distinction.
   pub exports: Vec<(String, NodeRef, Visibility)>,
+  /// Nodes that are a userland `type:` DECLARATION rather than an inferred
+  /// value shape. A declaration is its own type: it publishes verbatim under
+  /// its own name and must never be merged with a structural twin, so the
+  /// interface needs to tell the two apart.
+  pub declared: Vec<NodeRef>,
   /// How many anon nodes were minted.
   pub anon_count: u32,
 }

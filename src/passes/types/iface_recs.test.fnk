@@ -27,7 +27,6 @@ concrete records
 ---
 
 test 'monomorphic record', fn:
-  --- one known field of a known scalar type: narrows fully. ---
   types ƒink:
     foo = {bar: 'spam'}
 
@@ -197,7 +196,6 @@ skip test 'named sub-destructure', fn:
 
 # TODO: need to settle on |= vs =
 skip test 'named sub-destructure via reverse bind', fn:
-  --- the same meaning spelled with `|=`; must match the test above. ---
   types ƒink:
     r = {a: 1, b: {c: 2}}
     {b: sub |= {c}} = r
@@ -244,21 +242,35 @@ test 'alternative types via union', fn:
 
 
 ---
-nominal types -- NOT IMPLEMENTED
+nominal types
 ---
 
---- A userland type declaration is not captured at all yet (it produces no
-    value, so the walk's node space excludes it -- see capture-model.md), so
-    all three names currently publish `_`. Three separate pieces are missing:
+test 'a declared record type is re-listed verbatim', fn:
+  types ƒink:
+    Foo = type:
+      a: int
+      b: str
+  | equals ?, snapshot ƒink:
+    Foo = type:
+      a: int
+      b: str
 
-      1. capturing `Foo = type:` so it can be re-listed verbatim;
-      2. tagging `Foo{...}` construction nominally, so `foo` is `Foo` and not
-         a structural twin of `{a: int, b: int}`;
-      3. nominal-minus: take a field off a `Foo` and it can no longer BE a Foo,
-         so it falls back to an anonymous structural record.
 
-    That last point is the design content here: nominal identity survives
-    construction but not slicing. Un-skip when those land. ---
+test 'a declaration does not merge with a structural twin', fn:
+  types ƒink:
+    Foo = type:
+      a: int
+
+    bar = {a: 1}
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      a: int
+
+    Foo = type:
+      a: int
+    bar = ·T_1
+
+
 skip test 'nominal rec type destructure', fn:
   types ƒink:
     Foo = type:

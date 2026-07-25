@@ -56,6 +56,11 @@ pub enum Type {
   /// on; falling back to dynamic would give up on a type that is perfectly
   /// expressible. A union loses nothing.
   Union(Vec<Type>),
+  /// A userland `type:` DECLARATION -- its own type, not an inferred shape.
+  /// It publishes verbatim under its own name and never merges with a
+  /// structural twin, which is what makes it nominal: two declarations with
+  /// identical fields are still two types.
+  Decl(Box<Type>),
   /// Not narrowed. Falls back to the dynamic path; publishes nothing.
   Wide,
 }
@@ -106,6 +111,14 @@ impl Resolver<'_> {
       return Type::Wide;
     }
 
+    // A `type:` declaration is its own type: resolve its structure, but mark
+    // it declared so the interface lists it verbatim under its own name rather
+    // than hoisting it into the anonymous structural pool.
+    if self.graph.declared.contains(&node) {
+      let inner = self.shape_type(node, depth);
+      return Type::Decl(Box::new(inner));
+    }
+
     // A name carries no shape of its own — it is a hub. Follow what flows into
     // it: one source means the value is unambiguous, several (the arms of a
     // match, say) mean it is one of them, which is a union.
@@ -134,6 +147,12 @@ impl Resolver<'_> {
       return *result;
     }
 
+    self.shape_type(node, depth)
+  }
+
+  /// The type from `node`'s own shape alternatives, ignoring flow and slices.
+  /// Several alternatives mean the value is one of them -- a union.
+  fn shape_type(&self, node: NodeRef, depth: u32) -> Type {
     let Some(shapes) = self.shapes.get(&key(node)) else {
       return Type::Wide;
     };

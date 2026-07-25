@@ -42,6 +42,7 @@ pub fn capture(ast: &Ast<'_>, scope: &ScopeResult) -> CaptureResult {
     edges: Vec::new(),
     shapes: Vec::new(),
     exports: Vec::new(),
+    declared: Vec::new(),
     anon_count: 0,
   };
 
@@ -56,6 +57,7 @@ pub fn capture(ast: &Ast<'_>, scope: &ScopeResult) -> CaptureResult {
     edges: ctx.edges,
     shapes: ctx.shapes,
     exports: ctx.exports,
+    declared: ctx.declared,
     anon_count: ctx.anon_count,
   }
 }
@@ -72,7 +74,22 @@ struct Ctx<'a, 'src> {
   edges: Vec<Edge>,
   shapes: Vec<(NodeRef, Alt)>,
   exports: Vec<(String, NodeRef, Visibility)>,
+  declared: Vec<NodeRef>,
   anon_count: u32,
+}
+
+/// The scalar a type annotation names, if it names one. Reading a source name
+/// into a typed kind is input parsing, the one place a string legitimately
+/// becomes a type -- past here the kind is what travels.
+fn scalar_kind(name: &str) -> Option<ScalarKind> {
+  match name {
+    "int" => Some(ScalarKind::Int),
+    "float" => Some(ScalarKind::Float),
+    "decimal" => Some(ScalarKind::Decimal),
+    "str" => Some(ScalarKind::Str),
+    "bool" => Some(ScalarKind::Bool),
+    _ => None,
+  }
 }
 
 /// If `id` is a `pub` marker wrapper `Apply(Ident "pub", [inner])`, return the
@@ -92,6 +109,23 @@ fn unwrap_modifier_lhs(ast: &Ast<'_>, id: AstId) -> AstId {
 impl<'src> Ctx<'_, 'src> {
   fn kind(&self, id: AstId) -> &NodeKind<'src> {
     &self.ast.nodes.get(id).kind
+  }
+
+  /// A type ANNOTATION (`int` in `a: int`) as a node carrying that type's
+  /// shape. An annotation is explicit -- there is nothing to infer -- so a
+  /// scalar name records the scalar shape directly, exactly as the literal
+  /// would. A name referring to another declared type resolves through the
+  /// normal use->def path, so its node is that type's node. Anything else
+  /// (a nested `type:`, a generic param) gets a bare node and stays wide.
+  fn annotation(&mut self, id: AstId) -> NodeRef {
+    if let NodeKind::Ident(name) = self.kind(id)
+      && let Some(k) = scalar_kind(name)
+    {
+      let me = NodeRef::Expr(id);
+      self.shape(me, Shape::Scalar(k), id);
+      return me;
+    }
+    self.expr(id)
   }
 
   /// A constant positional index written as `t.(i)`: the `(..)` group wraps an
@@ -496,10 +530,33 @@ impl<'src> Ctx<'_, 'src> {
 
       NodeKind::Group { inner, .. } => self.expr(inner),
 
-      // Type declarations produce no value, so they have no flow node — but a
-      // named-type interface section will need them, and they are real nodes
-      // here. Not yet captured; see capture-model.md.
-      NodeKind::Type { .. } | NodeKind::Enum { .. } | NodeKind::Union { .. } => me,
+      // A `type:` declaration IS its own type -- nothing to infer, the type is
+      // written down. Capture records the declared structure directly: each
+      // field's annotation becomes a node carrying that annotation's shape, so
+      // a declared `a: int` produces exactly what an inferred `a: 1` would.
+      // Everything downstream (record resolution, field select) then works on
+      // a declared type without knowing it was declared rather than inferred.
+      NodeKind::Type { body, .. } => {
+        let items: Vec<AstId> = body.items.to_vec();
+        let mut fields: Vec<String> = Vec::new();
+        for item in items {
+          // `a: int` -- an Arm whose lhs is the field name and whose body is
+          // the annotation.
+          let NodeKind::Arm { lhs, body, .. } = self.kind(item).clone() else { continue };
+          let NodeKind::Ident(field) = self.kind(lhs) else { continue };
+          let field = field.to_string();
+          let Some(&ann) = body.items.first() else { continue };
+          let slot = self.annotation(ann);
+          self.edge(slot, me, EdgeKind::Field(field.clone()), item);
+          fields.push(field);
+        }
+        self.shape(me, Shape::Rec(KeyExpr { terms: vec![KeyTerm::Known(fields)] }), id);
+        self.declared.push(me);
+        me
+      }
+
+      // Enum/union declarations are not captured yet; see capture-model.md.
+      NodeKind::Enum { .. } | NodeKind::Union { .. } => me,
 
       NodeKind::Member { lhs, rhs, .. } => {
         let src = self.expr(lhs);
