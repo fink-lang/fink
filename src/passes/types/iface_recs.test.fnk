@@ -302,7 +302,7 @@ test 'a declared type is referred to by name', fn:
       b: Bar
 
 
-skip test 'nominal rec type destructure', fn:
+test 'nominal rec type destructure', fn:
   types ƒink:
     Foo = type:
       a: int
@@ -313,15 +313,30 @@ skip test 'nominal rec type destructure', fn:
     bar = rest
 
   | equals ?, snapshot ƒink:
-    Foo = type:
-      a: int
-      b: int
-
     ·T_1 = type:
       b: int
 
+    Foo = type:
+      a: int
+      b: int
     foo = Foo
+    a = int
+    rest = ·T_1
     bar = ·T_1
+
+
+test 'select on a nominal value yields the field type', fn:
+  types ƒink:
+    Foo = type:
+      a: int
+
+    foo = Foo{a: 1}
+    x = foo.a
+  | equals ?, snapshot ƒink:
+    Foo = type:
+      a: int
+    foo = Foo
+    x = int
 
 
 skip test 'rec destructure in fn', fn:

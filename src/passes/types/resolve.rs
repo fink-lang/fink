@@ -283,7 +283,16 @@ impl Resolver<'_> {
   /// (an open row, or a positional value whose size is still symbolic) cannot
   /// say what the slice leaves, so it stays wide.
   fn slice_type(&self, src: NodeRef, slice: &Slice, depth: u32) -> Type {
-    let src_ty = self.type_of(src, depth + 1);
+    // A slice sees a declared type's STRUCTURE, and what it carves out is
+    // anonymous. A `Foo` minus a field is not a `Foo` -- there is no
+    // declaration for the remainder to be, and inventing a nominal identity
+    // for it would claim a type the user never declared. Nominal identity is
+    // what construction confers and what slicing gives up; a select is the
+    // same story one level down (`foo.a` is an int, not a `Foo`'s int).
+    let src_ty = match self.type_of(src, depth + 1) {
+      Type::Decl(_, inner) => *inner,
+      t => t,
+    };
     match slice {
       // Keyed slices narrow only a closed record.
       Slice::Select(Keys::Names(ns)) => {
