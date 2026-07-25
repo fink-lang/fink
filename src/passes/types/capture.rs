@@ -493,18 +493,19 @@ impl<'src> Ctx<'_, 'src> {
         let arg_nodes: Vec<(NodeRef, AstId)> = args.items.iter()
           .map(|&a| (self.expr(a), a))
           .collect();
-        // `Foo{a: 1}` -- a head applied to a record literal -- is nominal
-        // CONSTRUCTION, the dual of the `Foo f` guard in pattern position. The
-        // head is recorded against the site the same way, so the value's
-        // identity comes from the declaration rather than its fields; that is
-        // what keeps it distinct from a structural twin. The call edge is
-        // recorded too: capture never decides, and resolve reads whichever
-        // fact applies (a declared head guards, a fn head calls).
-        if let [arg] = *args.items.as_ref()
-          && matches!(self.kind(arg), NodeKind::LitRec { .. })
-        {
-          self.edge(f, me, EdgeKind::Guard, id);
-        }
+        // An application whose head is a declared type is nominal
+        // CONSTRUCTION -- `Foo{a: 1}` keyed, `Ni 1, 2` positional -- the dual
+        // of the `Foo f` guard in pattern position. The head is recorded
+        // against the site the same way, so the value's identity comes from
+        // the declaration rather than its fields; that is what keeps it
+        // distinct from a structural twin.
+        //
+        // Whether the head IS a declaration is not capture's to know (it may
+        // not have been walked yet, and resolution is resolve's job anyway),
+        // so the guard is recorded unconditionally alongside the call edge.
+        // Capture never decides; resolve reads whichever fact applies -- a
+        // declared head guards, any other head calls.
+        self.edge(f, me, EdgeKind::Guard, id);
         self.call(f, &arg_nodes, me, id);
         me
       }
@@ -550,19 +551,33 @@ impl<'src> Ctx<'_, 'src> {
       // a declared type without knowing it was declared rather than inferred.
       NodeKind::Type { body, .. } => {
         let items: Vec<AstId> = body.items.to_vec();
-        let mut fields: Vec<String> = Vec::new();
-        for item in items {
-          // `a: int` -- an Arm whose lhs is the field name and whose body is
-          // the annotation.
-          let NodeKind::Arm { lhs, body, .. } = self.kind(item).clone() else { continue };
-          let NodeKind::Ident(field) = self.kind(lhs) else { continue };
-          let field = field.to_string();
-          let Some(&ann) = body.items.first() else { continue };
-          let slot = self.annotation(ann);
-          self.edge(slot, me, EdgeKind::Field(field.clone()), item);
-          fields.push(field);
+        // The BODY decides the flavour, not the keyword: named entries make a
+        // record, bare ones a tuple. A record is a named tuple -- same
+        // primitive, names sugar over positions -- which is why one keyword
+        // covers both.
+        if items.iter().any(|&i| matches!(self.kind(i), NodeKind::Arm { .. })) {
+          let mut fields: Vec<String> = Vec::new();
+          for item in items {
+            // `a: int` -- an Arm whose lhs is the field name and whose body is
+            // the annotation.
+            let NodeKind::Arm { lhs, body, .. } = self.kind(item).clone() else { continue };
+            let NodeKind::Ident(field) = self.kind(lhs) else { continue };
+            let field = field.to_string();
+            let Some(&ann) = body.items.first() else { continue };
+            let slot = self.annotation(ann);
+            self.edge(slot, me, EdgeKind::Field(field.clone()), item);
+            fields.push(field);
+          }
+          self.shape(me, Shape::Rec(KeyExpr { terms: vec![KeyTerm::Known(fields)] }), id);
+        } else {
+          // `type: int, str` -- each entry is one position's type.
+          let n = items.len() as u32;
+          for (pos, item) in items.into_iter().enumerate() {
+            let slot = self.annotation(item);
+            self.edge(slot, me, EdgeKind::Elem(pos as u32), item);
+          }
+          self.shape(me, Shape::Seq(SizeExpr { terms: vec![SizeTerm::Known(n)] }), id);
         }
-        self.shape(me, Shape::Rec(KeyExpr { terms: vec![KeyTerm::Known(fields)] }), id);
         self.declared.push(me);
         me
       }

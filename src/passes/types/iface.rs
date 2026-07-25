@@ -248,6 +248,16 @@ impl Emitter {
         }
         Some(format!("type:{body}"))
       }
+      // A positional declaration is a `type:` whose body is one element type
+      // per line -- the same block the record form uses, positions instead of
+      // names.
+      Type::Tuple(elems) if !elems.is_empty() => {
+        let mut body = String::new();
+        for e in elems {
+          body.push_str(&format!("\n  {}", self.type_expr(e)?));
+        }
+        Some(format!("type:{body}"))
+      }
       Type::Union(members) => {
         // A declaration whose members are all cases is an `enum:` -- it MINTS
         // them. One whose members are references is a `union:`. The members

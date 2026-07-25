@@ -312,3 +312,67 @@ test 'destructuring every position leaves the empty tuple', fn:
     a = int
     b = str
     rest = ·T_2
+
+
+---
+nominal positional types
+---
+
+test 'a declared positional type is re-listed verbatim', fn:
+  types ƒink:
+    Ni = type: int, str
+  | equals ?, snapshot ƒink:
+    Ni = type:
+      int
+      str
+
+
+test 'positional construction is nominal', fn:
+  types ƒink:
+    Ni = type: int, str
+    ni = Ni 1, 'two'
+    t = [1, 'two']
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      str
+
+    Ni = type:
+      int
+      str
+    ni = Ni
+    t = ·T_1
+
+
+test 'index select on a nominal value yields the position type', fn:
+  types ƒink:
+    Ni = type: int, str
+    ni = Ni 1, 'two'
+    a = ni.(0)
+    b = ni.(1)
+  | equals ?, snapshot ƒink:
+    Ni = type:
+      int
+      str
+    ni = Ni
+    a = int
+    b = str
+
+
+test 'destructuring a nominal value drops to anonymous structure', fn:
+  types ƒink:
+    Ni = type: int, str, bool
+    ni = Ni 1, 'two', true
+    [x, ..rest] = ni
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      str
+      bool
+
+    Ni = type:
+      int
+      str
+      bool
+    ni = Ni
+    x = int
+    rest = ·T_1
