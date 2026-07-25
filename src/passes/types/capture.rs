@@ -493,6 +493,18 @@ impl<'src> Ctx<'_, 'src> {
         let arg_nodes: Vec<(NodeRef, AstId)> = args.items.iter()
           .map(|&a| (self.expr(a), a))
           .collect();
+        // `Foo{a: 1}` -- a head applied to a record literal -- is nominal
+        // CONSTRUCTION, the dual of the `Foo f` guard in pattern position. The
+        // head is recorded against the site the same way, so the value's
+        // identity comes from the declaration rather than its fields; that is
+        // what keeps it distinct from a structural twin. The call edge is
+        // recorded too: capture never decides, and resolve reads whichever
+        // fact applies (a declared head guards, a fn head calls).
+        if let [arg] = *args.items.as_ref()
+          && matches!(self.kind(arg), NodeKind::LitRec { .. })
+        {
+          self.edge(f, me, EdgeKind::Guard, id);
+        }
         self.call(f, &arg_nodes, me, id);
         me
       }

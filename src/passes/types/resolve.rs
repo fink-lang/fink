@@ -60,7 +60,11 @@ pub enum Type {
   /// It publishes verbatim under its own name and never merges with a
   /// structural twin, which is what makes it nominal: two declarations with
   /// identical fields are still two types.
-  Decl(Box<Type>),
+  ///
+  /// The name is what a USE site is spelled by: a value constructed as
+  /// `Foo{..}` publishes as `Foo`, not as its structure. The structure is
+  /// written once, at the declaration's own binding.
+  Decl(String, Box<Type>),
   /// Not narrowed. Falls back to the dynamic path; publishes nothing.
   Wide,
 }
@@ -72,7 +76,7 @@ pub struct ResolveResult {
 }
 
 pub fn resolve(graph: &CaptureResult) -> ResolveResult {
-  let r = Resolver { graph, shapes: index_shapes(graph) };
+  let r = Resolver { graph, shapes: index_shapes(graph), decl_names: decl_names(graph) };
   ResolveResult {
     exports: graph
       .exports
@@ -96,9 +100,39 @@ fn index_shapes(graph: &CaptureResult) -> HashMap<String, Vec<&Shape>> {
   out
 }
 
+/// The name each declared type is bound to. A declaration's identity IS its
+/// name, so a use site can be spelled by it. The map is built from the exports
+/// because that is where a node's name lives -- but an export names the
+/// BINDING, which the declaration flows into, so each is followed back to the
+/// declaration it carries.
+fn decl_names(graph: &CaptureResult) -> HashMap<String, String> {
+  let mut out = HashMap::new();
+  for (name, node, _) in &graph.exports {
+    let mut at = *node;
+    loop {
+      if graph.declared.contains(&at) {
+        out.insert(key(at), name.clone());
+        break;
+      }
+      let ins: Vec<NodeRef> = graph
+        .edges
+        .iter()
+        .filter(|e| e.to == at && matches!(e.kind, EdgeKind::Flow))
+        .map(|e| e.from)
+        .collect();
+      match ins[..] {
+        [sole] => at = sole,
+        _ => break,
+      }
+    }
+  }
+  out
+}
+
 struct Resolver<'a> {
   graph: &'a CaptureResult,
   shapes: HashMap<String, Vec<&'a Shape>>,
+  decl_names: HashMap<String, String>,
 }
 
 /// Depth cap: a self-referential record would otherwise recurse forever. Real
@@ -116,7 +150,18 @@ impl Resolver<'_> {
     // than hoisting it into the anonymous structural pool.
     if self.graph.declared.contains(&node) {
       let inner = self.shape_type(node, depth);
-      return Type::Decl(Box::new(inner));
+      let name = self.decl_names.get(&key(node)).cloned().unwrap_or_default();
+      return Type::Decl(name, Box::new(inner));
+    }
+
+    // A value guarded by a declared type IS that type. `Foo{a: 1}` constructs a
+    // `Foo` nominally: the fields are checked against the declaration, but the
+    // value's identity comes from the declaration, not from its structure --
+    // which is exactly what keeps it distinct from a structural twin.
+    if let Some(g) = self.guard(node)
+      && let Some(d) = self.declaration_behind(g)
+    {
+      return self.type_of(d, depth + 1);
     }
 
     // A name carries no shape of its own — it is a hub. Follow what flows into
@@ -186,6 +231,32 @@ impl Resolver<'_> {
       .edges
       .iter()
       .find(|e| e.to == node && matches!(e.kind, EdgeKind::Callee))
+      .map(|e| e.from)
+  }
+
+  /// The declaration a guard head refers to, if any. The head is a NAME, so
+  /// the declaration is found by following what flows into it; a head that is
+  /// not a declared type (an ordinary fn, a builtin) yields nothing and the
+  /// site resolves as the call it is.
+  fn declaration_behind(&self, node: NodeRef) -> Option<NodeRef> {
+    if self.graph.declared.contains(&node) {
+      return Some(node);
+    }
+    let inflows = self.inflows(node);
+    if let [sole] = inflows[..] {
+      return self.declaration_behind(sole);
+    }
+    None
+  }
+
+  /// The type guarding `node`, from its `Guard` edge -- the declared type a
+  /// value is constructed as, or matched against.
+  fn guard(&self, node: NodeRef) -> Option<NodeRef> {
+    self
+      .graph
+      .edges
+      .iter()
+      .find(|e| e.to == node && matches!(e.kind, EdgeKind::Guard))
       .map(|e| e.from)
   }
 

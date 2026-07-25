@@ -271,6 +271,37 @@ test 'a declaration does not merge with a structural twin', fn:
     bar = ·T_1
 
 
+test 'construction is nominal', fn:
+  types ƒink:
+    Foo = type:
+      a: int
+
+    foo = Foo{a: 1}
+    bar = {a: 1}
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      a: int
+
+    Foo = type:
+      a: int
+    foo = Foo
+    bar = ·T_1
+
+
+test 'a declared type is referred to by name', fn:
+  types ƒink:
+    Bar = type:
+      c: int
+
+    Foo = type:
+      b: Bar
+  | equals ?, snapshot ƒink:
+    Bar = type:
+      c: int
+    Foo = type:
+      b: Bar
+
+
 skip test 'nominal rec type destructure', fn:
   types ƒink:
     Foo = type:

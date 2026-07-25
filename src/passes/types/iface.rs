@@ -64,9 +64,13 @@ pub fn emit(result: &ResolveResult) -> String {
     .iter()
     .map(|(name, ty, vis)| {
       // A declared type IS its own type, so it is written out at its own name
-      // rather than hoisted to a `·T_N` the name then points at.
+      // rather than hoisted to a `·T_N` the name then points at. Only at ITS
+      // OWN binding, though -- every other export that has this type is
+      // spelled by the name, which is what `type_expr` does.
       let t = match ty {
-        Type::Decl(inner) => e.decl_body(inner).unwrap_or_else(|| WIDE.to_string()),
+        Type::Decl(decl, inner) if decl == name => {
+          e.decl_body(inner).unwrap_or_else(|| WIDE.to_string())
+        }
         _ => e.type_expr(ty).unwrap_or_else(|| WIDE.to_string()),
       };
       (name.clone(), t, *vis)
@@ -163,11 +167,14 @@ impl Emitter {
         }
         self.declare("type", body)
       }
-      // A declared type at a USE site is spelled by its name; its structure is
-      // written once, at its own export line. Until construction is tagged
-      // nominally (so a use can be traced back to the declaration's name),
-      // fall through to the structure.
-      Type::Decl(inner) => self.type_expr(inner),
+      // A declared type at a USE site is spelled by its NAME -- its structure
+      // is written once, at its own export line. That is the whole of what
+      // makes it nominal in the interface: a consumer sees `foo = Foo`, not a
+      // second copy of Foo's fields that would be indistinguishable from a
+      // structural twin.
+      Type::Decl(name, inner) => {
+        if name.is_empty() { self.type_expr(inner) } else { Some(name.clone()) }
+      }
       Type::Var(node, slot) => Some(self.declare_var((*node, *slot))),
       Type::Fn { args, result } => {
         // A fn type hoists to a `type:` whose body is one `fn` line:
