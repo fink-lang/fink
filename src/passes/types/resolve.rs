@@ -352,12 +352,23 @@ impl Resolver<'_> {
 
   /// The type from `node`'s own shape alternatives, ignoring flow and slices.
   /// Several alternatives mean the value is one of them -- a union.
+  ///
+  /// A DEMAND is not an alternative to a supply. A destructure records what it
+  /// needs onto the node it reads, which for a named source is the name's hub
+  /// but for a literal is the literal's own node -- so `[a, ..rest] = [1,2,3]`
+  /// leaves "exactly 3" and "at least 1" on one node. They do not disagree:
+  /// the construction is the authority on what the value IS, and the demand is
+  /// a lower bound that construction already satisfies. Unioning them would
+  /// turn a known tuple into an unresolvable pair of alternatives.
   fn shape_type(&self, node: NodeRef, depth: u32) -> Type {
     let Some(shapes) = self.shapes.get(&key(node)) else {
       return Type::Wide;
     };
+    let supplied: Vec<&&Shape> = shapes.iter().filter(|s| !is_demand(s)).collect();
+    let shapes: Vec<&&Shape> =
+      if supplied.is_empty() { shapes.iter().collect() } else { supplied };
     let ts: Vec<Type> = shapes
-      .iter()
+      .into_iter()
       .map(|s| match s {
         Shape::Scalar(k) => Type::Scalar(*k),
         Shape::Rec(keys) => self.rec_type(node, keys, depth),
@@ -791,6 +802,17 @@ fn upsert(fields: &mut Vec<(String, Type)>, name: String, t: Type) {
 
 /// Combine alternatives into one type.
 ///
+/// Whether a shape is a DEMAND rather than a supply -- what a destructure
+/// needs, not what a construction provides. A spread pattern is the only shape
+/// that states a floor without a ceiling, and the `Open` term is exactly that
+/// claim: "at least this many, total unknown".
+fn is_demand(shape: &Shape) -> bool {
+  match shape {
+    Shape::Seq(size) => size.terms.iter().any(|t| matches!(t, SizeTerm::Open)),
+    _ => false,
+  }
+}
+
 /// Peel a declaration's wrapper to the structure it carries. A named
 /// application (`BoxInt = Box int`) wears one so use sites spell it by name;
 /// reading INTO it has to see past that to the application itself.

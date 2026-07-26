@@ -160,6 +160,32 @@ test 'destructure binds positional element types', fn:
 
 
 ---
+The source needs no name of its own. A destructure reads the literal it is
+written against exactly as it reads one reached through a binding -- the
+literal pins its own size, and naming it first says nothing extra.
+---
+
+test 'destructure reads a literal source directly', fn:
+  types ƒink:
+    [a, b] = [1, 'two']
+  | equals ?, snapshot ƒink:
+    int a = _
+    str b = _
+
+
+test 'a spread reads a literal source directly', fn:
+  types ƒink:
+    [a, ..rest] = [1, 'two', true]
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      str
+      bool
+
+    int a = _
+    ·T_1 ..rest = _
+
+
+---
 index select -- `t.(i)` yields the element type at position i
 ---
 
