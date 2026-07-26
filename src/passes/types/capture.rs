@@ -166,6 +166,34 @@ impl<'src> Ctx<'_, 'src> {
     }
   }
 
+  /// A constant range index written as `t.(a..b)` / `t.(a...b)` / `t.(a..)`:
+  /// the `(..)` group wraps a range operator over integer literals. `None` for
+  /// a computed bound -- those are not a static span. Reading the operator's
+  /// spelling into a typed span is input parsing, the same step `int_index`
+  /// takes on a literal, and past here the span is what travels.
+  fn range_index(&self, rhs: AstId) -> Option<Span> {
+    let inner = match self.kind(rhs) {
+      NodeKind::Group { inner, .. } => *inner,
+      _ => return None,
+    };
+    let int = |id: AstId| match self.kind(id) {
+      NodeKind::LitInt(s) => s.replace('_', "").parse::<i32>().ok(),
+      _ => None,
+    };
+    match self.kind(inner) {
+      NodeKind::InfixOp { op, lhs, rhs } if matches!(op.src, ".." | "...") => Some(Span {
+        start: int(*lhs)?,
+        end: Some(int(*rhs)?),
+        inclusive: op.src == "...",
+      }),
+      // `a..` -- open-ended, so the end is the source's, not the range's.
+      NodeKind::PostfixOp { op, lhs } if matches!(op.src, ".." | "...") => {
+        Some(Span { start: int(*lhs)?, end: None, inclusive: false })
+      }
+      _ => None,
+    }
+  }
+
   fn edge(&mut self, from: NodeRef, to: NodeRef, kind: EdgeKind, origin: AstId) {
     self.edges.push(Edge { from, to, kind, origin });
   }
@@ -680,6 +708,14 @@ impl<'src> Ctx<'_, 'src> {
           _ if self.int_index(rhs).is_some() => {
             let idx = self.int_index(rhs).unwrap();
             self.edge(src, me, EdgeKind::Slice(Slice::Select(Keys::Indices(vec![idx]))), id);
+          }
+          // `t.(a..b)` takes a RUN of positions, so the target is a sub-tuple
+          // rather than one element's type. The bounds are recorded as
+          // written -- which positions they span depends on the source's size
+          // when the range is open-ended, and that is resolve's to work out.
+          _ if self.range_index(rhs).is_some() => {
+            let span = self.range_index(rhs).unwrap();
+            self.edge(src, me, EdgeKind::Slice(Slice::Span(span)), id);
           }
           _ => {
             self.expr(rhs);

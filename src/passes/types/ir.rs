@@ -91,6 +91,27 @@ pub enum Keys {
 pub enum Slice {
   Select(Keys),
   Minus(Keys),
+  /// A contiguous RUN of positions, written `t.(a..b)`. Unlike `Select`, which
+  /// names the positions it takes, a span states its bounds and leaves which
+  /// positions those are to be worked out -- because an open-ended range
+  /// (`t.(1..)`) runs to an end the source alone knows. Capture records the
+  /// bounds as written and declines to expand them, as ever.
+  Span(Span),
+}
+
+/// The bounds of a range slice, as the source wrote them.
+///
+/// `end` is `None` for an open-ended range: it runs to the end of whatever it
+/// is applied to, which is a fact about the SOURCE and so cannot be resolved
+/// here. Both bounds are signed for the same reason a positional index is --
+/// a negative counts from the end.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Span {
+  pub start: i32,
+  /// The last position taken. `None` runs to the end of the source.
+  pub end: Option<i32>,
+  /// Whether `end` is itself taken: `a...b` includes it, `a..b` stops short.
+  pub inclusive: bool,
 }
 
 // ---------------------------------------------------------------------------

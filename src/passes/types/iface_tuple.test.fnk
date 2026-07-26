@@ -204,6 +204,74 @@ test 'index select yields the position type', fn:
     str y = _
 
 
+---
+range select -- `t.(a..b)` yields the SUB-TUPLE those positions span.
+
+A range slice carves out several positions where a plain index carves out one,
+so the result is a tuple rather than an element type. The bounds are literal
+and the source's size is known, so which positions it spans is arithmetic --
+the same arithmetic a spread destructure does, written the other way round.
+---
+
+test 'range select yields the spanned sub-tuple', fn:
+  types ƒink:
+    t = [1, 'two', true, 9]
+    x = t.(0..2)
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      str
+      bool
+      int
+
+    ·T_2 = type:
+      int
+      str
+
+    ·T_1 ..t = _
+    ·T_2 ..x = _
+
+
+test 'an inclusive range spans its end position', fn:
+  types ƒink:
+    t = [1, 'two', true, 9]
+    x = t.(0...2)
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      str
+      bool
+      int
+
+    ·T_2 = type:
+      int
+      str
+      bool
+
+    ·T_1 ..t = _
+    ·T_2 ..x = _
+
+
+test 'an open-ended range runs to the end of the source', fn:
+  types ƒink:
+    t = [1, 'two', true, 9]
+    x = t.(1..)
+  | equals ?, snapshot ƒink:
+    ·T_1 = type:
+      int
+      str
+      bool
+      int
+
+    ·T_2 = type:
+      str
+      bool
+      int
+
+    ·T_1 ..t = _
+    ·T_2 ..x = _
+
+
 test 'negative index counts from the end', fn:
   types ƒink:
     t = [1, 'two', true]

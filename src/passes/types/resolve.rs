@@ -575,6 +575,28 @@ impl Resolver<'_> {
         let kept: Option<Vec<Type>> = idxs.iter().map(|&i| tuple_at(&elems, i).cloned()).collect();
         kept.map(Type::Tuple).unwrap_or(Type::Wide)
       }
+      // A span (`t.(a..b)`) takes a contiguous RUN, so the result is a
+      // sub-tuple -- several positions, unlike a single index which yields one
+      // element's type. This is where an open-ended range finally pins: its
+      // end is the source's length, which is known precisely because the
+      // source narrowed to a fixed-size tuple.
+      Slice::Span(span) => {
+        let Type::Tuple(elems) = src_ty else { return Type::Wide };
+        let n = elems.len() as i32;
+        let abs = |i: i32| if i < 0 { n + i } else { i };
+        let start = abs(span.start);
+        // An absent end runs to the source's last position; an inclusive one
+        // takes the position it names, an exclusive one stops before it.
+        let end = match span.end {
+          Some(e) if span.inclusive => abs(e) + 1,
+          Some(e) => abs(e),
+          None => n,
+        };
+        if start < 0 || end > n || start > end {
+          return Type::Wide;
+        }
+        Type::Tuple(elems[start as usize..end as usize].to_vec())
+      }
       // A positional Minus (`[a, ..rest]`) keeps the elements the touched
       // leaves did NOT take, in order. On a known-size tuple the dropped
       // positions are concrete, so the remainder is itself a tuple: `[a,

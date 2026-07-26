@@ -173,6 +173,12 @@ impl Renderer<'_, '_> {
         Keys::Indices(is) if is.len() == 1 => format!("{from}.({})", is[0]),
         Keys::Indices(is) => format!("select {from}, [{}]", joined(is)),
       },
+      // A span is range syntax, so it dumps as the range it was written as.
+      EdgeKind::Slice(Slice::Span(s)) => {
+        let op = if s.inclusive { "..." } else { ".." };
+        let end = s.end.map(|e| e.to_string()).unwrap_or_default();
+        format!("{from}.({}{op}{end})", s.start)
+      }
       // The symbolic remainder: an ordinary call, resolved when the source pins.
       EdgeKind::Slice(Slice::Minus(k)) => match k {
         Keys::Names(ns) => format!("rec_drop {from}, (symbols {})", quoted(ns)),
