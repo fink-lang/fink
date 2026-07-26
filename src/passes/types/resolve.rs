@@ -518,8 +518,18 @@ impl Resolver<'_> {
       return Type::Wide;
     }
 
-    let src_ty = match declared {
-      Type::Decl(_, _, inner) => *inner,
+    // Slicing an APPLIED generic is where its arguments finally arrive. The
+    // interface renders `Box int` without substituting -- what a value IS is
+    // its name -- but a slice reads INTO the structure, and there the params
+    // must be the types the application supplied: `{v} = BoxInt{v: 1}` gives
+    // an int, not a `T`. Substitution happens at the point of use, so the
+    // declaration keeps its own spelling and only what is carved out of it is
+    // made concrete.
+    let src_ty = match strip_decl(declared) {
+      Type::Applied(head, args, _) => {
+        let Type::Decl(_, params, inner) = *head else { return Type::Wide };
+        substitute(&inner, &params, &args)
+      }
       t => t,
     };
     match slice {
@@ -781,6 +791,55 @@ fn upsert(fields: &mut Vec<(String, Type)>, name: String, t: Type) {
 
 /// Combine alternatives into one type.
 ///
+/// Peel a declaration's wrapper to the structure it carries. A named
+/// application (`BoxInt = Box int`) wears one so use sites spell it by name;
+/// reading INTO it has to see past that to the application itself.
+fn strip_decl(ty: Type) -> Type {
+  match ty {
+    Type::Decl(_, params, inner) if params.is_empty() && matches!(*inner, Type::Applied(..)) => {
+      *inner
+    }
+    Type::Decl(_, _, inner) => *inner,
+    t => t,
+  }
+}
+
+/// Replace each generic param with the argument the application supplied,
+/// throughout a declaration's structure.
+///
+/// A param is matched by NAME, which is sound because it is scoped to the
+/// declaration that binds it -- the same reason it needs no minted identity.
+/// A param with no corresponding argument is left as it stands: an
+/// under-applied generic is not an error this pass reports, it simply has not
+/// narrowed, and what stays wide falls back to the dynamic path.
+fn substitute(ty: &Type, params: &[String], args: &[Type]) -> Type {
+  let sub = |t: &Type| substitute(t, params, args);
+  match ty {
+    Type::Param(name) => match params.iter().position(|p| p == name) {
+      Some(i) => args.get(i).cloned().unwrap_or_else(|| ty.clone()),
+      None => ty.clone(),
+    },
+    Type::Rec(fields) => {
+      Type::Rec(fields.iter().map(|(n, t)| (n.clone(), sub(t))).collect())
+    }
+    Type::Tuple(elems) => Type::Tuple(elems.iter().map(sub).collect()),
+    Type::Union(ms) => Type::Union(ms.iter().map(sub).collect()),
+    Type::Fn { args: a, result } => {
+      Type::Fn { args: Box::new(sub(a)), result: Box::new(sub(result)) }
+    }
+    Type::Case(name, payload) => {
+      Type::Case(name.clone(), payload.as_ref().map(|p| Box::new(sub(p))))
+    }
+    // A nested application's own arguments may themselves mention a param
+    // (`Box (Pair T, int)`), so they are substituted; its head is a
+    // declaration, whose structure belongs to that declaration.
+    Type::Applied(head, as_, reach) => {
+      Type::Applied(head.clone(), as_.iter().map(sub).collect(), *reach)
+    }
+    t => t.clone(),
+  }
+}
+
 /// The cases of an enum declaration, or `None` if this is not one. A
 /// single-case enum resolves to the bare case rather than a union of one, so
 /// both spellings count.

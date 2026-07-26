@@ -175,4 +175,69 @@ test 'constructing an applied generic guards by the applied name', fn:
     BoxInt ..b = _
 
 
+---
+Destructuring an applied generic is what makes the argument arrive: `v` is
+whatever the application supplied for `T`, so it resolves to `int` -- the param
+is not merely recorded, it is SUBSTITUTED at the point the field is read.
+---
+
+test 'destructuring an applied generic resolves the param', fn:
+  types ƒink:
+    Box = type T:
+      v: T
+
+    BoxInt = Box int
+
+    {v} = BoxInt{v: 1}
+
+  | equals ?, snapshot ƒink:
+    Box = type T:
+      v: T
+
+    BoxInt = Box int
+
+    int v = _
+
+
+test 'each param substitutes its own argument', fn:
+  types ƒink:
+    Pair = type A, B:
+      a: A
+      b: B
+
+    IntStr = Pair int, str
+
+    {a, b} = IntStr{a: 1, b: 'two'}
+
+  | equals ?, snapshot ƒink:
+    Pair = type A, B:
+      a: A
+      b: B
+
+    IntStr = Pair int, str
+
+    int a = _
+    str b = _
+
+
+test 'selecting a field of an applied generic resolves the param', fn:
+  types ƒink:
+    Box = type T:
+      v: T
+
+    BoxStr = Box str
+
+    b = BoxStr{v: 'one'}
+    x = b.v
+
+  | equals ?, snapshot ƒink:
+    Box = type T:
+      v: T
+
+    BoxStr = Box str
+
+    BoxStr ..b = _
+    str x = _
+
+
 
