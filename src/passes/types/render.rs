@@ -261,6 +261,7 @@ fn render_shape(s: &Shape) -> String {
     Shape::Seq(sz) => format!("seq {}", render_size_expr(sz)),
     Shape::Scalar(k) => format!("{k:?}").to_lowercase(),
     Shape::Fn { args, result } => format!("fn {args:?} -> {result:?}"),
+    Shape::Param(name) => format!("param {name}"),
   }
 }
 

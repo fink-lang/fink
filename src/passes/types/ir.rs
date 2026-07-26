@@ -203,6 +203,14 @@ pub enum Shape {
   /// destructuring pattern, so arity is not a special case -- it is the size of
   /// `args`, read like any other positional.
   Fn { args: NodeRef, result: NodeRef },
+  /// A generic PARAMETER of a type declaration: a name bound in the
+  /// declaration's own scope, standing for a type supplied when the
+  /// declaration is applied.
+  ///
+  /// The name is the whole of it. A param is scoped to the block that binds it
+  /// -- exactly like a fn's param -- so it cannot collide with anything and
+  /// needs no minted identity: it travels as written and renders as written.
+  Param(String),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -332,7 +340,12 @@ pub struct CaptureResult {
   /// value shape. A declaration is its own type: it publishes verbatim under
   /// its own name and must never be merged with a structural twin, so the
   /// interface needs to tell the two apart.
-  pub declared: Vec<NodeRef>,
+  ///
+  /// Each carries the generic params it binds, in source order -- empty for a
+  /// plain declaration. The params belong to the declaration rather than to
+  /// the nodes they mark, because it is the DECLARATION that is generic: with
+  /// params it is a type constructor, and only applying it yields a type.
+  pub declared: Vec<(NodeRef, Vec<String>)>,
   /// How many anon nodes were minted.
   pub anon_count: u32,
 }

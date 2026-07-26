@@ -16,8 +16,10 @@ nothing.
 - [render.rs](render.rs) — a debug dump of the graph as normalised fink.
 - `iface_*.test.fnk` — interface snapshots, the observable surface, one file per
   area: [recs](iface_recs.test.fnk) (also the shape/conventions reference),
-  [scalars](iface_scalars.test.fnk), [wide](iface_wide.test.fnk). `fink test
-  --bless` regenerates them.
+  [scalars](iface_scalars.test.fnk), [tuple](iface_tuple.test.fnk),
+  [fn](iface_fn.test.fnk), [enum](iface_enum.test.fnk),
+  [union](iface_union.test.fnk), [generic](iface_generic.test.fnk).
+  `fink test --bless` regenerates them.
 
 ## Design
 
@@ -139,9 +141,18 @@ Step 2 of three:
    off — and known-size **tuples** (positional `type:`, incl. positional
    destructure `[a, b] = t`). Size, not homogeneity, discriminates tuple from
    list: a `[...]` narrows to a tuple only when its size pins. Still wide:
-   functions, generics, LISTS (unbounded positional values), unions, imports,
-   spread-built or open positional values, and any record whose key set never
-   closes. The format grows case by case rather than being designed up front.
+   LISTS (unbounded positional values), imports, spread-built or open
+   positional values, and any record whose key set never closes. The format
+   grows case by case rather than being designed up front.
+
+   **Generics** are a type CONSTRUCTOR, not a type: `Box = type T:` names a
+   function from types to types, and only applying it (`Box int`) names a
+   type. The declaration publishes verbatim, params and all; a param is an
+   ordinary name scoped to the declaration's own block, so it travels and
+   renders as written. An application resolves through the same `Guard` edge
+   nominal construction already uses, with the arguments read off the site --
+   they are NOT substituted into the body, because the interface says what a
+   value IS (`Box int`) rather than re-spelling its structure at every use.
 
    Known gap, with a skipped test stating the right expectation: **fn types**
    (`f = fn a: a` publishes `_`, but the identity has a knowable type).

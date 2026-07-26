@@ -114,7 +114,9 @@ test 'cases are reached by destructuring the enum', fn:
       None
 
     Some = Opt.Some
+
     None = Opt.None
+
     Opt.Some ..v = _
 
 

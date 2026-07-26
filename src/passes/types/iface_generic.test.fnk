@@ -1,0 +1,202 @@
+{test, skip, equals, snapshot} = import 'std/testing.fnk'
+{ƒink} = import 'fink/blocks.fnk'
+{types} = import 'fink/compile.fnk'
+
+
+---
+Generic types in the emitted interface.
+
+A generic declaration is a type CONSTRUCTOR, not a type: `Box = type T:` names
+a function from types to types, and only applying it (`Box int`) yields a type.
+The declaration is re-listed verbatim, params and all, exactly as any other
+declaration is -- its body is written down, so there is nothing to infer.
+
+What IS inferred is the APPLICATION. A concrete construction pins the params
+by tracing the argument through the graph the same way any other value flows,
+which is why an applied generic resolves where an un-applied one stays a
+constructor.
+
+See iface_recs.test.fnk for the interface's shape and conventions.
+---
+
+
+test 'a declared generic is re-listed verbatim', fn:
+  types ƒink:
+    Box = type T:
+      v: T
+  | equals ?, snapshot ƒink:
+    Box = type T:
+      v: T
+
+
+test 'a generic may take several params', fn:
+  types ƒink:
+    Pair = type A, B:
+      a: A
+      b: B
+  | equals ?, snapshot ƒink:
+    Pair = type A, B:
+      a: A
+      b: B
+
+
+test 'a param may be used positionally', fn:
+  types ƒink:
+    Box = type T:
+      T
+  | equals ?, snapshot ƒink:
+    Box = type T:
+      T
+
+
+test 'a param may appear more than once', fn:
+  types ƒink:
+    Same = type T:
+      a: T
+      b: T
+  | equals ?, snapshot ƒink:
+    Same = type T:
+      a: T
+      b: T
+
+
+test 'a generic enum is re-listed verbatim', fn:
+  types ƒink:
+    Opt = enum T:
+      Some T
+      None
+  | equals ?, snapshot ƒink:
+    Opt = enum T:
+      Some T
+      None
+
+
+
+---
+Applying a generic is what makes it concrete. The application is an ordinary
+call whose head is a declared type, so it resolves the way any nominal
+construction does -- by name, with the arguments pinning the params.
+---
+
+test 'an applied generic names the constructed type', fn:
+  types ƒink:
+    Box = type T:
+      v: T
+
+    C = type:
+      v: Box int
+
+  | equals ?, snapshot ƒink:
+    Box = type T:
+      v: T
+
+    C = type:
+      v: Box int
+
+
+test 'an application supplies every param in order', fn:
+  types ƒink:
+    Pair = type A, B:
+      a: A
+      b: B
+
+    C = type:
+      v: Pair int, str
+
+  | equals ?, snapshot ƒink:
+    Pair = type A, B:
+      a: A
+      b: B
+
+    C = type:
+      v: Pair int, str
+
+
+---
+Order is what tells the arguments apart, so two applications of one generic
+that differ ONLY in argument order are different types. Nothing but position
+distinguishes them, which is what makes this the case that pins the ordering.
+---
+
+test 'argument order distinguishes two applications', fn:
+  types ƒink:
+    Pair = type A, B:
+      a: A
+      b: B
+
+    IntStr = Pair int, str
+    StrInt = Pair str, int
+
+  | equals ?, snapshot ƒink:
+    Pair = type A, B:
+      a: A
+      b: B
+
+    IntStr = Pair int, str
+
+    StrInt = Pair str, int
+
+
+test 'an application may supply a declared type', fn:
+  types ƒink:
+    A = type:
+      a: int
+
+    Box = type T:
+      v: T
+
+    BoxA = Box A
+
+  | equals ?, snapshot ƒink:
+    A = type:
+      a: int
+
+    Box = type T:
+      v: T
+
+    BoxA = Box A
+
+
+test 'constructing an applied generic guards by the applied name', fn:
+  types ƒink:
+    Box = type T:
+      v: T
+
+    BoxInt = Box int
+
+    b = BoxInt{v: 1}
+
+  | equals ?, snapshot ƒink:
+    Box = type T:
+      v: T
+
+    BoxInt = Box int
+
+    BoxInt ..b = _
+
+
+---
+An application with no name of its own is anonymous, like any other unnamed
+structural type, so it hoists to a `·T_N` the use site is spelled by.
+
+BLOCKED on the parser: a `{...}` attaches to an `Ident` head (`Foo{v: 1}`) and
+to a `Member` head (`foo.Bar{v: 1}`), but NOT to a parenthesised one --
+`(Box int){v: 1}` parses as two statements, `b = (Box int)` and a free-standing
+`{v: 1}`, so there is no construction to capture and `b` binds the TYPE. This
+is not specific to generics: `(Foo){v: 1}` splits the same way.
+---
+
+skip test 'an unnamed application hoists like any anonymous type', fn:
+  types ƒink:
+    Box = type T:
+      v: T
+
+    b = (Box int){v: 1}
+
+  | equals ?, snapshot ƒink:
+    ·T_1 = Box int
+
+    Box = type T:
+      v: T
+
+    ·T_1 ..b = _

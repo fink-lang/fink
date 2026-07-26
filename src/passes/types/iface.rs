@@ -127,7 +127,7 @@ pub fn emit(result: &ResolveResult) -> String {
       // which is what `=` says. Only at ITS OWN binding, though; every other
       // export that has this type is guarded by the name.
       let ex = match ty {
-        Type::Decl(decl, inner) if decl == name => match e.decl_body(inner) {
+        Type::Decl(decl, params, inner) if decl == name => match e.decl_body(params, inner) {
           Some(body) => Export::Alias(body),
           None => Export::Guarded(UNKNOWN.to_string(), Whole::Bare),
         },
@@ -135,10 +135,16 @@ pub fn emit(result: &ResolveResult) -> String {
         // same relation the enum's own binding has. It publishes because a
         // consumer importing `Some` needs the interface to declare that name,
         // even though the type is also reachable as `Opt.Some`.
-        Type::Qualified(_, _, Reach::Type) => match e.type_expr(ty) {
-          Some(t) => Export::Alias(t),
-          None => Export::Guarded(UNKNOWN.to_string(), Whole::Bare),
-        },
+        // Likewise a name bound to an APPLIED generic (`BoxInt = Box int`):
+        // applying the constructor names a type, so the binding is an alias.
+        // Constructing a value of it (`BoxInt{v: 1}`) reaches as a value and
+        // falls through to the guard arm below.
+        Type::Qualified(_, _, Reach::Type) | Type::Applied(_, _, Reach::Type) => {
+          match e.type_expr(ty) {
+            Some(t) => Export::Alias(t),
+            None => Export::Guarded(UNKNOWN.to_string(), Whole::Bare),
+          }
+        }
         // A guard head must be a NAME, so anything anonymous has already
         // hoisted to one by the time it gets here.
         _ => {
@@ -179,14 +185,15 @@ pub fn emit(result: &ResolveResult) -> String {
   for (name, ex, vis) in &exports {
     let marker = if *vis == Visibility::Public { "pub " } else { "" };
     match ex {
-      // A block alias gets a blank line after it, the way a hoisted block decl
-      // does: without one its indented body runs straight into the next
-      // export, and the two read as one statement.
+      // An alias gets a blank line after it, the way a hoisted block decl
+      // does. An alias DECLARES a type; what follows binds values. Separating
+      // the two says which region a line belongs to, and whether the
+      // declaration happened to fit on one line is incidental to that -- a
+      // block body would additionally run straight into the next export and
+      // read as one statement.
       Export::Alias(body) => {
         out.push_str(&format!("{marker}{name} = {body}\n"));
-        if body.contains('\n') {
-          out.push('\n');
-        }
+        out.push('\n');
       }
       Export::Guarded(ty, whole) => {
         let bind = match whole {
@@ -265,8 +272,23 @@ impl Emitter {
       // makes it nominal in the interface: a consumer sees `foo = Foo`, not a
       // second copy of Foo's fields that would be indistinguishable from a
       // structural twin.
-      Type::Decl(name, inner) => {
+      Type::Decl(name, _, inner) => {
         if name.is_empty() { self.type_expr(inner) } else { Some(name.clone()) }
+      }
+      // A param is spelled by the name its declaration bound it under -- it is
+      // scoped to that block, so the name is unambiguous within the only place
+      // it can appear.
+      Type::Param(name) => Some(name.clone()),
+      // An applied generic is spelled as the application it is: the
+      // constructor's name, then its arguments. That IS the type's name --
+      // there is nothing to hoist, because `Box int` is already a reference.
+      Type::Applied(head, args, _) => {
+        let h = self.type_expr(head)?;
+        let mut as_ = Vec::with_capacity(args.len());
+        for a in args {
+          as_.push(self.type_expr(a).unwrap_or_else(|| WIDE.to_string()));
+        }
+        Some(format!("{h} {}", as_.join(", ")))
       }
       Type::Var(node, slot) => Some(self.declare_var((*node, *slot))),
       Type::Fn { args, result } => {
@@ -338,7 +360,16 @@ impl Emitter {
   /// A declared type's own spelling, written inline at its name rather than
   /// hoisted: `Foo = type:` followed by its fields. Nested types inside it
   /// still hoist -- only the declaration's own body is inlined.
-  fn decl_body(&mut self, inner: &Type) -> Option<String> {
+  ///
+  /// `params` are the generic parameters, written between the keyword and the
+  /// `:` exactly as the source wrote them (`type T:`). They are part of the
+  /// declaration's own head, not of its body, which is why they thread through
+  /// here rather than being reachable from `inner`.
+  fn decl_body(&mut self, params: &[String], inner: &Type) -> Option<String> {
+    let kw = |k: &str| match params {
+      [] => k.to_string(),
+      ps => format!("{k} {}", ps.join(", ")),
+    };
     match inner {
       Type::Rec(fields) => {
         let mut rendered = Vec::with_capacity(fields.len());
@@ -349,7 +380,7 @@ impl Emitter {
         for (name, t) in rendered {
           body.push_str(&format!("\n  {name}: {t}"));
         }
-        Some(format!("type:{body}"))
+        Some(format!("{}:{body}", kw("type")))
       }
       // A positional declaration is a `type:` whose body is one element type
       // per line -- the same block the record form uses, positions instead of
@@ -359,18 +390,18 @@ impl Emitter {
         for e in elems {
           body.push_str(&format!("\n  {}", self.type_expr(e)?));
         }
-        Some(format!("type:{body}"))
+        Some(format!("{}:{body}", kw("type")))
       }
       Type::Union(members) => {
         // A declaration whose members are all cases is an `enum:` -- it MINTS
         // them. One whose members are references is a `union:`. The members
         // themselves say which, so nothing needs to carry the keyword.
-        let kw = if members.iter().all(|m| matches!(m, Type::Case(..))) { "enum" } else { "union" };
+        let k = if members.iter().all(|m| matches!(m, Type::Case(..))) { "enum" } else { "union" };
         let mut body = String::new();
         for m in members {
           body.push_str(&format!("\n  {}", self.type_expr(m)?));
         }
-        Some(format!("{kw}:{body}"))
+        Some(format!("{}:{body}", kw(k)))
       }
       // A single-case enum -- the newtype shape -- is still an enum: it MINTS
       // its one case. A union of one collapses to the member itself, so the
@@ -378,9 +409,11 @@ impl Emitter {
       // own spelling.
       Type::Case(name, payload) => {
         let case = self.case_expr(name, payload.as_deref());
-        Some(format!("enum:\n  {case}"))
+        Some(format!("{}:\n  {case}", kw("enum")))
       }
-      // Other declared forms (tuple, fn, ...) spell as their own type.
+      // A param-only body: `type T: T` is a positional declaration of one
+      // element, which the tuple arm above covers -- anything reaching here
+      // spells as its own type, params and all.
       _ => self.type_expr(inner),
     }
   }

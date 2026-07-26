@@ -74,7 +74,7 @@ struct Ctx<'a, 'src> {
   edges: Vec<Edge>,
   shapes: Vec<(NodeRef, Alt)>,
   exports: Vec<(String, NodeRef, Visibility)>,
-  declared: Vec<NodeRef>,
+  declared: Vec<(NodeRef, Vec<String>)>,
   anon_count: u32,
 }
 
@@ -126,6 +126,28 @@ impl<'src> Ctx<'_, 'src> {
       return me;
     }
     self.expr(id)
+  }
+
+  /// The generic PARAMS of a `type:` / `enum:` / `union:` declaration, in
+  /// source order, each recorded as a param shape on the node its name binds.
+  ///
+  /// Scopes already bound the params in the declaration's own child scope, so
+  /// a reference to `T` inside the body resolves to the same hub this marks --
+  /// which is the whole mechanism: the body needs no special reading, because
+  /// `T` is an ordinary name that happens to carry a param shape. A param is
+  /// scoped to the block that binds it, exactly like a fn's, so its source
+  /// name identifies it with nothing to collide against.
+  fn params(&mut self, params: AstId) -> Vec<String> {
+    let NodeKind::Patterns(items) = self.kind(params).clone() else { return Vec::new() };
+    let mut names = Vec::new();
+    for item in items.items.to_vec() {
+      let NodeKind::Ident(name) = self.kind(item) else { continue };
+      let name = name.to_string();
+      let Some(hub) = self.resolved(item) else { continue };
+      self.shape(hub, Shape::Param(name.clone()), item);
+      names.push(name);
+    }
+    names
   }
 
   /// A constant positional index written as `t.(i)`: the `(..)` group wraps an
@@ -490,8 +512,14 @@ impl<'src> Ctx<'_, 'src> {
 
       NodeKind::Apply { func, args } => {
         let f = self.expr(func);
+        // Args are read as ANNOTATIONS, not plain expressions: an application
+        // whose head is a generic declaration supplies TYPES (`Box int`), and
+        // in that position `int` names the scalar type. The reading is safe
+        // for a value call too -- a bare `int` in argument position names the
+        // type either way, since it is not a value -- so capture records the
+        // fact without having to decide which kind of application this is.
         let arg_nodes: Vec<(NodeRef, AstId)> = args.items.iter()
-          .map(|&a| (self.expr(a), a))
+          .map(|&a| (self.annotation(a), a))
           .collect();
         // An application whose head is a declared type is nominal
         // CONSTRUCTION -- `Foo{a: 1}` keyed, `Ni 1, 2` positional -- the dual
@@ -549,7 +577,11 @@ impl<'src> Ctx<'_, 'src> {
       // a declared `a: int` produces exactly what an inferred `a: 1` would.
       // Everything downstream (record resolution, field select) then works on
       // a declared type without knowing it was declared rather than inferred.
-      NodeKind::Type { body, .. } => {
+      NodeKind::Type { params, body, .. } => {
+        // Params first: a body reference to `T` resolves to the hub the param
+        // binds, so that hub must already carry its param shape by the time
+        // the body walks over it.
+        let ps = self.params(params);
         let items: Vec<AstId> = body.items.to_vec();
         // The BODY decides the flavour, not the keyword: named entries make a
         // record, bare ones a tuple. A record is a named tuple -- same
@@ -578,7 +610,7 @@ impl<'src> Ctx<'_, 'src> {
           }
           self.shape(me, Shape::Seq(SizeExpr { terms: vec![SizeTerm::Known(n)] }), id);
         }
-        self.declared.push(me);
+        self.declared.push((me, ps));
         me
       }
 
@@ -587,7 +619,8 @@ impl<'src> Ctx<'_, 'src> {
       // the declaration exactly as the arms of a match do, so resolve's
       // existing "several inflows are a union" rule covers it: capture records
       // the alternatives and declines to join them, as ever.
-      NodeKind::Union { body, .. } => {
+      NodeKind::Union { params, body, .. } => {
+        let ps = self.params(params);
         let items: Vec<AstId> = body.items.to_vec();
         for item in items {
           // A member is a type EXPRESSION, so a scalar name means the scalar
@@ -595,7 +628,7 @@ impl<'src> Ctx<'_, 'src> {
           let member = self.annotation(item);
           self.edge(member, me, EdgeKind::Flow, item);
         }
-        self.declared.push(me);
+        self.declared.push((me, ps));
         me
       }
 
@@ -606,7 +639,8 @@ impl<'src> Ctx<'_, 'src> {
       // the enum is the union of its cases; each case keeps its own identity
       // under the enum's namespace, which is what lets two enums both mint a
       // `Some`.
-      NodeKind::Enum { body, .. } => {
+      NodeKind::Enum { params, body, .. } => {
+        let ps = self.params(params);
         let items: Vec<AstId> = body.items.to_vec();
         for item in items {
           match self.kind(item).clone() {
@@ -628,7 +662,7 @@ impl<'src> Ctx<'_, 'src> {
             _ => {}
           }
         }
-        self.declared.push(me);
+        self.declared.push((me, ps));
         me
       }
 

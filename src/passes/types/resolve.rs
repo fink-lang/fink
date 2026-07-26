@@ -64,7 +64,31 @@ pub enum Type {
   /// The name is what a USE site is spelled by: a value constructed as
   /// `Foo{..}` publishes as `Foo`, not as its structure. The structure is
   /// written once, at the declaration's own binding.
-  Decl(String, Box<Type>),
+  ///
+  /// `params` are the generic parameters the declaration binds, in source
+  /// order -- empty for a plain declaration. A declaration WITH params is a
+  /// type CONSTRUCTOR rather than a type: `Box` alone names a function from
+  /// types to types, and only `Box int` names a type.
+  Decl(String, Vec<String>, Box<Type>),
+  /// A generic PARAMETER, standing for the type supplied when its declaration
+  /// is applied. It is a name bound in the declaration's own scope, exactly
+  /// like a fn's param, so it travels as written -- there is nothing to mint
+  /// an identity against and nothing for it to collide with.
+  Param(String),
+  /// A generic declaration APPLIED to arguments -- `Box int`. This is what
+  /// names a type, where the bare declaration named only a constructor.
+  ///
+  /// The arguments are kept rather than substituted into the body: the
+  /// interface says what a value IS, and `Box int` is what it is. Printing the
+  /// substituted structure instead would render nominal types structurally,
+  /// which is the thing declarations exist to avoid.
+  ///
+  /// `Reach` says which side of the type/value line the reference falls on,
+  /// for the same reason a qualified case carries one: applying the
+  /// CONSTRUCTOR names a type (`BoxInt = Box int` -- an alias), while applying
+  /// that type constructs a value of it (`BoxInt{v: 1}` -- a guard). Both
+  /// spell `Box int`; only the relation differs.
+  Applied(Box<Type>, Vec<Type>, Reach),
   /// One case of an `enum:` -- a minted nominal type, named under the enum's
   /// namespace, carrying the structure of its payload. A nullary case has no
   /// payload to carry: it is a singleton, and the type IS its value.
@@ -135,14 +159,30 @@ fn index_shapes(graph: &CaptureResult) -> HashMap<String, Vec<&Shape>> {
 /// because that is where a node's name lives -- but an export names the
 /// BINDING, which the declaration flows into, so each is followed back to the
 /// declaration it carries.
+///
+/// A name bound to an APPLIED generic (`BoxInt = Box int`) is recorded the same
+/// way. The application is not a declaration -- it mints nothing -- but the
+/// name still names a type, and once the interface has declared that name, a
+/// use site should be spelled by it rather than by re-applying the constructor.
+///
+/// Only a name bound to the application ITSELF counts. A name bound to a
+/// CONSTRUCTION whose head is an application is a value, not a type, and the
+/// walk never reaches the application: it follows flow edges, and a
+/// construction reaches its head through a GUARD.
 fn decl_names(graph: &CaptureResult) -> HashMap<String, String> {
   let mut out = HashMap::new();
   for (name, node, _) in &graph.exports {
     let mut at = *node;
     loop {
-      if graph.declared.contains(&at) {
+      if graph.declared.iter().any(|(n, _)| *n == at) {
         out.insert(key(at), name.clone());
         break;
+      }
+      // An application site: the name binds the applied type, so it names it.
+      // Recorded, but the walk continues -- the site also flows from the
+      // declaration, which needs its own name.
+      if graph.edges.iter().any(|e| e.to == at && matches!(e.kind, EdgeKind::Arg(_))) {
+        out.insert(key(at), name.clone());
       }
       let ins: Vec<NodeRef> = graph
         .edges
@@ -181,10 +221,11 @@ impl Resolver<'_> {
     // `type:` carries its structure as a shape; a `union:` carries it as
     // inflows, one per member -- so the declaration resolves through the same
     // path any other node does.
-    if self.graph.declared.contains(&node) {
+    if let Some(params) = self.declared_params(node) {
+      let params = params.to_vec();
       let inner = self.structure_of(node, depth);
       let name = self.decl_names.get(&key(node)).cloned().unwrap_or_default();
-      return Type::Decl(name, Box::new(inner));
+      return Type::Decl(name, params, Box::new(inner));
     }
 
     // A value guarded by a declared type IS that type. `Foo{a: 1}` constructs a
@@ -192,8 +233,53 @@ impl Resolver<'_> {
     // value's identity comes from the declaration, not from its structure --
     // which is exactly what keeps it distinct from a structural twin.
     if let Some(g) = self.guard(node) {
+      // Applying an ALREADY-APPLIED generic constructs a value of it:
+      // `BoxInt{v: 1}` where `BoxInt = Box int`. The head is not a declaration
+      // node -- it is a name bound to an applied one -- so it is recognised by
+      // what it resolves TO, the same way a qualified case constructor is. A
+      // named application wears the alias's declaration, and the value is of
+      // THAT name, so the wrapper is kept and only its reach flips.
+      match self.type_of(g, depth + 1) {
+        Type::Applied(head, args, _) => return Type::Applied(head, args, Reach::Value),
+        Type::Decl(name, params, inner)
+          if params.is_empty() && matches!(*inner, Type::Applied(..)) =>
+        {
+          let Type::Applied(head, args, _) = *inner else { unreachable!() };
+          let applied = Type::Applied(head, args, Reach::Value);
+          return Type::Decl(name, Vec::new(), Box::new(applied));
+        }
+        _ => {}
+      }
+
       if let Some(d) = self.declaration_behind(g) {
-        return self.type_of(d, depth + 1);
+        let decl = self.type_of(d, depth + 1);
+        // A GENERIC declaration is a type constructor, so naming it is not yet
+        // naming a type -- applying it is. The arguments at this site are what
+        // supply its params, and they are read off the site's own arg edges:
+        // the application is an ordinary call whose head happens to be a
+        // declaration, which is why nothing beyond reading the args is needed.
+        //
+        // Applying the CONSTRUCTOR names a type; it does not produce a value
+        // of one -- which is why this reaches as a Type and `BoxInt = Box int`
+        // publishes as an alias rather than a guard.
+        if let Type::Decl(_, params, _) = &decl
+          && !params.is_empty()
+        {
+          let args = self.args(node, depth);
+          if !args.is_empty() {
+            let applied = Type::Applied(Box::new(decl), args, Reach::Type);
+            // When the application is BOUND to a name, that name is what the
+            // interface declares it as, so a use site spells it by the name
+            // rather than re-applying the constructor. Wrapping it in a
+            // declaration is how any other nominal type says the same thing --
+            // the applied form stays inside as the structure the alias names.
+            return match self.decl_names.get(&key(node)) {
+              Some(n) => Type::Decl(n.clone(), Vec::new(), Box::new(applied)),
+              None => applied,
+            };
+          }
+        }
+        return decl;
       }
       // A case constructor is the same story one level in: `Opt.Some 1` is an
       // `Opt.Some`. The head is not a declaration node -- it is a case reached
@@ -277,6 +363,9 @@ impl Resolver<'_> {
         Shape::Rec(keys) => self.rec_type(node, keys, depth),
         Shape::Seq(size) => self.tuple_type(node, size, depth),
         Shape::Fn { args, result } => self.fn_type(*args, *result, depth),
+        // A param stands for itself: the name is the type, until the
+        // declaration binding it is applied.
+        Shape::Param(name) => Type::Param(name.clone()),
       })
       .collect();
     union_of(ts)
@@ -323,12 +412,42 @@ impl Resolver<'_> {
       .collect()
   }
 
+  /// The arguments supplied at the call site `node`, in position order, each
+  /// resolved. A site with no arg edges yields none -- which is how a bare
+  /// reference to a generic is told apart from an application of it.
+  fn args(&self, node: NodeRef, depth: u32) -> Vec<Type> {
+    let mut args: Vec<(u32, NodeRef)> = self
+      .graph
+      .edges
+      .iter()
+      .filter(|e| e.to == node)
+      .filter_map(|e| match e.kind {
+        EdgeKind::Arg(i) => Some((i, e.from)),
+        _ => None,
+      })
+      .collect();
+    args.sort_by_key(|(i, _)| *i);
+    args.into_iter().map(|(_, n)| self.type_of(n, depth + 1)).collect()
+  }
+
+  /// The generic params `node` declares, if `node` is a declaration at all.
+  /// An empty slice is a plain (non-generic) declaration; `None` means the
+  /// node is not a declaration.
+  fn declared_params(&self, node: NodeRef) -> Option<&[String]> {
+    self
+      .graph
+      .declared
+      .iter()
+      .find(|(n, _)| *n == node)
+      .map(|(_, ps)| ps.as_slice())
+  }
+
   /// The declaration a guard head refers to, if any. The head is a NAME, so
   /// the declaration is found by following what flows into it; a head that is
   /// not a declared type (an ordinary fn, a builtin) yields nothing and the
   /// site resolves as the call it is.
   fn declaration_behind(&self, node: NodeRef) -> Option<NodeRef> {
-    if self.graph.declared.contains(&node) {
+    if self.declared_params(node).is_some() {
       return Some(node);
     }
     let inflows = self.inflows(node);
@@ -393,14 +512,14 @@ impl Resolver<'_> {
         // that names it -- the enum is known here and nowhere downstream.
         // Reaching into the namespace NAMES the case type; it does not
         // produce a value of it.
-        let Type::Decl(enum_name, _) = &declared else { return Type::Wide };
+        let Type::Decl(enum_name, _, _) = &declared else { return Type::Wide };
         return Type::Qualified(enum_name.clone(), Box::new(case.clone()), Reach::Type);
       }
       return Type::Wide;
     }
 
     let src_ty = match declared {
-      Type::Decl(_, inner) => *inner,
+      Type::Decl(_, _, inner) => *inner,
       t => t,
     };
     match slice {
@@ -666,7 +785,7 @@ fn upsert(fields: &mut Vec<(String, Type)>, name: String, t: Type) {
 /// single-case enum resolves to the bare case rather than a union of one, so
 /// both spellings count.
 fn enum_cases(ty: &Type) -> Option<Vec<Type>> {
-  let Type::Decl(_, inner) = ty else { return None };
+  let Type::Decl(_, _, inner) = ty else { return None };
   match inner.as_ref() {
     Type::Union(ms) if ms.iter().all(|m| matches!(m, Type::Case(..))) => Some(ms.clone()),
     c @ Type::Case(..) => Some(vec![c.clone()]),
