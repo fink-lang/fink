@@ -508,6 +508,16 @@ impl Resolver<'_> {
     // for it would claim a type the user never declared. Nominal identity is
     // what construction confers and what slicing gives up; a select is the
     // same story one level down (`foo.a` is an int, not a `Foo`'s int).
+    // A slice off a fn's ARGS node is a param being read in the body. The
+    // params are tracked variables -- that is what the signature publishes --
+    // so reading one has to yield the SAME variable, not a fresh nothing.
+    // Otherwise a record built over params would render `_` where the
+    // signature says `·T_1`, losing the link that says the field holds that
+    // param.
+    if self.is_args_node(src) {
+      return apply_slice(self.positional_or_var(src, depth), slice);
+    }
+
     let declared = self.type_of(src, depth + 1);
 
     // An enum is a NAMESPACE, not a structure: a keyed select reaches a CASE,
@@ -543,6 +553,27 @@ impl Resolver<'_> {
       }
       t => t,
     };
+    apply_slice(src_ty, slice)
+  }
+
+  /// Whether `node` is a fn's ARGS node -- the single positional a param list
+  /// destructures. Read off the `Fn` shapes, which is where capture names it.
+  fn is_args_node(&self, node: NodeRef) -> bool {
+    self
+      .graph
+      .shapes
+      .iter()
+      .any(|(_, alt)| matches!(alt.shape, Shape::Fn { args, .. } if args == node))
+  }
+}
+
+/// Carve `src_ty` up per `slice`.
+///
+/// Keyed slices (`Names`) narrow a CLOSED record; positional slices
+/// (`Indices`) narrow a KNOWN-SIZE tuple. Either way, a source that did not
+/// pin cannot say what the slice leaves, so it stays wide.
+fn apply_slice(src_ty: Type, slice: &Slice) -> Type {
+  {
     match slice {
       // Keyed slices narrow only a closed record.
       Slice::Select(Keys::Names(ns)) => {
@@ -617,7 +648,9 @@ impl Resolver<'_> {
       }
     }
   }
+}
 
+impl Resolver<'_> {
   /// A record narrows only when its key set is statically CLOSED and every
   /// field resolves. An open tail (`{a} + ..`, from a partial destructure or a
   /// computed key) or a symbolic term (`keys(r)`, from a spread of something
@@ -634,13 +667,16 @@ impl Resolver<'_> {
     // differs.
     for term in &keys.terms {
       match term {
+        // A field whose value does not narrow leaves that field wide -- it
+        // does not widen the record. The KEY SET is what makes this a type:
+        // `{a, b}` has exactly two fields whatever flows into them, so a
+        // fn returning it returns a known record shape even when its params
+        // are still unconstrained. Discarding the whole record would throw
+        // away the part that was never in doubt.
         KeyTerm::Known(ns) => {
           for n in ns {
             let Some(&v) = values.get(n) else { return Type::Wide };
             let t = self.type_of(v, depth + 1);
-            if t == Type::Wide {
-              return Type::Wide;
-            }
             upsert(&mut fields, n.clone(), t);
           }
         }
@@ -692,8 +728,9 @@ impl Resolver<'_> {
   ///   symbolic -> the whole value is a list -> wide.
   /// - `Open`: a pattern remainder; never pins -> wide.
   ///
-  /// Any wide element widens the whole tuple, mirroring a record with an
-  /// unresolved field. `Elem` positions count only the directly-written
+  /// A wide element leaves that POSITION wide rather than widening the whole
+  /// tuple, mirroring a record with an unresolved field. `Elem` positions
+  /// count only the directly-written
   /// elements (capture assigns them a spread-independent index), so a running
   /// cursor tracks which `Elem` slot each `Known` run consumes.
   fn tuple_type(&self, node: NodeRef, size: &SizeExpr, depth: u32) -> Type {
@@ -703,13 +740,13 @@ impl Resolver<'_> {
 
     for term in &size.terms {
       match term {
+        // An element that does not narrow leaves that POSITION wide, for the
+        // same reason a record field does: the size is what makes this a
+        // tuple, and it is known whatever flows into the positions.
         SizeTerm::Known(k) => {
           for _ in 0..*k {
             let Some(&v) = values.get(&pos) else { return Type::Wide };
             let t = self.type_of(v, depth + 1);
-            if t == Type::Wide {
-              return Type::Wide;
-            }
             elems.push(t);
             pos += 1;
           }

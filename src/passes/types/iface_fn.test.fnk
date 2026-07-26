@@ -4,9 +4,11 @@
 
 
 ---
-Function types in the emitted interface. Each parameter and the result gets a
-fresh type variable (`·T_N = type _`), independent until a later slice links or
-narrows them.
+Function types in the emitted interface. Each parameter gets a fresh type
+variable (`·T_N = type _`), and the result is whatever the body resolves to --
+which may be one of those same variables. `fn a: a` types as `fn ·T_1: ·T_1`:
+reading a param yields the variable the signature published, so a body that
+returns its argument says so.
 ---
 
 
@@ -17,11 +19,10 @@ test 'bare fn', fn:
   | equals ?, snapshot ƒink:
     ·T_1 = type _
     ·T_2 = type _
-    ·T_3 = type _
-    ·T_4 = type:
-      fn ·T_1, ·T_2: ·T_3
+    ·T_3 = type:
+      fn ·T_1, ·T_2: ·T_1
 
-    ·T_4 ..f = _
+    ·T_3 ..f = _
 
 
 test 'nullary fn -- result from the body', fn:
@@ -41,11 +42,10 @@ test 'unary fn', fn:
       a
   | equals ?, snapshot ƒink:
     ·T_1 = type _
-    ·T_2 = type _
-    ·T_3 = type:
-      fn ·T_1: ·T_2
+    ·T_2 = type:
+      fn ·T_1: ·T_1
 
-    ·T_3 ..f = _
+    ·T_2 ..f = _
 
 
 test 'fn returning an open row -- result stays a variable', fn:
@@ -151,3 +151,97 @@ test 'field access on a call result', fn:
     int y = _
 
 
+
+
+---
+A structure's SHAPE is its type. A record's key set and a tuple's size are
+known from the literal that builds them, whatever flows into the fields -- so a
+fn returning `{a, b}` returns a known record type even when its params are
+still unconstrained. An unnarrowed field does not discard the record around it.
+
+A field holding a PARAM carries that param's own variable, so the signature and
+the body agree: `fn ·T_1, ·T_2: ·T_3` where `·T_3` has `a: ·T_1` says which
+param each field holds, which a bare `_` would lose.
+---
+
+test 'a record over params keeps its key set', fn:
+  types ƒink:
+    foo = fn a, b:
+      {a, b}
+  | equals ?, snapshot ƒink:
+    ·T_1 = type _
+    ·T_2 = type _
+    ·T_3 = type:
+      a: ·T_1
+      b: ·T_2
+
+    ·T_4 = type:
+      fn ·T_1, ·T_2: ·T_3
+
+    ·T_4 ..foo = _
+
+
+test 'a partly-known record keeps the fields that narrowed', fn:
+  types ƒink:
+    foo = fn a:
+      {x: 1, y: a}
+  | equals ?, snapshot ƒink:
+    ·T_1 = type _
+    ·T_2 = type:
+      x: int
+      y: ·T_1
+
+    ·T_3 = type:
+      fn ·T_1: ·T_2
+
+    ·T_3 ..foo = _
+
+
+test 'a tuple over params keeps its size', fn:
+  types ƒink:
+    foo = fn a:
+      [a, 1]
+  | equals ?, snapshot ƒink:
+    ·T_1 = type _
+    ·T_2 = type:
+      ·T_1
+      int
+
+    ·T_3 = type:
+      fn ·T_1: ·T_2
+
+    ·T_3 ..foo = _
+
+
+---
+The shape survives every hop it is passed through: a fn returning another fn's
+result returns that same type, and a call site of either lands on it too. The
+param types never enter into it.
+---
+
+test 'a returned shape carries across function hops', fn:
+  types ƒink:
+    foo = fn a, b:
+      {a, b}
+
+    bar = fn a:
+      foo a, a / 2
+
+    spam = bar 42
+  | equals ?, snapshot ƒink:
+    ·T_1 = type _
+    ·T_2 = type _
+    ·T_3 = type:
+      a: ·T_1
+      b: ·T_2
+
+    ·T_4 = type:
+      fn ·T_1, ·T_2: ·T_3
+
+    ·T_5 = type _
+    ·T_6 = type:
+      fn ·T_5: ·T_3
+
+    ·T_4 ..foo = _
+    ·T_6 ..bar = _
+    ·T_3 ..spam = _

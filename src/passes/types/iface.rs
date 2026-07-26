@@ -240,9 +240,16 @@ impl Emitter {
       Type::Rec(fields) => {
         // Resolve field types FIRST: a nested record hoists its own
         // declaration, and it must be declared before the one referring to it.
+        //
+        // A field whose type did not narrow is `_`, not a reason to discard
+        // the record. The KEY SET is the record's type -- `{a, b}` has exactly
+        // two fields whatever flows into them -- so publishing nothing because
+        // a field is unknown would throw away the part that was never in
+        // doubt. `_` is fink's existing "infer this" and says precisely what
+        // is known: this field exists, its type does not narrow yet.
         let mut rendered = Vec::with_capacity(fields.len());
         for (name, t) in fields {
-          rendered.push((name.clone(), self.type_expr(t)?));
+          rendered.push((name.clone(), self.type_expr(t).unwrap_or_else(|| WIDE.to_string())));
         }
         let mut body = String::new();
         for (name, t) in rendered {
@@ -261,9 +268,13 @@ impl Emitter {
         // Elements resolve first: each may hoist its own declaration, which
         // must precede this one. Structurally equal tuples (same positions,
         // same types) produce an identical body and collapse to one decl.
+        //
+        // An element that did not narrow is `_`, for the same reason a record
+        // field is: the SIZE is the tuple's type, and it is known whatever
+        // flows into the positions.
         let mut body = String::new();
         for e in elems {
-          body.push_str(&format!("  {}\n", self.type_expr(e)?));
+          body.push_str(&format!("  {}\n", self.type_expr(e).unwrap_or_else(|| WIDE.to_string())));
         }
         self.declare("type", body)
       }
