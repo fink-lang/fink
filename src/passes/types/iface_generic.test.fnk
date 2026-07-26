@@ -1,4 +1,4 @@
-{test, skip, equals, snapshot} = import 'std/testing.fnk'
+{test, equals, snapshot} = import 'std/testing.fnk'
 {ƒink} = import 'fink/blocks.fnk'
 {types} = import 'fink/compile.fnk'
 
@@ -175,28 +175,4 @@ test 'constructing an applied generic guards by the applied name', fn:
     BoxInt ..b = _
 
 
----
-An application with no name of its own is anonymous, like any other unnamed
-structural type, so it hoists to a `·T_N` the use site is spelled by.
 
-BLOCKED on the parser: a `{...}` attaches to an `Ident` head (`Foo{v: 1}`) and
-to a `Member` head (`foo.Bar{v: 1}`), but NOT to a parenthesised one --
-`(Box int){v: 1}` parses as two statements, `b = (Box int)` and a free-standing
-`{v: 1}`, so there is no construction to capture and `b` binds the TYPE. This
-is not specific to generics: `(Foo){v: 1}` splits the same way.
----
-
-skip test 'an unnamed application hoists like any anonymous type', fn:
-  types ƒink:
-    Box = type T:
-      v: T
-
-    b = (Box int){v: 1}
-
-  | equals ?, snapshot ƒink:
-    ·T_1 = Box int
-
-    Box = type T:
-      v: T
-
-    ·T_1 ..b = _
