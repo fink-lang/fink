@@ -204,7 +204,22 @@ test 'a tuple over params keeps its size', fn:
 ---
 The shape survives every hop it is passed through: a fn returning another fn's
 result returns that same generic, applied the same way, and a call site of
-either lands on it too. One declaration, however many hops reach it.
+either lands on it too.
+
+`spam` shows a PARTIAL instantiation. `a` narrows to int, supplied by the
+call; `b` stays a variable because it holds `a / 2`, and what division yields
+is the impl's to say -- the impl lives in the preamble, which this file does
+not load. So the generic keeps the one param it cannot fill. Publishing a type
+there would be inventing one.
+
+INCOMPLETE: `·T_8` should be `·OpDiv ·T_6, int` -- the type-level application
+that says HOW the answer is found, not merely that it is unknown. A bare
+variable loses two things: the CHAIN (`a / 2 / 3` should nest, each query
+feeding the next) and the CONSTRAINT on ·T_6 (that it implements OpDiv with
+int), which is a real fact about bar's interface. Carrying it needs a node for
+the protocol itself, which the graph has no representation for yet -- an
+operator is a call whose callee is a protocol, but a protocol is not a value
+in scope for a `Callee` edge to point at.
 ---
 
 test 'a returned shape carries across function hops', fn:
@@ -224,12 +239,20 @@ test 'a returned shape carries across function hops', fn:
     ·T_4 = type ·T_2, ·T_3:
       fn ·T_2, ·T_3: ·T_1 ·T_2, ·T_3
 
-    ·T_5 = type ·T_6, ·T_2, ·T_3:
-      fn ·T_6: ·T_1 ·T_2, ·T_3
+    ·T_7 = type ·T_6, ·T_8:
+      a: ·T_6
+      b: ·T_8
+
+    ·T_5 = type ·T_6, ·T_8:
+      fn ·T_6: ·T_7 ·T_6, ·T_8
+
+    ·T_9 = type ·T_8:
+      a: int
+      b: ·T_8
 
     ·T_4 ..foo = _
     ·T_5 ..bar = _
-    ·T_1 ..spam = _
+    ·T_9 ..spam = _
 
 
 ---
@@ -254,10 +277,73 @@ test 'a closure is polymorphic only in its own params', fn:
       x: ·T_2
       y: ·T_4
 
-    ·T_1 = type ·T_4, ·T_2:
+    ·T_1 = type ·T_2, ·T_4:
       fn ·T_4: ·T_3 ·T_2, ·T_4
 
     ·T_5 = type ·T_2, ·T_4:
-      fn ·T_2: ·T_1 ·T_4, ·T_2
+      fn ·T_2: ·T_1 ·T_2, ·T_4
 
     ·T_5 ..outer = _
+
+
+---
+A CALL instantiates its callee. The params of a fn are variables, and the
+arguments at a site are what they stand for there -- so a call site's type is
+the callee's result with those substitutions made, not the variable the
+signature published. That variable would be doubly wrong: it is bound inside
+the callee's own declaration and names nothing at the call.
+
+This is the same operation as applying a generic (`Box int`): a fn's params
+ARE its type params, and a call supplies them.
+---
+
+test 'a call instantiates the result with its argument types', fn:
+  types ƒink:
+    f = fn a:
+      a
+
+    r = f 42
+  | equals ?, snapshot ƒink:
+    ·T_1 = type ·T_2:
+      fn ·T_2: ·T_2
+
+    ·T_1 ..f = _
+    int r = _
+
+
+test 'instantiating a returned structure makes it concrete', fn:
+  types ƒink:
+    g = fn a:
+      {v: a}
+
+    r = g 'hi'
+    x = r.v
+  | equals ?, snapshot ƒink:
+    ·T_1 = type ·T_2:
+      v: ·T_2
+
+    ·T_3 = type ·T_2:
+      fn ·T_2: ·T_1 ·T_2
+
+    ·T_4 = type:
+      v: str
+
+    ·T_3 ..g = _
+    ·T_4 ..r = _
+    str x = _
+
+
+test 'two call sites instantiate the same fn differently', fn:
+  types ƒink:
+    f = fn a:
+      a
+
+    i = f 42
+    s = f 'hi'
+  | equals ?, snapshot ƒink:
+    ·T_1 = type ·T_2:
+      fn ·T_2: ·T_2
+
+    ·T_1 ..f = _
+    int i = _
+    str s = _

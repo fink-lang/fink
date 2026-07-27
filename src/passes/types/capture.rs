@@ -725,26 +725,42 @@ impl<'src> Ctx<'_, 'src> {
         me
       }
 
+      // An operator is a protocol dispatch, so its operands are ARGUMENTS to
+      // an impl, not values that reach the result. They are recorded as args
+      // -- which is what they are, and what a later impl-set query will need
+      // -- and nothing flows into the result node.
+      //
+      // A `Flow` edge here would say the result IS one of the operands, and
+      // resolve would union them: `a / 2` would type as "either operand's
+      // type", which no division yields (fink's `/` on two ints is a float).
+      // Nothing in a single file can say what the result is -- that needs the
+      // impl, which lives in the preamble, which is multi-module -- so the
+      // result stays WIDE, the honest answer, rather than a fabricated one.
+      //
+      // INCOMPLETE: the op's IDENTITY is dropped, and it should not be. The
+      // result is a type-level application of the protocol to its operands
+      // (`OpDiv T, int`), which says how the answer is found rather than only
+      // that it is unknown -- and which is what lets `a / 2 / 3` chain and
+      // what constrains T to implement the protocol at all. Recording it needs
+      // a node for the protocol: an operator is a call whose callee is one,
+      // but a protocol is not a value in scope for a `Callee` edge to reach.
       NodeKind::InfixOp { lhs, rhs, .. } => {
         let l = self.expr(lhs);
         let r = self.expr(rhs);
-        // Every operator is a protocol dispatch; the operands reach the
-        // result through it. The op's identity is a type fact for the
-        // lattice, read off the node — not encoded as an edge kind.
-        self.edge(l, me, EdgeKind::Flow, id);
-        self.edge(r, me, EdgeKind::Flow, id);
+        self.edge(l, me, EdgeKind::Arg(0), id);
+        self.edge(r, me, EdgeKind::Arg(1), id);
         me
       }
 
       NodeKind::UnaryOp { operand, .. } => {
         let v = self.expr(operand);
-        self.edge(v, me, EdgeKind::Flow, id);
+        self.edge(v, me, EdgeKind::Arg(0), id);
         me
       }
 
       NodeKind::PostfixOp { lhs, .. } => {
         let v = self.expr(lhs);
-        self.edge(v, me, EdgeKind::Flow, id);
+        self.edge(v, me, EdgeKind::Arg(0), id);
         me
       }
 

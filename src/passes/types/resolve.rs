@@ -342,9 +342,32 @@ impl Resolver<'_> {
     // -- meet-over-callers -- but that narrows the PARAMS, a later slice; the
     // site's own type is the result.)
     if let Some(callee) = self.callee(node)
-      && let Type::Fn { result, .. } = self.type_of(callee, depth + 1)
+      && let Type::Fn { args, result } = self.type_of(callee, depth + 1)
     {
-      return *result;
+      // A call INSTANTIATES the callee: its params are variables, and this
+      // site's arguments are what they stand for here. Substituting them is
+      // the whole of what makes `r = f 42` an int rather than the variable the
+      // signature published -- and the variable would be doubly wrong, since
+      // it is bound inside the callee's own declaration and names nothing at
+      // this site.
+      //
+      // Identical to applying a generic (`Box int`): a fn's params are its
+      // type params, and a call supplies them.
+      // A supplied type that did not narrow still SUBSTITUTES -- as a variable
+      // belonging to this SITE. Leaving the callee's own variable in place
+      // would publish a name scoped to the callee's declaration, and the two
+      // are not the same unknown: the callee's param and whatever this caller
+      // passed are different things that merely happen both to be unresolved.
+      let supplied: Vec<Type> = self
+        .arg_nodes(node)
+        .into_iter()
+        .map(|n| self.type_or_var(n, depth))
+        .collect();
+      let params = match args.as_ref() {
+        Type::Tuple(ps) => ps.clone(),
+        _ => Vec::new(),
+      };
+      return instantiate(&result, &params, &supplied);
     }
 
     self.shape_type(node, depth)
@@ -427,6 +450,11 @@ impl Resolver<'_> {
   /// resolved. A site with no arg edges yields none -- which is how a bare
   /// reference to a generic is told apart from an application of it.
   fn args(&self, node: NodeRef, depth: u32) -> Vec<Type> {
+    self.arg_nodes(node).into_iter().map(|n| self.type_of(n, depth + 1)).collect()
+  }
+
+  /// The nodes supplying `node`'s arguments, in position order.
+  fn arg_nodes(&self, node: NodeRef) -> Vec<NodeRef> {
     let mut args: Vec<(u32, NodeRef)> = self
       .graph
       .edges
@@ -438,7 +466,7 @@ impl Resolver<'_> {
       })
       .collect();
     args.sort_by_key(|(i, _)| *i);
-    args.into_iter().map(|(_, n)| self.type_of(n, depth + 1)).collect()
+    args.into_iter().map(|(_, n)| n).collect()
   }
 
   /// The generic params `node` declares, if `node` is a declaration at all.
@@ -872,6 +900,44 @@ fn is_demand(shape: &Shape) -> bool {
   }
 }
 
+/// Replace a callee's param VARIABLES with the types supplied at a call site.
+///
+/// The sibling of `substitute`, which keys on a declared generic's param
+/// NAMES; here the params are inferred variables, so they are matched by
+/// identity. An argument that did not narrow leaves its param as it stands --
+/// the call says nothing about that position, which is not an error, only an
+/// absence of information.
+fn instantiate(ty: &Type, params: &[Type], args: &[Type]) -> Type {
+  let sub = |t: &Type| instantiate(t, params, args);
+  // A param that is not a variable (already concrete) constrains nothing here.
+  // An argument is substituted whatever it resolved to: callers hand in a
+  // variable of their OWN when they could not narrow, so there is no case
+  // where keeping the callee's variable is right.
+  let bound = |v: &Type| params.iter().position(|p| p == v).and_then(|i| args.get(i)).cloned();
+  match ty {
+    Type::Var(..) => bound(ty).unwrap_or_else(|| ty.clone()),
+    Type::Rec(fields) => Type::Rec(fields.iter().map(|(n, t)| (n.clone(), sub(t))).collect()),
+    Type::Tuple(elems) => Type::Tuple(elems.iter().map(sub).collect()),
+    // RE-JOIN rather than rebuild: substitution can make two members equal
+    // that were distinct variables before it, and a union of a type with
+    // itself is that type. Join is idempotent, so an alternative set has to be
+    // re-formed through `union_of` whenever its members change.
+    Type::Union(ms) => union_of(ms.iter().map(sub).collect()),
+    Type::Fn { args: a, result } => {
+      Type::Fn { args: Box::new(sub(a)), result: Box::new(sub(result)) }
+    }
+    Type::Case(name, payload) => {
+      Type::Case(name.clone(), payload.as_ref().map(|p| Box::new(sub(p))))
+    }
+    Type::Applied(head, as_, reach) => {
+      Type::Applied(head.clone(), as_.iter().map(sub).collect(), *reach)
+    }
+    Type::Decl(..) | Type::Qualified(..) | Type::Scalar(_) | Type::Param(_) | Type::Wide => {
+      ty.clone()
+    }
+  }
+}
+
 /// Peel a declaration's wrapper to the structure it carries. A named
 /// application (`BoxInt = Box int`) wears one so use sites spell it by name;
 /// reading INTO it has to see past that to the application itself.
@@ -904,7 +970,9 @@ fn substitute(ty: &Type, params: &[String], args: &[Type]) -> Type {
       Type::Rec(fields.iter().map(|(n, t)| (n.clone(), sub(t))).collect())
     }
     Type::Tuple(elems) => Type::Tuple(elems.iter().map(sub).collect()),
-    Type::Union(ms) => Type::Union(ms.iter().map(sub).collect()),
+    // Re-joined, not rebuilt: substitution can collapse two members to one,
+    // and join is idempotent.
+    Type::Union(ms) => union_of(ms.iter().map(sub).collect()),
     Type::Fn { args: a, result } => {
       Type::Fn { args: Box::new(sub(a)), result: Box::new(sub(result)) }
     }

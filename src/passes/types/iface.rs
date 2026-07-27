@@ -134,6 +134,7 @@ pub fn emit(result: &ResolveResult) -> String {
     next: 0,
     reserved: Vec::new(),
     families: HashMap::new(),
+    var_order: HashMap::new(),
   };
 
   // Resolve each export, hoisting anon records to named declarations as we go.
@@ -264,6 +265,9 @@ struct Emitter {
   /// Applied-generic spelling -> the family it applies. A guard names the
   /// family, and this is how it finds it without inspecting printed text.
   families: HashMap<String, String>,
+  /// The number each variable was allocated. Params are ordered by it so one
+  /// family binds them the same way however the walk reached it.
+  var_order: HashMap<(NodeRef, u32), u32>,
 }
 
 /// Every distinct type VARIABLE `ty` mentions, in first-appearance order.
@@ -498,6 +502,19 @@ impl Emitter {
     // The params are named already if the body mentioned them -- rendering the
     // body is what names a variable -- so this only fills in any that a nested
     // declaration swallowed.
+    //
+    // Ordered by NAME, not by where each was first mentioned. Mention order
+    // depends on the traversal that reached the type -- a fn walks its args
+    // before its result, a record its fields in source order -- so the same
+    // family reached two ways would bind the same variables in two orders and
+    // intern as two declarations. A canonical order makes one family one
+    // declaration, which is the whole point of interning.
+    // Name every variable FIRST, so the sort key below is the number each was
+    // allocated rather than the order this walk happened to reach them.
+    for &id in &mentioned {
+      self.declare_var(id);
+    }
+    mentioned.sort_by_key(|id| self.var_order.get(id).copied().unwrap_or(0));
     let ps: Vec<String> = mentioned.iter().map(|&id| self.declare_var(id)).collect();
     let head = format!("{kw} {}", ps.join(", "));
     let id = self.declare(&head, body)?;
@@ -618,8 +635,10 @@ impl Emitter {
     if let Some(name) = self.vars.get(&id) {
       return name.clone();
     }
-    let name = format!("·T_{}", self.next_id());
+    let n = self.next_id();
+    let name = format!("·T_{n}");
     self.vars.insert(id, name.clone());
+    self.var_order.insert(id, n);
     name
   }
 
