@@ -37,6 +37,23 @@
 //! A guard head must be a NAME, which is why anonymous types hoist: `fn int: R`
 //! in head position parses as an actual fn block, not as a type.
 //!
+//! A type over VARIABLES is a family, not one type — `fn a, b: {a, b}` returns
+//! a different record per pair of argument types — so it hoists as a GENERIC
+//! binding those variables, and a use site inside another type applies it:
+//!
+//! ```text
+//!   f = fn a: a          ·T_1 = type ·T_2:
+//!                          fn ·T_2: ·T_2
+//!                emits
+//!                        ·T_1 ..f = _
+//! ```
+//!
+//! A variable is introduced by the generic that binds it and never declared
+//! separately — a module-level `·T_2 = type _` would be shadowed by the binder.
+//! A GUARD names the family alone (`·T_1 ..f = _`): a value of a generic type
+//! is a value of the family, and its params are stated once, at its own
+//! declaration, where they are in scope.
+//!
 //! There is no `Exports` record wrapping the rest: that would state the same
 //! relationship in a second notation (record fields) beside the bindings,
 //! splitting one idea across two forms.
@@ -110,7 +127,14 @@ fn whole_of(ty: &Type) -> Whole {
 }
 
 pub fn emit(result: &ResolveResult) -> String {
-  let mut e = Emitter { decls: Vec::new(), interned: HashMap::new(), vars: HashMap::new() };
+  let mut e = Emitter {
+    decls: Vec::new(),
+    interned: HashMap::new(),
+    vars: HashMap::new(),
+    next: 0,
+    reserved: Vec::new(),
+    families: HashMap::new(),
+  };
 
   // Resolve each export, hoisting anon records to named declarations as we go.
   //
@@ -147,8 +171,14 @@ pub fn emit(result: &ResolveResult) -> String {
         }
         // A guard head must be a NAME, so anything anonymous has already
         // hoisted to one by the time it gets here.
+        //
+        // A generic hoists to a family APPLIED to its own params, which is
+        // right INSIDE a type -- there the params are in scope -- but names
+        // nothing here. A value of a generic type is a value of the family:
+        // `f` is of type `·T_1`, and the params belong to `·T_1`'s own
+        // declaration, which is where they are already written.
         _ => {
-          let head = e.type_expr(ty).unwrap_or_else(|| UNKNOWN.to_string());
+          let head = e.guard_head(ty).unwrap_or_else(|| UNKNOWN.to_string());
           Export::Guarded(head, whole_of(ty))
         }
       };
@@ -163,7 +193,7 @@ pub fn emit(result: &ResolveResult) -> String {
   }
   // A blank line separates the hoisted declarations from the export bindings.
   // Block decls end with their body's newline, so a blank already follows the
-  // last one; a compact variable decl (`·T_N = type _`) does not, so add it.
+  // last one; a one-line decl (`·T_N = type: {}`) does not, so add it.
   if !e.decls.is_empty() && !out.ends_with("\n\n") {
     out.push('\n');
   }
@@ -224,6 +254,47 @@ struct Emitter {
   /// but they are DIFFERENT types. Identity keeps them apart, and lets the
   /// same variable (a linked result) reuse its one `·T_N`.
   vars: HashMap<(NodeRef, u32), String>,
+  /// The last `·T_N` number handed out. Declarations and variables share the
+  /// sequence so a generic and its own params never collide.
+  next: u32,
+  /// Numbers claimed by declarations not yet emitted, innermost last. A
+  /// generic reserves its number before rendering the body that names its
+  /// params, so it reads lower than they do.
+  reserved: Vec<u32>,
+  /// Applied-generic spelling -> the family it applies. A guard names the
+  /// family, and this is how it finds it without inspecting printed text.
+  families: HashMap<String, String>,
+}
+
+/// Every distinct type VARIABLE `ty` mentions, in first-appearance order.
+/// Order is what makes the params stable: a generic's argument list has to
+/// line up with the same list at every use site.
+fn vars_in(ty: &Type, out: &mut Vec<(NodeRef, u32)>) {
+  match ty {
+    Type::Var(n, s) => {
+      if !out.contains(&(*n, *s)) {
+        out.push((*n, *s));
+      }
+    }
+    Type::Rec(fields) => fields.iter().for_each(|(_, t)| vars_in(t, out)),
+    Type::Tuple(elems) | Type::Union(elems) => elems.iter().for_each(|t| vars_in(t, out)),
+    Type::Fn { args, result } => {
+      vars_in(args, out);
+      vars_in(result, out);
+    }
+    Type::Decl(_, _, inner) => vars_in(inner, out),
+    Type::Case(_, payload) => {
+      if let Some(p) = payload {
+        vars_in(p, out);
+      }
+    }
+    Type::Qualified(_, c, _) => vars_in(c, out),
+    Type::Applied(head, args, _) => {
+      vars_in(head, out);
+      args.iter().for_each(|t| vars_in(t, out));
+    }
+    Type::Scalar(_) | Type::Param(_) | Type::Wide => {}
+  }
 }
 
 impl Emitter {
@@ -238,6 +309,7 @@ impl Emitter {
       // bracket form the block is sugar for: `type: {}`.
       Type::Rec(fields) if fields.is_empty() => self.declare_inline("type: {}"),
       Type::Rec(fields) => {
+        self.reserve(ty);
         // Resolve field types FIRST: a nested record hoists its own
         // declaration, and it must be declared before the one referring to it.
         //
@@ -257,12 +329,13 @@ impl Emitter {
         }
         // Field types are resolved before interning, so structurally equal
         // types produce an identical body and collapse to one declaration.
-        self.declare("type", body)
+        self.declare_over(ty, "type", body)
       }
       // The empty tuple, likewise, is spelled `type: []` -- the bracket form
       // the positional block is sugar for.
       Type::Tuple(elems) if elems.is_empty() => self.declare_inline("type: []"),
       Type::Tuple(elems) => {
+        self.reserve(ty);
         // A tuple is a positional `type:` -- one element type per line, in
         // order, no field names (a record has names, a tuple has positions).
         // Elements resolve first: each may hoist its own declaration, which
@@ -276,7 +349,7 @@ impl Emitter {
         for e in elems {
           body.push_str(&format!("  {}\n", self.type_expr(e).unwrap_or_else(|| WIDE.to_string())));
         }
-        self.declare("type", body)
+        self.declare_over(ty, "type", body)
       }
       // A declared type at a USE site is spelled by its NAME -- its structure
       // is written once, at its own export line. That is the whole of what
@@ -302,32 +375,7 @@ impl Emitter {
         Some(format!("{h} {}", as_.join(", ")))
       }
       Type::Var(node, slot) => Some(self.declare_var((*node, *slot))),
-      Type::Fn { args, result } => {
-        // A fn type hoists to a `type:` whose body is one `fn` line:
-        // `fn <param types>: <result type>`. The params are the DESTRUCTURED
-        // view of the single `args` positional, spelled inline and comma-
-        // separated (the type-position form `fn u8, u8: u8`), the result after
-        // the `:`. Element/result types resolve FIRST (each may hoist a
-        // variable or nested type that must precede this decl); a wide one is
-        // `_`.
-        let ps: Vec<String> = match args.as_ref() {
-          // A fixed args tuple shows its elements as the param list.
-          Type::Tuple(elems) => elems
-            .iter()
-            .map(|p| self.type_expr(p).unwrap_or_else(|| WIDE.to_string()))
-            .collect(),
-          // A variadic (list) args positional has no fixed-element spelling
-          // yet; render nothing before the `:` (the open form lands later).
-          _ => Vec::new(),
-        };
-        let r = self.type_expr(result).unwrap_or_else(|| WIDE.to_string());
-        // A nullary fn has no param list before the `:` (`fn: R`).
-        let head = if ps.is_empty() { "fn".to_string() } else { format!("fn {}", ps.join(", ")) };
-        // Hoisted like any other structural type: a guard head must be a NAME,
-        // and `fn int: R` in head position parses as an actual fn block rather
-        // than as a type. Giving it a name is what makes it usable as one.
-        self.declare("type", format!("  {head}: {r}\n"))
-      }
+      Type::Fn { args, result } => self.fn_expr(args, result),
       Type::Union(members) => {
         // Members resolve first, for the same reason record fields do: each
         // may hoist its own declaration, which must precede the union's.
@@ -353,19 +401,114 @@ impl Emitter {
       }
     }
   }
+
+  /// A fn type's spelling, once its owner is set. Split out so the ownership
+  /// bookkeeping reads as the bracket it is.
+  fn fn_expr(&mut self, args: &Type, result: &Type) -> Option<String> {
+    let ty = Type::Fn { args: Box::new(args.clone()), result: Box::new(result.clone()) };
+    self.reserve(&ty);
+    // A fn type hoists to a `type:` whose body is one `fn` line:
+    // `fn <param types>: <result type>`. The params are the DESTRUCTURED view
+    // of the single `args` positional, spelled inline and comma-separated (the
+    // type-position form `fn u8, u8: u8`), the result after the `:`.
+    // Element/result types resolve FIRST (each may hoist a variable or nested
+    // type that must precede this decl); a wide one is `_`.
+    let ps: Vec<String> = match args {
+      // A fixed args tuple shows its elements as the param list.
+      Type::Tuple(elems) => elems
+        .iter()
+        .map(|p| self.type_expr(p).unwrap_or_else(|| WIDE.to_string()))
+        .collect(),
+      // A variadic (list) args positional has no fixed-element spelling yet;
+      // render nothing before the `:` (the open form lands later).
+      _ => Vec::new(),
+    };
+    let r = self.type_expr(result).unwrap_or_else(|| WIDE.to_string());
+    // A nullary fn has no param list before the `:` (`fn: R`).
+    let head = if ps.is_empty() { "fn".to_string() } else { format!("fn {}", ps.join(", ")) };
+    // Hoisted like any other structural type: a guard head must be a NAME, and
+    // `fn int: R` in head position parses as an actual fn block rather than as
+    // a type. Giving it a name is what makes it usable as one.
+    //
+    // A fn over variables is a FAMILY like any other type over variables, so
+    // it binds the ones it mentions rather than leaving them free: `fn a: a`
+    // is `·T_1 = type ·T_2: fn ·T_2: ·T_2`. Without the binder the variables
+    // would only make sense against a module-level declaration of each, which
+    // would say they are independent types when they are this type's params.
+    self.declare_over(&ty, "type", format!("  {head}: {r}\n"))
+  }
 }
 
 impl Emitter {
   /// Declare a hoisted type with the given keyword and body, reusing an
   /// existing declaration when one has the identical body.
   fn declare(&mut self, kw: &str, body: String) -> Option<String> {
-    if let Some(id) = self.interned.get(&body) {
+    // Interned on the KEYWORD and body together: two declarations with the
+    // same fields but different generic params are different types, and the
+    // params live in the keyword.
+    let seen = format!("{kw}:\n{body}");
+    if let Some(id) = self.interned.get(&seen) {
       return Some(id.clone());
     }
-    let id = format!("·T_{}", self.decls.len() + 1);
+    let id = format!("·T_{}", self.claim_id());
     self.decls.push(format!("{id} = {kw}:\n{body}"));
-    self.interned.insert(body, id.clone());
+    self.interned.insert(seen, id.clone());
     Some(id)
+  }
+
+  /// Declare a hoisted type, GENERALISED over the variables it mentions that
+  /// the fn being emitted owns.
+  ///
+  /// A structure built over a fn's params is not one type -- it is a family,
+  /// one member per call, and saying so is what makes the interface honest:
+  /// `fn a, b: {a, b}` returns a different record for every pair of argument
+  /// types. So the variables it mentions become the declaration's PARAMS, and
+  /// the use site is the declaration APPLIED to them.
+  ///
+  /// The declaration generalises over EVERY variable the structure mentions,
+  /// whoever owns them. A structure over variables is a family whatever fn is
+  /// being rendered when it is reached, and making the params depend on that
+  /// would give one type two spellings: a record built in `foo` and returned
+  /// through `bar` would declare itself twice, once generalised and once not.
+  ///
+  /// Where ownership DOES matter is the fn signature -- which variables a fn
+  /// is polymorphic in -- and that is read off the signature's own args node,
+  /// not decided here.
+  /// The head a GUARD names: the family, never an application of it.
+  ///
+  /// A guard asserts that a value has a type, and for a generic that type is
+  /// the family itself -- `f` is of type `·T_1`. Its params are stated once,
+  /// at its own declaration; naming them again here would reference variables
+  /// that are only in scope inside it. Rendering happens first, since that is
+  /// what hoists the declaration and gives it a name to return.
+  fn guard_head(&mut self, ty: &Type) -> Option<String> {
+    let rendered = self.type_expr(ty)?;
+    // Only a hoisted structure is ever applied to its own params, and its
+    // name is recorded when it is declared -- so the family is looked up
+    // rather than parsed back out of what was printed.
+    Some(self.families.get(&rendered).cloned().unwrap_or(rendered))
+  }
+
+  fn declare_over(&mut self, ty: &Type, kw: &str, body: String) -> Option<String> {
+    let mut mentioned = Vec::new();
+    vars_in(ty, &mut mentioned);
+    if mentioned.is_empty() {
+      return self.declare(kw, body);
+    }
+    // The params are named already if the body mentioned them -- rendering the
+    // body is what names a variable -- so this only fills in any that a nested
+    // declaration swallowed.
+    let ps: Vec<String> = mentioned.iter().map(|&id| self.declare_var(id)).collect();
+    let head = format!("{kw} {}", ps.join(", "));
+    let id = self.declare(&head, body)?;
+    // The use site names the family APPLIED to the very variables it binds --
+    // at the definition those are the same, and a call site substituting its
+    // own argument types is what makes the application worth writing.
+    let applied = format!("{id} {}", ps.join(", "));
+    // Remember which family the application belongs to, so a guard can name
+    // it without taking the printed form apart again.
+    self.families.insert(applied.clone(), id);
+    Some(applied)
   }
 
   /// A declared type's own spelling, written inline at its name rather than
@@ -464,21 +607,49 @@ impl Emitter {
     }
   }
 
-  /// Declare a type variable `·T_N = type _`, keyed by its identity so the
-  /// same variable reuses one declaration and two distinct variables stay
-  /// apart (their bodies are identical, so body-interning would wrongly merge
-  /// them). Returns the `·T_N` reference for the use site.
+  /// NAME a type variable `·T_N`, keyed by its identity so the same variable
+  /// reuses one name and two distinct variables stay apart.
+  ///
+  /// Naming, not declaring: a variable is introduced by the generic that BINDS
+  /// it (`·T_1 = type ·T_2:`), never by a declaration of its own. A
+  /// module-level `·T_2 = type _` beside that would be shadowed by the binder
+  /// and describe a type nothing could refer to.
   fn declare_var(&mut self, id: (NodeRef, u32)) -> String {
     if let Some(name) = self.vars.get(&id) {
       return name.clone();
     }
-    let name = format!("·T_{}", self.decls.len() + 1);
-    // No trailing blank line: variable declarations are one-liners and list
-    // compactly, unlike a block type whose body's final newline plus the
-    // per-decl newline yields a separating blank.
-    self.decls.push(format!("{name} = type _"));
+    let name = format!("·T_{}", self.next_id());
     self.vars.insert(id, name.clone());
     name
+  }
+
+  /// The next `·T_N` number. Type declarations and type VARIABLES draw from
+  /// one sequence, so a declaration and the params it binds can never collide
+  /// -- `f = fn a: a` is `·T_1 = type ·T_2: fn ·T_2: ·T_2`, the type and its
+  /// param plainly distinct.
+  fn next_id(&mut self) -> u32 {
+    self.next += 1;
+    self.next
+  }
+
+  /// The number a DECLARATION takes: the one it reserved before rendering its
+  /// body, or the next in sequence if it reserved none.
+  fn claim_id(&mut self) -> u32 {
+    self.reserved.pop().unwrap_or_else(|| self.next_id())
+  }
+
+  /// Claim a number for a declaration ABOUT to be rendered, so it reads lower
+  /// than the params it binds. Rendering a body is what names the variables in
+  /// it, so without reserving first every generic would be numbered after its
+  /// own params. Only types that will actually hoist reserve -- a type
+  /// mentioning no variables needs no binder and takes its number in turn.
+  fn reserve(&mut self, ty: &Type) {
+    let mut mentioned = Vec::new();
+    vars_in(ty, &mut mentioned);
+    if mentioned.iter().any(|id| !self.vars.contains_key(id)) {
+      self.next += 1;
+      self.reserved.push(self.next);
+    }
   }
 
   /// Declare a hoisted type whose whole right-hand side is a single-line
