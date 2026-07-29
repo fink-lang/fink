@@ -28,6 +28,8 @@ test 'a declared generic is re-listed verbatim', fn:
     Box = type T:
       v: T
 
+    ·Module = type: {}
+
 
 test 'a generic may take several params', fn:
   types ƒink:
@@ -39,6 +41,8 @@ test 'a generic may take several params', fn:
       a: A
       b: B
 
+    ·Module = type: {}
+
 
 test 'a param may be used positionally', fn:
   types ƒink:
@@ -47,6 +51,8 @@ test 'a param may be used positionally', fn:
   | equals ?, snapshot ƒink:
     Box = type T:
       T
+
+    ·Module = type: {}
 
 
 test 'a param may appear more than once', fn:
@@ -59,6 +65,8 @@ test 'a param may appear more than once', fn:
       a: T
       b: T
 
+    ·Module = type: {}
+
 
 test 'a generic enum is re-listed verbatim', fn:
   types ƒink:
@@ -69,6 +77,8 @@ test 'a generic enum is re-listed verbatim', fn:
     Opt = enum T:
       Some T
       None
+
+    ·Module = type: {}
 
 
 
@@ -93,6 +103,8 @@ test 'an applied generic names the constructed type', fn:
     C = type:
       v: Box int
 
+    ·Module = type: {}
+
 
 test 'an application supplies every param in order', fn:
   types ƒink:
@@ -110,6 +122,8 @@ test 'an application supplies every param in order', fn:
 
     C = type:
       v: Pair int, str
+
+    ·Module = type: {}
 
 
 ---
@@ -136,6 +150,8 @@ test 'argument order distinguishes two applications', fn:
 
     StrInt = Pair str, int
 
+    ·Module = type: {}
+
 
 test 'an application may supply a declared type', fn:
   types ƒink:
@@ -156,6 +172,8 @@ test 'an application may supply a declared type', fn:
 
     BoxA = Box A
 
+    ·Module = type: {}
+
 
 test 'constructing an applied generic guards by the applied name', fn:
   types ƒink:
@@ -172,7 +190,8 @@ test 'constructing an applied generic guards by the applied name', fn:
 
     BoxInt = Box int
 
-    BoxInt ..b = _
+    ·Module = type:
+      b: BoxInt
 
 
 ---
@@ -196,7 +215,8 @@ test 'destructuring an applied generic resolves the param', fn:
 
     BoxInt = Box int
 
-    int v = _
+    ·Module = type:
+      v: int
 
 
 test 'each param substitutes its own argument', fn:
@@ -216,8 +236,9 @@ test 'each param substitutes its own argument', fn:
 
     IntStr = Pair int, str
 
-    int a = _
-    str b = _
+    ·Module = type:
+      a: int
+      b: str
 
 
 test 'selecting a field of an applied generic resolves the param', fn:
@@ -236,8 +257,9 @@ test 'selecting a field of an applied generic resolves the param', fn:
 
     BoxStr = Box str
 
-    BoxStr ..b = _
-    str x = _
+    ·Module = type:
+      b: BoxStr
+      x: str
 
 
 

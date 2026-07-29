@@ -26,6 +26,8 @@ test 'a declared enum is re-listed verbatim', fn:
       Some int
       None
 
+    ·Module = type: {}
+
 
 test 'a case may carry several positional payloads', fn:
   types ƒink:
@@ -35,6 +37,8 @@ test 'a case may carry several positional payloads', fn:
     E = enum:
       Ni int, str
 
+    ·Module = type: {}
+
 
 test 'a case may carry a keyed payload', fn:
   types ƒink:
@@ -43,6 +47,8 @@ test 'a case may carry a keyed payload', fn:
   | equals ?, snapshot ƒink:
     E = enum:
       Bar {a: int}
+
+    ·Module = type: {}
 
 
 test 'a payload may be a declared type', fn:
@@ -58,6 +64,8 @@ test 'a payload may be a declared type', fn:
 
     E = enum:
       Wrap A
+
+    ·Module = type: {}
 
 
 test 'an enum is referred to by name', fn:
@@ -75,6 +83,8 @@ test 'an enum is referred to by name', fn:
 
     C = type:
       v: Opt
+
+    ·Module = type: {}
 
 
 
@@ -96,8 +106,10 @@ test 'a case is reached by qualified access', fn:
       Some int
       None
 
-    Opt.Some ..v = _
     n = Opt.None
+
+    ·Module = type:
+      v: Opt.Some
 
 
 test 'cases are reached by destructuring the enum', fn:
@@ -117,7 +129,8 @@ test 'cases are reached by destructuring the enum', fn:
 
     None = Opt.None
 
-    Opt.Some ..v = _
+    ·Module = type:
+      v: Opt.Some
 
 
 test 'two enums may each mint a case of the same name', fn:
@@ -137,8 +150,9 @@ test 'two enums may each mint a case of the same name', fn:
     B = enum:
       Some str
 
-    A.Some ..x = _
-    B.Some ..y = _
+    ·Module = type:
+      x: A.Some
+      y: B.Some
 
 
 test 'a case that the enum does not mint resolves to nothing', fn:
@@ -153,4 +167,5 @@ test 'a case that the enum does not mint resolves to nothing', fn:
       Some int
       None
 
-    ·Unknown v = _
+    ·Module = type:
+      v: _

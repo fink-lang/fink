@@ -22,7 +22,8 @@ test 'heterogeneous tuple', fn:
       int
       str
 
-    ·T_1 ..t = _
+    ·Module = type:
+      t: ·T_1
 
 
 test 'all-int tuple is still a tuple, not a list', fn:
@@ -34,7 +35,8 @@ test 'all-int tuple is still a tuple, not a list', fn:
       int
       int
 
-    ·T_1 ..t = _
+    ·Module = type:
+      t: ·T_1
 
 
 test 'nested tuple hoists inner first', fn:
@@ -49,7 +51,8 @@ test 'nested tuple hoists inner first', fn:
       int
       ·T_1
 
-    ·T_2 ..t = _
+    ·Module = type:
+      t: ·T_2
 
 
 ---
@@ -70,8 +73,9 @@ test 'spread of a pinned tuple stays a tuple', fn:
       int
       int
 
-    ·T_1 ..xs = _
-    ·T_2 ..ys = _
+    ·Module = type:
+      xs: ·T_1
+      ys: ·T_2
 
 
 test 'spread splices element types in order', fn:
@@ -89,8 +93,9 @@ test 'spread splices element types in order', fn:
       str
       bool
 
-    ·T_1 ..xs = _
-    ·T_2 ..ys = _
+    ·Module = type:
+      xs: ·T_1
+      ys: ·T_2
 
 
 test 'spread of an inline tuple', fn:
@@ -102,7 +107,8 @@ test 'spread of an inline tuple', fn:
       int
       int
 
-    ·T_1 ..ys = _
+    ·Module = type:
+      ys: ·T_1
 
 
 ---
@@ -118,8 +124,9 @@ test 'two tuples same shape', fn:
       int
       str
 
-    ·T_1 ..a = _
-    ·T_1 ..b = _
+    ·Module = type:
+      a: ·T_1
+      b: ·T_1
 
 
 test 'position and type discriminate identity', fn:
@@ -136,9 +143,10 @@ test 'position and type discriminate identity', fn:
       str
       int
 
-    ·T_1 ..a = _
-    ·T_2 ..b = _
-    ·T_1 ..c = _
+    ·Module = type:
+      a: ·T_1
+      b: ·T_2
+      c: ·T_1
 
 
 ---
@@ -154,9 +162,10 @@ test 'destructure binds positional element types', fn:
       int
       str
 
-    ·T_1 ..t = _
-    int a = _
-    str b = _
+    ·Module = type:
+      t: ·T_1
+      a: int
+      b: str
 
 
 ---
@@ -169,8 +178,9 @@ test 'destructure reads a literal source directly', fn:
   types ƒink:
     [a, b] = [1, 'two']
   | equals ?, snapshot ƒink:
-    int a = _
-    str b = _
+    ·Module = type:
+      a: int
+      b: str
 
 
 test 'a spread reads a literal source directly', fn:
@@ -181,8 +191,9 @@ test 'a spread reads a literal source directly', fn:
       str
       bool
 
-    int a = _
-    ·T_1 ..rest = _
+    ·Module = type:
+      a: int
+      rest: ·T_1
 
 
 ---
@@ -199,9 +210,10 @@ test 'index select yields the position type', fn:
       int
       str
 
-    ·T_1 ..t = _
-    int x = _
-    str y = _
+    ·Module = type:
+      t: ·T_1
+      x: int
+      y: str
 
 
 ---
@@ -228,8 +240,9 @@ test 'range select yields the spanned sub-tuple', fn:
       int
       str
 
-    ·T_1 ..t = _
-    ·T_2 ..x = _
+    ·Module = type:
+      t: ·T_1
+      x: ·T_2
 
 
 test 'an inclusive range spans its end position', fn:
@@ -248,8 +261,9 @@ test 'an inclusive range spans its end position', fn:
       str
       bool
 
-    ·T_1 ..t = _
-    ·T_2 ..x = _
+    ·Module = type:
+      t: ·T_1
+      x: ·T_2
 
 
 test 'an open-ended range runs to the end of the source', fn:
@@ -268,8 +282,9 @@ test 'an open-ended range runs to the end of the source', fn:
       bool
       int
 
-    ·T_1 ..t = _
-    ·T_2 ..x = _
+    ·Module = type:
+      t: ·T_1
+      x: ·T_2
 
 
 test 'negative index counts from the end', fn:
@@ -282,8 +297,9 @@ test 'negative index counts from the end', fn:
       str
       bool
 
-    ·T_1 ..t = _
-    bool x = _
+    ·Module = type:
+      t: ·T_1
+      x: bool
 
 
 test 'head and rest -- rest is the remaining sub-tuple', fn:
@@ -300,9 +316,10 @@ test 'head and rest -- rest is the remaining sub-tuple', fn:
       str
       bool
 
-    ·T_1 ..t = _
-    int a = _
-    ·T_2 ..rest = _
+    ·Module = type:
+      t: ·T_1
+      a: int
+      rest: ·T_2
 
 
 test 'head, rest, and tail -- rest is the middle sub-tuple', fn:
@@ -320,10 +337,11 @@ test 'head, rest, and tail -- rest is the middle sub-tuple', fn:
       str
       bool
 
-    ·T_1 ..t = _
-    int a = _
-    int z = _
-    ·T_2 ..mid = _
+    ·Module = type:
+      t: ·T_1
+      a: int
+      z: int
+      mid: ·T_2
 
 
 ---
@@ -348,7 +366,8 @@ test 'alternative tuple types via match', fn:
       ·T_1
       ·T_2
 
-    ·T_3 ..foo = _
+    ·Module = type:
+      foo: ·T_3
 
 
 test 'same-shape tuple arms collapse to one type', fn:
@@ -361,7 +380,8 @@ test 'same-shape tuple arms collapse to one type', fn:
       int
       str
 
-    ·T_1 ..foo = _
+    ·Module = type:
+      foo: ·T_1
 
 
 test 'tuple pattern in a match arm binds element types', fn:
@@ -374,8 +394,9 @@ test 'tuple pattern in a match arm binds element types', fn:
       int
       str
 
-    ·T_1 ..t = _
-    int foo = _
+    ·Module = type:
+      t: ·T_1
+      foo: int
 
 
 ---
@@ -388,7 +409,8 @@ test 'bare empty tuple', fn:
   | equals ?, snapshot ƒink:
     ·T_1 = type: []
 
-    ·T_1 ..e = _
+    ·Module = type:
+      e: ·T_1
 
 
 test 'destructuring every position leaves the empty tuple', fn:
@@ -402,10 +424,11 @@ test 'destructuring every position leaves the empty tuple', fn:
 
     ·T_2 = type: []
 
-    ·T_1 ..t = _
-    int a = _
-    str b = _
-    ·T_2 ..rest = _
+    ·Module = type:
+      t: ·T_1
+      a: int
+      b: str
+      rest: ·T_2
 
 
 ---
@@ -420,6 +443,8 @@ test 'a declared positional type is re-listed verbatim', fn:
       int
       str
 
+    ·Module = type: {}
+
 
 test 'positional construction is nominal', fn:
   types ƒink:
@@ -427,16 +452,17 @@ test 'positional construction is nominal', fn:
     ni = Ni 1, 'two'
     t = [1, 'two']
   | equals ?, snapshot ƒink:
-    ·T_1 = type:
-      int
-      str
-
     Ni = type:
       int
       str
 
-    Ni ..ni = _
-    ·T_1 ..t = _
+    ·T_1 = type:
+      int
+      str
+
+    ·Module = type:
+      ni: Ni
+      t: ·T_1
 
 
 test 'index select on a nominal value yields the position type', fn:
@@ -450,9 +476,10 @@ test 'index select on a nominal value yields the position type', fn:
       int
       str
 
-    Ni ..ni = _
-    int a = _
-    str b = _
+    ·Module = type:
+      ni: Ni
+      a: int
+      b: str
 
 
 test 'destructuring a nominal value drops to anonymous structure', fn:
@@ -461,15 +488,16 @@ test 'destructuring a nominal value drops to anonymous structure', fn:
     ni = Ni 1, 'two', true
     [x, ..rest] = ni
   | equals ?, snapshot ƒink:
-    ·T_1 = type:
-      str
-      bool
-
     Ni = type:
       int
       str
       bool
 
-    Ni ..ni = _
-    int x = _
-    ·T_1 ..rest = _
+    ·T_1 = type:
+      str
+      bool
+
+    ·Module = type:
+      ni: Ni
+      x: int
+      rest: ·T_1

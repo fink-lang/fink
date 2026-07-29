@@ -41,7 +41,8 @@ test 'monomorphic record', fn:
     ·T_1 = type:
       bar: str
 
-    ·T_1 ..foo = _
+    ·Module = type:
+      foo: ·T_1
 
 
 test 'several fields', fn:
@@ -53,7 +54,8 @@ test 'several fields', fn:
       bar: str
       ni: int
 
-    ·T_1 ..foo = _
+    ·Module = type:
+      foo: ·T_1
 
 
 test 'nested record hoists inner first', fn:
@@ -67,7 +69,8 @@ test 'nested record hoists inner first', fn:
     ·T_2 = type:
       inner: ·T_1
 
-    ·T_2 ..deep = _
+    ·Module = type:
+      deep: ·T_2
 
 
 ---
@@ -83,8 +86,9 @@ test 'two records same shape', fn:
     ·T_1 = type:
       bar: str
 
-    ·T_1 ..foo = _
-    ·T_1 ..ham = _
+    ·Module = type:
+      foo: ·T_1
+      ham: ·T_1
 
 
 test 'structural identity discriminates on names and types', fn:
@@ -103,10 +107,11 @@ test 'structural identity discriminates on names and types', fn:
     ·T_3 = type:
       baz: str
 
-    ·T_1 ..a = _
-    ·T_2 ..b = _
-    ·T_1 ..c = _
-    ·T_3 ..d = _
+    ·Module = type:
+      a: ·T_1
+      b: ·T_2
+      c: ·T_1
+      d: ·T_3
 
 
 test 'spread in construction', fn:
@@ -125,9 +130,10 @@ test 'spread in construction', fn:
       b: int
       c: int
 
-    ·T_1 ..foo = _
-    ·T_1 ..bar = _
-    ·T_2 ..spam = _
+    ·Module = type:
+      foo: ·T_1
+      bar: ·T_1
+      spam: ·T_2
 
 
 test 'destructured rest same shape as existing rec', fn:
@@ -145,11 +151,12 @@ test 'destructured rest same shape as existing rec', fn:
     ·T_2 = type:
       b: int
 
-    ·T_1 ..foo = _
-    ·T_2 ..bar = _
-    int a = _
-    ·T_2 ..rest = _
-    ·T_2 ..out = _
+    ·Module = type:
+      foo: ·T_1
+      bar: ·T_2
+      a: int
+      rest: ·T_2
+      out: ·T_2
 
 
 ---
@@ -169,10 +176,11 @@ test 'minus resolves when the source is closed', fn:
     ·T_2 = type:
       b: int
 
-    ·T_1 ..r = _
-    int a = _
-    ·T_2 ..rest = _
-    ·T_2 ..out = _
+    ·Module = type:
+      r: ·T_1
+      a: int
+      rest: ·T_2
+      out: ·T_2
 
 
 test 'select yields the field type, not a record', fn:
@@ -185,9 +193,10 @@ test 'select yields the field type, not a record', fn:
       a: int
       b: str
 
-    ·T_1 ..r = _
-    int x = _
-    str y = _
+    ·Module = type:
+      r: ·T_1
+      x: int
+      y: str
 
 
 skip test 'named sub-destructure', fn:
@@ -221,8 +230,9 @@ test 'destructure leaf is exported like any binding', fn:
     ·T_1 = type:
       a: int
 
-    ·T_1 ..r = _
-    int a = _
+    ·Module = type:
+      r: ·T_1
+      a: int
 
 
 
@@ -244,7 +254,8 @@ test 'alternative types via union', fn:
       ·T_1
       ·T_2
 
-    ·T_3 ..foo = _
+    ·Module = type:
+      foo: ·T_3
 
 
 
@@ -262,6 +273,8 @@ test 'a declared record type is re-listed verbatim', fn:
       a: int
       b: str
 
+    ·Module = type: {}
+
 
 test 'a declaration does not merge with a structural twin', fn:
   types ƒink:
@@ -270,13 +283,14 @@ test 'a declaration does not merge with a structural twin', fn:
 
     bar = {a: 1}
   | equals ?, snapshot ƒink:
-    ·T_1 = type:
-      a: int
-
     Foo = type:
       a: int
 
-    ·T_1 ..bar = _
+    ·T_1 = type:
+      a: int
+
+    ·Module = type:
+      bar: ·T_1
 
 
 test 'construction is nominal', fn:
@@ -287,14 +301,15 @@ test 'construction is nominal', fn:
     foo = Foo{a: 1}
     bar = {a: 1}
   | equals ?, snapshot ƒink:
-    ·T_1 = type:
-      a: int
-
     Foo = type:
       a: int
 
-    Foo ..foo = _
-    ·T_1 ..bar = _
+    ·T_1 = type:
+      a: int
+
+    ·Module = type:
+      foo: Foo
+      bar: ·T_1
 
 
 test 'a declared type is referred to by name', fn:
@@ -311,6 +326,8 @@ test 'a declared type is referred to by name', fn:
     Foo = type:
       b: Bar
 
+    ·Module = type: {}
+
 
 test 'nominal rec type destructure', fn:
   types ƒink:
@@ -323,17 +340,18 @@ test 'nominal rec type destructure', fn:
     bar = rest
 
   | equals ?, snapshot ƒink:
-    ·T_1 = type:
-      b: int
-
     Foo = type:
       a: int
       b: int
 
-    Foo ..foo = _
-    int a = _
-    ·T_1 ..rest = _
-    ·T_1 ..bar = _
+    ·T_1 = type:
+      b: int
+
+    ·Module = type:
+      foo: Foo
+      a: int
+      rest: ·T_1
+      bar: ·T_1
 
 
 test 'select on a nominal value yields the field type', fn:
@@ -347,8 +365,9 @@ test 'select on a nominal value yields the field type', fn:
     Foo = type:
       a: int
 
-    Foo ..foo = _
-    int x = _
+    ·Module = type:
+      foo: Foo
+      x: int
 
 
 skip test 'rec destructure in fn', fn:

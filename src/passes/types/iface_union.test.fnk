@@ -37,6 +37,8 @@ test 'a declared union is re-listed verbatim', fn:
       A
       B
 
+    ·Module = type: {}
+
 
 test 'members may be scalars', fn:
   types ƒink:
@@ -47,6 +49,8 @@ test 'members may be scalars', fn:
     AB = union:
       int
       str
+
+    ·Module = type: {}
 
 
 test 'a union is referred to by name', fn:
@@ -76,3 +80,5 @@ test 'a union is referred to by name', fn:
 
     C = type:
       v: AB
+
+    ·Module = type: {}

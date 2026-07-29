@@ -234,7 +234,7 @@ pub enum Shape {
   Param(String),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum ScalarKind {
   Int,
   Float,

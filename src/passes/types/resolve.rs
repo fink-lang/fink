@@ -23,7 +23,7 @@ use crate::passes::scopes::Visibility;
 use super::ir::*;
 
 /// A resolved type, in the subset the interface can currently spell.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub enum Type {
   Scalar(ScalarKind),
   /// A record with a statically-known field set, each field resolved.
@@ -115,7 +115,7 @@ pub enum Type {
 /// namespace (`{Some} = Opt`) names the case type itself, so the binding is an
 /// alias; constructing one (`Opt.Some 1`) yields a value of it, so the binding
 /// is guarded.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Reach {
   /// The reference IS the type -- reached by naming it.
   Type,
@@ -146,10 +146,10 @@ pub fn resolve(graph: &CaptureResult) -> ResolveResult {
 /// several call sites. They are kept apart here for the same reason capture
 /// kept them apart — the decision of what several alternatives MEAN belongs to
 /// `type_of`, which unions them.
-fn index_shapes(graph: &CaptureResult) -> HashMap<String, Vec<&Shape>> {
-  let mut out: HashMap<String, Vec<&Shape>> = HashMap::new();
+fn index_shapes(graph: &CaptureResult) -> HashMap<NodeRef, Vec<&Shape>> {
+  let mut out: HashMap<NodeRef, Vec<&Shape>> = HashMap::new();
   for (n, alt) in &graph.shapes {
-    out.entry(key(*n)).or_default().push(&alt.shape);
+    out.entry(*n).or_default().push(&alt.shape);
   }
   out
 }
@@ -169,20 +169,20 @@ fn index_shapes(graph: &CaptureResult) -> HashMap<String, Vec<&Shape>> {
 /// CONSTRUCTION whose head is an application is a value, not a type, and the
 /// walk never reaches the application: it follows flow edges, and a
 /// construction reaches its head through a GUARD.
-fn decl_names(graph: &CaptureResult) -> HashMap<String, String> {
+fn decl_names(graph: &CaptureResult) -> HashMap<NodeRef, String> {
   let mut out = HashMap::new();
   for (name, node, _) in &graph.exports {
     let mut at = *node;
     loop {
       if graph.declared.iter().any(|(n, _)| *n == at) {
-        out.insert(key(at), name.clone());
+        out.insert(at, name.clone());
         break;
       }
       // An application site: the name binds the applied type, so it names it.
       // Recorded, but the walk continues -- the site also flows from the
       // declaration, which needs its own name.
       if graph.edges.iter().any(|e| e.to == at && matches!(e.kind, EdgeKind::Arg(_))) {
-        out.insert(key(at), name.clone());
+        out.insert(at, name.clone());
       }
       let ins: Vec<NodeRef> = graph
         .edges
@@ -201,8 +201,8 @@ fn decl_names(graph: &CaptureResult) -> HashMap<String, String> {
 
 struct Resolver<'a> {
   graph: &'a CaptureResult,
-  shapes: HashMap<String, Vec<&'a Shape>>,
-  decl_names: HashMap<String, String>,
+  shapes: HashMap<NodeRef, Vec<&'a Shape>>,
+  decl_names: HashMap<NodeRef, String>,
 }
 
 /// Depth cap: a self-referential record would otherwise recurse forever. Real
@@ -224,7 +224,7 @@ impl Resolver<'_> {
     if let Some(params) = self.declared_params(node) {
       let params = params.to_vec();
       let inner = self.structure_of(node, depth);
-      let name = self.decl_names.get(&key(node)).cloned().unwrap_or_default();
+      let name = self.decl_names.get(&node).cloned().unwrap_or_default();
       return Type::Decl(name, params, Box::new(inner));
     }
 
@@ -273,7 +273,7 @@ impl Resolver<'_> {
             // rather than re-applying the constructor. Wrapping it in a
             // declaration is how any other nominal type says the same thing --
             // the applied form stays inside as the structure the alias names.
-            return match self.decl_names.get(&key(node)) {
+            return match self.decl_names.get(&node) {
               Some(n) => Type::Decl(n.clone(), Vec::new(), Box::new(applied)),
               None => applied,
             };
@@ -384,7 +384,7 @@ impl Resolver<'_> {
   /// a lower bound that construction already satisfies. Unioning them would
   /// turn a known tuple into an unresolvable pair of alternatives.
   fn shape_type(&self, node: NodeRef, depth: u32) -> Type {
-    let Some(shapes) = self.shapes.get(&key(node)) else {
+    let Some(shapes) = self.shapes.get(&node) else {
       return Type::Wide;
     };
     let supplied: Vec<&&Shape> = shapes.iter().filter(|s| !is_demand(s)).collect();
@@ -438,7 +438,7 @@ impl Resolver<'_> {
       .filter(|e| e.to == node)
       .filter_map(|e| match &e.kind {
         EdgeKind::Case(name) => {
-          let payload = self.shapes.contains_key(&key(e.from)).then_some(e.from);
+          let payload = self.shapes.contains_key(&e.from).then_some(e.from);
           Some((name.clone(), payload))
         }
         _ => None,
@@ -812,7 +812,7 @@ impl Resolver<'_> {
   /// variable rather than `Wide`. A variadic `args` (open size) is a list --
   /// a later slice -- so for now it stays wide.
   fn positional_or_var(&self, args: NodeRef, depth: u32) -> Type {
-    let Some(shapes) = self.shapes.get(&key(args)) else {
+    let Some(shapes) = self.shapes.get(&args) else {
       return self.type_or_var(args, depth);
     };
     let Some(Shape::Seq(size)) = shapes.first() else {
@@ -856,10 +856,6 @@ impl Resolver<'_> {
     }
     out
   }
-}
-
-fn key(n: NodeRef) -> String {
-  format!("{n:?}")
 }
 
 /// Index a tuple's elements with a SIGNED position: `i >= 0` counts from the

@@ -17,10 +17,11 @@ test 'bare fn', fn:
     f = fn a, b:
       a
   | equals ?, snapshot ƒink:
-    ·T_1 = type ·T_2, ·T_3:
-      fn ·T_2, ·T_3: ·T_2
+    ·T_1 = type ·T_4, ·T_5:
+      fn ·T_4, ·T_5: ·T_4
 
-    ·T_1 ..f = _
+    ·Module = type:
+      f: ·T_1
 
 
 test 'nullary fn -- result from the body', fn:
@@ -31,7 +32,8 @@ test 'nullary fn -- result from the body', fn:
     ·T_1 = type:
       fn: int
 
-    ·T_1 ..f = _
+    ·Module = type:
+      f: ·T_1
 
 
 test 'unary fn', fn:
@@ -39,10 +41,11 @@ test 'unary fn', fn:
     f = fn a:
       a
   | equals ?, snapshot ƒink:
-    ·T_1 = type ·T_2:
-      fn ·T_2: ·T_2
+    ·T_1 = type ·T_3:
+      fn ·T_3: ·T_3
 
-    ·T_1 ..f = _
+    ·Module = type:
+      f: ·T_1
 
 
 test 'fn returning an open row -- result stays a variable', fn:
@@ -51,10 +54,11 @@ test 'fn returning an open row -- result stays a variable', fn:
       {a, ..rest} = r
       rest
   | equals ?, snapshot ƒink:
-    ·T_1 = type ·T_2, ·T_3:
-      fn ·T_2: ·T_3
+    ·T_1 = type ·T_4, ·T_5:
+      fn ·T_4: ·T_5
 
-    ·T_1 ..g = _
+    ·Module = type:
+      g: ·T_1
 
 
 ---
@@ -69,10 +73,11 @@ test 'returns a record', fn:
     ·T_1 = type:
       x: int
 
-    ·T_3 = type ·T_2:
-      fn ·T_2: ·T_1
+    ·T_4 = type ·T_3:
+      fn ·T_3: ·T_1
 
-    ·T_3 ..f = _
+    ·Module = type:
+      f: ·T_4
 
 
 test 'returns a tuple', fn:
@@ -84,10 +89,11 @@ test 'returns a tuple', fn:
       int
       str
 
-    ·T_3 = type ·T_2:
-      fn ·T_2: ·T_1
+    ·T_4 = type ·T_3:
+      fn ·T_3: ·T_1
 
-    ·T_3 ..f = _
+    ·Module = type:
+      f: ·T_4
 
 
 test 'returns a match union', fn:
@@ -100,10 +106,11 @@ test 'returns a match union', fn:
       int
       str
 
-    ·T_3 = type ·T_2:
-      fn ·T_2: ·T_1
+    ·T_4 = type ·T_3:
+      fn ·T_3: ·T_1
 
-    ·T_3 ..f = _
+    ·Module = type:
+      f: ·T_4
 
 
 ---
@@ -116,11 +123,12 @@ test 'call result is the return type', fn:
       42
     r = f 5
   | equals ?, snapshot ƒink:
-    ·T_1 = type ·T_2:
-      fn ·T_2: int
+    ·T_1 = type ·T_3:
+      fn ·T_3: int
 
-    ·T_1 ..f = _
-    int r = _
+    ·Module = type:
+      f: ·T_1
+      r: int
 
 
 test 'field access on a call result', fn:
@@ -133,12 +141,13 @@ test 'field access on a call result', fn:
     ·T_1 = type:
       x: int
 
-    ·T_3 = type ·T_2:
-      fn ·T_2: ·T_1
+    ·T_4 = type ·T_3:
+      fn ·T_3: ·T_1
 
-    ·T_3 ..f = _
-    ·T_1 ..r = _
-    int y = _
+    ·Module = type:
+      f: ·T_4
+      r: ·T_1
+      y: int
 
 
 
@@ -161,14 +170,15 @@ test 'a record over params keeps its key set', fn:
     foo = fn a, b:
       {a, b}
   | equals ?, snapshot ƒink:
-    ·T_1 = type ·T_2, ·T_3:
-      a: ·T_2
-      b: ·T_3
+    ·T_1 = type ·T_6, ·T_7:
+      a: ·T_6
+      b: ·T_7
 
-    ·T_4 = type ·T_2, ·T_3:
-      fn ·T_2, ·T_3: ·T_1 ·T_2, ·T_3
+    ·T_8 = type ·T_4, ·T_5:
+      fn ·T_4, ·T_5: ·T_1 ·T_4, ·T_5
 
-    ·T_4 ..foo = _
+    ·Module = type:
+      foo: ·T_8
 
 
 test 'a partly-known record keeps the fields that narrowed', fn:
@@ -176,14 +186,15 @@ test 'a partly-known record keeps the fields that narrowed', fn:
     foo = fn a:
       {x: 1, y: a}
   | equals ?, snapshot ƒink:
-    ·T_1 = type ·T_2:
+    ·T_1 = type ·T_4:
       x: int
-      y: ·T_2
+      y: ·T_4
 
-    ·T_3 = type ·T_2:
-      fn ·T_2: ·T_1 ·T_2
+    ·T_5 = type ·T_3:
+      fn ·T_3: ·T_1 ·T_3
 
-    ·T_3 ..foo = _
+    ·Module = type:
+      foo: ·T_5
 
 
 test 'a tuple over params keeps its size', fn:
@@ -191,14 +202,15 @@ test 'a tuple over params keeps its size', fn:
     foo = fn a:
       [a, 1]
   | equals ?, snapshot ƒink:
-    ·T_1 = type ·T_2:
-      ·T_2
+    ·T_1 = type ·T_4:
+      ·T_4
       int
 
-    ·T_3 = type ·T_2:
-      fn ·T_2: ·T_1 ·T_2
+    ·T_5 = type ·T_3:
+      fn ·T_3: ·T_1 ·T_3
 
-    ·T_3 ..foo = _
+    ·Module = type:
+      foo: ·T_5
 
 
 ---
@@ -232,27 +244,24 @@ test 'a returned shape carries across function hops', fn:
 
     spam = bar 42
   | equals ?, snapshot ƒink:
-    ·T_1 = type ·T_2, ·T_3:
-      a: ·T_2
-      b: ·T_3
-
-    ·T_4 = type ·T_2, ·T_3:
-      fn ·T_2, ·T_3: ·T_1 ·T_2, ·T_3
-
-    ·T_7 = type ·T_6, ·T_8:
+    ·T_1 = type ·T_6, ·T_7:
       a: ·T_6
-      b: ·T_8
+      b: ·T_7
 
-    ·T_5 = type ·T_6, ·T_8:
-      fn ·T_6: ·T_7 ·T_6, ·T_8
+    ·T_8 = type ·T_4, ·T_5:
+      fn ·T_4, ·T_5: ·T_1 ·T_4, ·T_5
 
-    ·T_9 = type ·T_8:
+    ·T_9 = type ·T_12, ·T_13:
+      fn ·T_12: ·T_1 ·T_12, ·T_13
+
+    ·T_17 = type ·T_16:
       a: int
-      b: ·T_8
+      b: ·T_16
 
-    ·T_4 ..foo = _
-    ·T_5 ..bar = _
-    ·T_9 ..spam = _
+    ·Module = type:
+      foo: ·T_8
+      bar: ·T_9
+      spam: ·T_17
 
 
 ---
@@ -273,17 +282,18 @@ test 'a closure is polymorphic only in its own params', fn:
         {x, y}
       inner
   | equals ?, snapshot ƒink:
-    ·T_3 = type ·T_2, ·T_4:
-      x: ·T_2
-      y: ·T_4
+    ·T_1 = type ·T_8, ·T_9:
+      x: ·T_8
+      y: ·T_9
 
-    ·T_1 = type ·T_2, ·T_4:
-      fn ·T_4: ·T_3 ·T_2, ·T_4
+    ·T_10 = type ·T_6, ·T_7:
+      fn ·T_7: ·T_1 ·T_6, ·T_7
 
-    ·T_5 = type ·T_2, ·T_4:
-      fn ·T_2: ·T_1 ·T_2, ·T_4
+    ·T_11 = type ·T_4, ·T_5:
+      fn ·T_4: ·T_10 ·T_4, ·T_5
 
-    ·T_5 ..outer = _
+    ·Module = type:
+      outer: ·T_11
 
 
 ---
@@ -304,11 +314,12 @@ test 'a call instantiates the result with its argument types', fn:
 
     r = f 42
   | equals ?, snapshot ƒink:
-    ·T_1 = type ·T_2:
-      fn ·T_2: ·T_2
+    ·T_1 = type ·T_3:
+      fn ·T_3: ·T_3
 
-    ·T_1 ..f = _
-    int r = _
+    ·Module = type:
+      f: ·T_1
+      r: int
 
 
 test 'instantiating a returned structure makes it concrete', fn:
@@ -319,18 +330,19 @@ test 'instantiating a returned structure makes it concrete', fn:
     r = g 'hi'
     x = r.v
   | equals ?, snapshot ƒink:
-    ·T_1 = type ·T_2:
-      v: ·T_2
+    ·T_1 = type ·T_4:
+      v: ·T_4
 
-    ·T_3 = type ·T_2:
-      fn ·T_2: ·T_1 ·T_2
+    ·T_5 = type ·T_3:
+      fn ·T_3: ·T_1 ·T_3
 
-    ·T_4 = type:
+    ·T_6 = type:
       v: str
 
-    ·T_3 ..g = _
-    ·T_4 ..r = _
-    str x = _
+    ·Module = type:
+      g: ·T_5
+      r: ·T_6
+      x: str
 
 
 test 'two call sites instantiate the same fn differently', fn:
@@ -341,9 +353,197 @@ test 'two call sites instantiate the same fn differently', fn:
     i = f 42
     s = f 'hi'
   | equals ?, snapshot ƒink:
-    ·T_1 = type ·T_2:
-      fn ·T_2: ·T_2
+    ·T_1 = type ·T_3:
+      fn ·T_3: ·T_3
 
-    ·T_1 ..f = _
-    int i = _
-    str s = _
+    ·Module = type:
+      f: ·T_1
+      i: int
+      s: str
+
+
+---
+CALLING INSTANTIATES; ALIASING IS IDENTITY. Neither makes two bindings share a
+type VARIABLE, and the interface needs no notion of sharing at all.
+
+`bar = foo` gives both the same TYPE, which the interface says by naming one
+declaration twice -- there is nothing further to represent. Two separately
+written but identical fns say exactly the same thing, and rightly so: at the
+type level they ARE the same type, and how a binding came about is not a type
+fact.
+
+`bar` CALLING `foo` ties nothing: a caller of bar picks bar's type, and bar
+instantiates foo at whatever that was. Two calls of bar at different types
+instantiate foo differently, so each binding stays independently polymorphic.
+---
+
+test 'an alias has the same type as what it aliases', fn:
+  types ƒink:
+    foo = fn a:
+      a
+    bar = foo
+  | equals ?, snapshot ƒink:
+    ·T_1 = type ·T_3:
+      fn ·T_3: ·T_3
+
+    ·Module = type:
+      foo: ·T_1
+      bar: ·T_1
+
+
+test 'calling does not tie the caller to the callee', fn:
+  types ƒink:
+    foo = fn a, b:
+      {a, b}
+
+    bar = fn y:
+      foo 1, y
+  | equals ?, snapshot ƒink:
+    ·T_1 = type ·T_6, ·T_7:
+      a: ·T_6
+      b: ·T_7
+
+    ·T_8 = type ·T_4, ·T_5:
+      fn ·T_4, ·T_5: ·T_1 ·T_4, ·T_5
+
+    ·T_9 = type ·T_12:
+      a: int
+      b: ·T_12
+
+    ·T_13 = type ·T_11:
+      fn ·T_11: ·T_9 ·T_11
+
+    ·Module = type:
+      foo: ·T_8
+      bar: ·T_13
+
+
+---
+A call site can also make two of the callee's own params AGREE: passing one
+value to both positions of `foo` collapses them, so the record bar returns has
+one variable where foo's has two. The agreement is inferred from the call, not
+stated anywhere.
+---
+
+test 'passing one value twice collapses two params into one', fn:
+  types ƒink:
+    foo = fn a, b:
+      {a, b}
+
+    bar = fn x:
+      foo x, x
+  | equals ?, snapshot ƒink:
+    ·T_1 = type ·T_6, ·T_7:
+      a: ·T_6
+      b: ·T_7
+
+    ·T_8 = type ·T_4, ·T_5:
+      fn ·T_4, ·T_5: ·T_1 ·T_4, ·T_5
+
+    ·T_9 = type ·T_12:
+      a: ·T_12
+      b: ·T_12
+
+    ·T_13 = type ·T_11:
+      fn ·T_11: ·T_9 ·T_11
+
+    ·Module = type:
+      foo: ·T_8
+      bar: ·T_13
+
+
+---
+Interning compares types UP TO RENAMING. Each binder mints its own param names,
+so one type reached twice is spelled two ways -- `fn ·T_3: ·T_3` and
+`fn ·T_6: ·T_6` are both the identity. Comparing the spellings would declare it
+twice; comparing up to renaming collapses them, which is what makes two
+separately written identity fns one declaration.
+
+Types that differ in more than their param names stay apart.
+---
+
+test 'two identical fns share one declaration', fn:
+  types ƒink:
+    foo = fn a:
+      a
+    bar = fn b:
+      b
+  | equals ?, snapshot ƒink:
+    ·T_1 = type ·T_3:
+      fn ·T_3: ·T_3
+
+    ·Module = type:
+      foo: ·T_1
+      bar: ·T_1
+
+
+test 'fns differing in more than param names stay apart', fn:
+  types ƒink:
+    foo = fn a:
+      a
+    bar = fn b:
+      42
+  | equals ?, snapshot ƒink:
+    ·T_1 = type ·T_3:
+      fn ·T_3: ·T_3
+
+    ·T_4 = type ·T_6:
+      fn ·T_6: int
+
+    ·Module = type:
+      foo: ·T_1
+      bar: ·T_4
+
+
+---
+DECLARATIONS AND VARIABLES DRAW ON ONE SEQUENCE, so a declaration can never
+land on a name a generic already bound as a param. Every `·T_N` in a file --
+hoisted declaration or fn param -- comes from the same counter.
+
+The empty forms are what put this at risk: `{}` and `[]` have no structure to
+render, so they are written as a single-line declaration rather than a block,
+and a separate way of naming them would mint numbers the sequence never issued.
+Both tests pair an empty form with a GENERIC, because a generic is what binds
+params, and only then can the two kinds of name meet.
+
+Order matters to what a collision would look like, so both orders are pinned: a
+name reused as a param shadows it, while one reused as a declaration would make
+two exports indistinguishable in `·Module`.
+---
+
+test 'an empty form after a generic takes the next name', fn:
+  types ƒink:
+    f = fn a:
+      a
+    g = fn b:
+      42
+    e = {}
+  | equals ?, snapshot ƒink:
+    ·T_1 = type ·T_3:
+      fn ·T_3: ·T_3
+
+    ·T_4 = type ·T_6:
+      fn ·T_6: int
+
+    ·T_7 = type: {}
+
+    ·Module = type:
+      f: ·T_1
+      g: ·T_4
+      e: ·T_7
+
+
+test 'an empty form before a generic keeps them apart', fn:
+  types ƒink:
+    e = {}
+    f = fn a:
+      a
+  | equals ?, snapshot ƒink:
+    ·T_1 = type: {}
+
+    ·T_2 = type ·T_4:
+      fn ·T_4: ·T_4
+
+    ·Module = type:
+      e: ·T_1
+      f: ·T_2
